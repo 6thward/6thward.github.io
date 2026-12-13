@@ -6,9 +6,9 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797121026";
+import { db } from "./firebase-init.js?v=1797121148";
 import { doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc } from "./ui.js?v=1797121026";
+import { openModal, closeModal, toast, esc } from "./ui.js?v=1797121148";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -153,7 +153,7 @@ export function publicSnapshot(m, ctx) {
     if (["openingHymn", "sacramentHymn", "intermediateHymn", "closingHymn"].includes(k)) { out.num = it.num || ""; out.title = it.title || ""; }
     else if (["primarySpeaker", "youthSpeaker", "speaker"].includes(k)) {
       out.name = it.name || ""; out.none = !!it.none;
-      if (m.type === "music") { out.songKind = it.songKind === "musical" ? "musical" : "cong"; out.songNum = it.songNum || ""; out.songTitle = it.songTitle || ""; } // Music Meeting: the slot's hymn
+      if (m.type === "music") { out.songKind = it.songKind === "musical" ? "musical" : "cong"; out.songNum = it.songNum || ""; out.songTitle = it.songTitle || ""; out.songBy = out.songKind === "musical" ? (it.songBy || "") : ""; } // Music Meeting: the slot's hymn
     }
     else if (k === "invocation" || k === "benediction") { out.name = it.name || ""; }
     else if (k === "musical") { out.who = it.who || ""; out.hymn = it.hymn || ""; out.accompanist = it.accompanist || ""; }
@@ -235,10 +235,11 @@ export function buildProgramHtml(ctx, opts = {}) {
       // a musical number with the name only. A slot can be a hymn with no speaker.
       if (m.type === "music") {
         const num = String(it.songNum || "").trim(), title = String(it.songTitle || "").trim(), musical = it.songKind === "musical";
-        if (it.none || (!it.name && !num && !title)) return;
+        const by = musical ? String(it.songBy || "").trim() : ""; // who performs a musical number: a second line under its name
+        if (it.none || (!it.name && !num && !title && !by)) return;
         if (it.name) push("speakers", leader(L(k), esc(it.name)));
-        if (num || title) push("speakers", musical
-          ? `<div class="song"><span class="song-l">Musical Number</span><span class="song-t">“${esc(title || "#" + num)}”</span></div>`
+        if (num || title || by) push("speakers", musical
+          ? `<div class="song"><span class="song-l">Musical Number</span><span class="song-t">${title || num ? `“${esc(title || "#" + num)}”` : ""}${by ? `<span class="song-by">${esc(by)}</span>` : ""}</span></div>`
           : `<div class="song"><span class="song-l">Congregation Hymn${num ? " #" + esc(num) : ""}</span>${title ? `<span class="song-t">“${esc(title)}”</span>` : ""}</div>`);
         return;
       }
@@ -325,6 +326,7 @@ export function buildProgramHtml(ctx, opts = {}) {
   .song { display: flex; align-items: baseline; justify-content: space-between; gap: .14in; font-size: 9.5pt; line-height: 1.3; padding: 0 0 .055in .18in; color: #333; }
   .song .song-l { flex: 0 0 auto; font-style: italic; }
   .song .song-t { text-align: right; }
+  .song .song-by { display: block; font-size: 9pt; }
   .song:last-child { padding-bottom: 0; }
   .r .dots { flex: 1; min-width: .3in; overflow: hidden; white-space: nowrap; text-align: left; margin: 0 .02in; }
   .r .dots::after { content: "................................................................................................................................"; letter-spacing: .04em; }
