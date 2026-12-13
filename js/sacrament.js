@@ -2,14 +2,14 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1797121148";
-import { ctx, hasRole, can as canDo } from "./app.js?v=1797121148";
+import { db } from "./firebase-init.js?v=1797121411";
+import { ctx, hasRole, can as canDo } from "./app.js?v=1797121411";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797121148";
-import { HYMNS } from "./hymns.js?v=1797121148";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, publishProgram, publicLink, newShareToken } from "./program.js?v=1797121148";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797121411";
+import { HYMNS } from "./hymns.js?v=1797121411";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, publishProgram, publicLink, newShareToken } from "./program.js?v=1797121411";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -264,34 +264,50 @@ const NO_SPEAKERS = (t) => t === "fast" || t === "primary";
 const SPEAKER_KINDS = ["primarySpeaker", "youthSpeaker", "speaker"];
 const PRAYER_KINDS = ["invocation", "benediction"];
 
-// Music Meeting (Jordan 12/12): in this meeting type a speaker slot has a hymn where the topic would be — either a
-// hymn the congregation sings (number + name) or a musical number (name only; no number on the program).
-// Kept on the speaker item: songKind "cong" | "musical", songNum, songTitle, songBy (who performs a musical number —
-// asked for 12/12). The topic stays saved underneath,
-// so switching the type back shows it again.
-const SONG_TYPE = (t) => t === "music";
-const songOf = (it) => { const kind = it?.songKind === "musical" ? "musical" : "cong"; return { kind, num: String(it?.songNum || "").trim(), title: String(it?.songTitle || "").trim(), by: kind === "musical" ? String(it?.songBy || "").trim() : "" }; };
-const hasSong = (it) => !!(it && (String(it.songNum || "").trim() || String(it.songTitle || "").trim() || songOf(it).by));
-const songText = (it) => { const g = songOf(it); return !hasSong(it) ? "" : g.kind === "musical" ? `Musical number: ${[g.title || (g.num ? "#" + g.num : ""), g.by ? "performed by " + g.by : ""].filter(Boolean).join(" — ")}` : `Congregation hymn: ${[g.num ? "#" + g.num : "", g.title].filter(Boolean).join(" ")}`; };
-// the three boxes for a slot's hymn: who sings it · # · name (cls = a class prefix, so a window can hold several rows)
-const songFields = (it, cls) => { const g = songOf(it); return `<select class="${cls}-kind" title="Sung by the congregation, or performed as a musical number"><option value="cong"${g.kind !== "musical" ? " selected" : ""}>Congregation hymn</option><option value="musical"${g.kind === "musical" ? " selected" : ""}>Musical number</option></select>
-        <input class="${cls}-num" list="dl-hymn-nums" placeholder="#" inputmode="numeric" autocomplete="off" title="Hymn number" style="width:3.8rem;flex:none${g.kind === "musical" ? ";display:none" : ""}" value="${esc(g.num)}">
-        <input class="${cls}-title" list="dl-hymn-titles" placeholder="Hymn name" autocomplete="off" style="flex:1.2;min-width:0" value="${esc(g.title)}">
-        <input class="${cls}-by" placeholder="Performed by" autocomplete="off" title="Who performs the musical number — prints under its name" style="flex:1;min-width:0${g.kind === "musical" ? "" : ";display:none"}" value="${esc(String(it?.songBy || "").trim())}">`; };
+// Program meetings (Jordan 12/12): in a Music Meeting, and in a Christmas or Easter Program, each speaker slot says
+// what it is — a talk (with its topic, as on any Sunday), a hymn the congregation sings (number + name), or a musical
+// number (name + who performs it; no number on the program) — and whether it prints as "Speaker" or "Testimony".
+// Kept on the speaker item: songKind "talk" | "cong" | "musical", songNum, songTitle, songBy, role "" | "testimony".
+// Nothing chosen yet = a hymn in a Music Meeting, a talk in a Christmas / Easter Program (so those look as they did).
+const SONG_TYPE = (t) => t === "music" || t === "christmas" || t === "easter";
+const slotKind = (it, type) => (["talk", "cong", "musical"].includes(it?.songKind) ? it.songKind : (type === "music" ? "cong" : "talk"));
+const songOf = (it, type) => { const kind = slotKind(it, type); return { kind, num: kind === "cong" ? String(it?.songNum || "").trim() : "", title: kind === "talk" ? "" : String(it?.songTitle || "").trim(), by: kind === "musical" ? String(it?.songBy || "").trim() : "" }; };
+const hasSong = (it, type) => { const g = songOf(it, type); return !!(g.num || g.title || g.by); };
+const songText = (it, type) => { const g = songOf(it, type); return !hasSong(it, type) ? "" : g.kind === "musical" ? `Musical number: ${[g.title, g.by ? "performed by " + g.by : ""].filter(Boolean).join(" — ")}` : `Congregation hymn: ${[g.num ? "#" + g.num : "", g.title].filter(Boolean).join(" ")}`; };
+const isTestimony = (it, type) => SONG_TYPE(type) && it?.role === "testimony";
+// the boxes for a slot: Speaker / Testimony · what it is · then the topic (a talk), or # + hymn name (a hymn), or
+// song name + performed by (a musical number). cls = a class prefix, so a window can hold several rows.
+const songFields = (it, cls, type) => {
+  const kind = slotKind(it, type), show = (on) => (on ? "" : ";display:none");
+  return `<select class="${cls}-role" title="How this slot prints on the program: Speaker … name, or Testimony … name"><option value=""${it?.role === "testimony" ? "" : " selected"}>Speaker</option><option value="testimony"${it?.role === "testimony" ? " selected" : ""}>Testimony</option></select>
+        <select class="${cls}-kind" title="A talk, a hymn the congregation sings, or a musical number">${[["talk", "Talk"], ["cong", "Congregation hymn"], ["musical", "Musical number"]].map(([v, l]) => `<option value="${v}"${kind === v ? " selected" : ""}>${l}</option>`).join("")}</select>
+        <input class="${cls}-topic" placeholder="Topic (optional)" autocomplete="off" style="flex:1.6;min-width:0${show(kind === "talk")}" value="${esc(it?.topic || "")}">
+        <input class="${cls}-num" list="dl-hymn-nums" placeholder="#" inputmode="numeric" autocomplete="off" title="Hymn number" style="width:3.8rem;flex:none${show(kind === "cong")}" value="${esc(String(it?.songNum || "").trim())}">
+        <input class="${cls}-title" list="dl-hymn-titles" placeholder="${kind === "musical" ? "Song name" : "Hymn name"}" autocomplete="off" style="flex:1.2;min-width:0${show(kind !== "talk")}" value="${esc(String(it?.songTitle || "").trim())}">
+        <input class="${cls}-by" placeholder="Performed by" autocomplete="off" title="Who performs the musical number — prints under its name" style="flex:1;min-width:0${show(kind === "musical")}" value="${esc(String(it?.songBy || "").trim())}">`;
+};
 function wireSongFields(row, cls) {
-  const kind = row.querySelector(`.${cls}-kind`), num = row.querySelector(`.${cls}-num`), title = row.querySelector(`.${cls}-title`), by = row.querySelector(`.${cls}-by`);
+  const q = (x) => row.querySelector(`.${cls}-${x}`);
+  const kind = q("kind"), num = q("num"), title = q("title"), by = q("by"), topic = q("topic");
   if (!kind || kind.dataset.wired) return; kind.dataset.wired = "1";
   wireHymnAutofill(num, title);
-  const paint = () => { const mus = kind.value === "musical"; num.style.display = mus ? "none" : ""; if (by) by.style.display = mus ? "" : "none"; title.placeholder = mus ? "Song name" : "Hymn name"; };
+  const paint = () => {
+    const v = kind.value;
+    topic.style.display = v === "talk" ? "" : "none"; num.style.display = v === "cong" ? "" : "none";
+    title.style.display = v === "talk" ? "none" : ""; by.style.display = v === "musical" ? "" : "none";
+    title.placeholder = v === "musical" ? "Song name" : "Hymn name";
+  };
   kind.addEventListener("change", paint); paint();
 }
+// every box is read, shown or not: what was typed for one kind is still there if the slot is switched back
 const readSongFields = (row, cls) => {
-  const kind = row.querySelector(`.${cls}-kind`); if (!kind) return null;
-  const songKind = kind.value === "musical" ? "musical" : "cong";
-  // the performer's name is kept while the slot is a congregation hymn (the box is only hidden), so flipping back loses nothing
-  return { songKind, songNum: songKind === "musical" ? "" : row.querySelector(`.${cls}-num`).value.trim().replace(/^#/, ""), songTitle: row.querySelector(`.${cls}-title`).value.trim(), songBy: row.querySelector(`.${cls}-by`)?.value.trim() || "" };
+  const q = (x) => row.querySelector(`.${cls}-${x}`); if (!q("kind")) return null;
+  const songKind = ["talk", "cong", "musical"].includes(q("kind").value) ? q("kind").value : "talk";
+  return { songKind, songNum: q("num").value.trim().replace(/^#/, ""), songTitle: q("title").value.trim(), songBy: q("by").value.trim(),
+    topic: q("topic").value.trim(), role: q("role")?.value === "testimony" ? "testimony" : "" };
 };
-const applySong = (it, g) => { if (!g) return; it.songKind = g.songKind; it.songNum = g.songNum; it.songTitle = g.songTitle; it.songBy = g.songBy || ""; };
+const applySong = (it, g) => { if (!g) return; it.songKind = g.songKind; it.songNum = g.songNum; it.songTitle = g.songTitle; it.songBy = g.songBy || ""; it.topic = g.topic || ""; it.role = g.role || ""; };
+const songTyped = (g) => !!(g && (g.topic || (g.songKind === "cong" && (g.songNum || g.songTitle)) || (g.songKind === "musical" && (g.songTitle || g.songBy))));
 
 // canonical meeting order, used when the table view adds a missing item
 const CANON = ["announcements", "openingHymn", "invocation", "wardBusiness", "babyBlessing",
@@ -546,7 +562,11 @@ function agendaText(m, date) {
     if (k === "testimonies") { L.push("— Bearing of Testimonies —"); return; }
     if (HYMN_KINDS.includes(k)) { L.push(`${label}: ${[it.num ? "#" + it.num : "", it.title].filter(Boolean).join(" ") || "—"}`); return; }
     if (SPEAKER_KINDS.includes(k)) {
-      if (SONG_TYPE(m.type)) { if (it.none || (!it.name && !hasSong(it))) return; if (it.name) L.push(`${label}: ${it.name}`); if (hasSong(it)) L.push("  " + songText(it)); return; } // Music Meeting: the hymn, not the topic
+      if (SONG_TYPE(m.type)) { // a program meeting: a talk (with its topic) or the slot's hymn
+        if (it.none || (!it.name && !hasSong(it, m.type))) return;
+        if (it.name) L.push(`${isTestimony(it, m.type) ? "Testimony" : label}: ${it.name}${slotKind(it, m.type) === "talk" && it.topic ? " — " + it.topic : ""}`);
+        if (hasSong(it, m.type)) L.push("  " + songText(it, m.type)); return;
+      }
       if (it.none || !it.name) return; L.push(`${label}: ${it.name}${it.topic ? " — " + it.topic : ""}`); return;
     }
     if (PRAYER_KINDS.includes(k)) { L.push(`${label}: ${it.name || "—"}${it.org && !it.name ? ` (${it.org})` : ""}`); return; }
@@ -970,9 +990,9 @@ function statusChips(m, date) {
       // 2026-09-13 — assignment lines are draggable between Sundays (and slots): drop on a like slot to swap
       const dragAttr = can && l.k && DRAG_KINDS.has(l.k) ? ` draggable="true" data-drag='${JSON.stringify({ k: l.k, o: l.o })}'` : "";
       // speakers get a small "topic" button on the right: shows the topic on hover, click to add / change it
-      const topicBtn = l.songable ? `<span class="st-topic st-song${l.songTip ? " has" : ""}" data-topic='${JSON.stringify({ k: l.k, o: l.o })}' title="${l.songTip ? esc(l.songTip) + (can ? " — click to change" : "") : (can ? "Add the hymn or musical number that goes with this slot" : "No hymn yet")}">${esc(l.songLabel)}</span>`
+      const topicBtn = l.songable ? `<span class="st-topic st-song${l.songTip ? " has" : ""}" data-topic='${JSON.stringify({ k: l.k, o: l.o })}' title="${l.songTip ? esc(l.songTip) + (can ? " — click to change" : "") : (can ? "Add a topic, or the hymn or musical number for this slot" : "Nothing here yet")}">${esc(l.songLabel)}</span>`
         : l.topicable ? `<span class="st-topic${l.topic ? " has" : ""}" data-topic='${JSON.stringify({ k: l.k, o: l.o })}' title="${l.topic ? esc(l.topic) + (can ? " — click to change" : "") : (can ? "Add a topic" : "No topic yet")}">topic</span>` : "";
-      return `<span class="st-line${l.light ? " st-line-light" : ""}${dragAttr ? " st-drag" : ""}${l.name && !l.confirmed && !l.light ? " st-li-unconf" : ""}"${editAttr}${dragAttr}><span class="st-li-tag">${esc(l.tag)}:</span> <span class="st-li-name${l.light ? " st-li-light" : ""}${l.nameHtml ? " st-li-hymn" : ""}">${l.nameHtml || (l.name ? esc(l.name) : "—")}</span>${orgTag}${topicBtn}${l.light ? "" : dot}</span>`;
+      return `<span class="st-line${l.light ? " st-line-light" : ""}${dragAttr ? " st-drag" : ""}${l.name && !l.confirmed && !l.light ? " st-li-unconf" : ""}"${editAttr}${dragAttr}><span class="st-li-tag">${esc(l.tag)}:</span> <span class="st-li-name${l.light ? " st-li-light" : ""}${l.nameHtml ? " st-li-hymn" : ""}">${l.nameHtml || (l.name ? esc(l.name) : "—")}</span>${l.roleTag ? `<span class="st-li-role" title="Prints as Testimony on the program">${esc(l.roleTag)}</span>` : ""}${orgTag}${topicBtn}${l.light ? "" : dot}</span>`;
     }).join("");
   const groupChip = (label, qe, lines, subhead, footer) => {
     const cls = chipCls(lines), body = chipBody(lines);
@@ -989,9 +1009,11 @@ function statusChips(m, date) {
     tag: tagFn(it, i), name: it.name, confirmed: isConf(it), confirmedBy: it.confirmedBy, k: kind, o: i,
     topic: it.topic || "", topicable: !!it.name, // 2026-09-13 — topic button once there's a speaker
     // Music Meeting: a hymn pill instead — on every slot, since a hymn can stand without a speaker
-    songOnly: SONG_TYPE(type) && !it.name && hasSong(it),
-    songable: SONG_TYPE(type) && !it.none, songTip: SONG_TYPE(type) ? songText(it) : "",
-    songLabel: !hasSong(it) ? "hymn" : songOf(it).kind === "musical" ? "♪ musical" : (songOf(it).num ? "#" + songOf(it).num : "hymn"),
+    songOnly: SONG_TYPE(type) && !it.name && hasSong(it, type),
+    roleTag: isTestimony(it, type) ? "testimony" : "",
+    songable: SONG_TYPE(type) && !it.none,
+    songTip: !SONG_TYPE(type) ? "" : slotKind(it, type) === "talk" ? (it.topic ? "Topic: " + it.topic : "") : songText(it, type),
+    songLabel: slotKind(it, type) === "talk" ? (it.topic || type !== "music" ? "topic" : "hymn") : !hasSong(it, type) ? "hymn" : songOf(it, type).kind === "musical" ? "♪ musical" : (songOf(it, type).num ? "#" + songOf(it, type).num : "hymn"),
     none: !!it.none,
     inlineEdit: { t: "name", k: kind, o: i },
   }));
@@ -1763,10 +1785,10 @@ function quickEdit(date, q) {
   } else if (q.t === "topic" && SONG_TYPE(type)) {
     // Music Meeting: the hymn (or musical number) that goes with this slot
     const it = nthItem(items, q.k, q.o) || {};
-    html = `<h3>Hymn ${dateLabel}</h3>
+    html = `<h3>Slot &amp; hymn ${dateLabel}</h3>
       <p class="row-sub" style="margin:0 0 .6rem"><b>${esc(it.name || "No speaker yet")}</b> · ${esc(KINDS[q.k]?.label || "Speaker")}</p>
-      <div class="qe-song" style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap">${songFields(it, "sg")}</div>
-      <p class="row-sub" style="margin:.5rem 0 0">A congregation hymn prints with its number; a musical number prints its name and who performs it.</p>
+      <div class="qe-song" style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap">${songFields(it, "sg", type)}</div>
+      <p class="row-sub" style="margin:.5rem 0 0">A talk prints the speaker's name. A congregation hymn prints with its number; a musical number prints its name and who performs it.</p>
       ${hymnDatalists()}`;
     onSave = (el) => {
       const g = readSongFields(el, "sg");
@@ -1925,7 +1947,7 @@ function quickEdit(date, q) {
       <div class="spk-row" style="display:flex;gap:.4rem;align-items:center;margin-bottom:.35rem">
         <span class="spk-drag" title="Drag to reorder">⠿</span>
         <input class="spk-name" placeholder="Name" autocomplete="off" style="flex:1;min-width:0" value="${esc(s.name || "")}">
-        ${SONG_TYPE(type) ? songFields(s, "spk-song") : `<input class="spk-topic" placeholder="Topic (optional)" autocomplete="off" style="flex:1" value="${esc(s.topic || "")}">`}
+        ${SONG_TYPE(type) ? songFields(s, "spk-song", type) : `<input class="spk-topic" placeholder="Topic (optional)" autocomplete="off" style="flex:1" value="${esc(s.topic || "")}">`}
         <label style="display:flex;align-items:center;gap:.25rem;font-size:.78rem;white-space:nowrap">
           <input type="checkbox" class="spk-conf" ${s.unconfirmed ? "checked" : ""}> Not confirmed yet</label>
         <button class="btn btn-sm spk-del" type="button" title="Remove this speaker slot">✕</button>
@@ -1949,7 +1971,7 @@ function quickEdit(date, q) {
         <button class="btn btn-sm" data-spkadd="${kind}" type="button" style="${noneMarked ? "display:none" : ""}">+ Add ${label.toLowerCase()}</button>`;
     };
     html = `<h3>${title} ${dateLabel}</h3>
-      <p class="row-sub" style="margin:.2rem 0 .4rem">✕ removes a slot entirely; leave the name blank to keep an unassigned slot.${SONG_TYPE(type) ? " Each slot has its hymn: a congregation hymn prints with its number, a musical number with its name and who performs it." : ""}</p>
+      <p class="row-sub" style="margin:.2rem 0 .4rem">✕ removes a slot entirely; leave the name blank to keep an unassigned slot.${SONG_TYPE(type) ? " Each slot is a talk, a congregation hymn (prints with its number) or a musical number (prints its name and who performs it), and can print as Speaker or Testimony." : ""}</p>
       ${kinds.map(sectHtml).join("")}${SONG_TYPE(type) ? hymnDatalists() : ""}`;
     if (SONG_TYPE(type)) wide = true;
     onSave = (el) => {
@@ -1981,7 +2003,7 @@ function quickEdit(date, q) {
             if (!it) {
               // a brand-new row only becomes a slot if something was entered —
               // opening via "+" and saving untouched must not add ghost slots
-              if (!r.name && !r.topic && !(r.song && (r.song.songNum || r.song.songTitle || (r.song.songKind === "musical" && r.song.songBy)))) return;
+              if (!r.name && !r.topic && !songTyped(r.song)) return;
               it = blankItem(kind); insertCanonical(m.items, it);
             }
             used++;
@@ -2080,7 +2102,7 @@ function quickEdit(date, q) {
       html = `<h3>${label} ${dateLabel}</h3>
         <label class="field">Name <input id="qe-name" value="${esc(it.name || "")}"></label>
         ${SONG_TYPE(type)
-          ? `<div class="field" style="margin-top:.6rem">Hymn<div class="qe-song" style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap">${songFields(it, "sg")}</div></div>${hymnDatalists()}`
+          ? `<div class="field" style="margin-top:.6rem">This slot<div class="qe-song" style="display:flex;gap:.4rem;align-items:center;flex-wrap:wrap">${songFields(it, "sg", type)}</div></div>${hymnDatalists()}`
           : `<label class="field" style="margin-top:.6rem">Topic (optional) <input id="qe-topic" value="${esc(it.topic || "")}"></label>`}
         ${confirmField(!!it.unconfirmed, byLine)}`;
       onSave = (el) => {
@@ -2164,7 +2186,7 @@ function quickEdit(date, q) {
         <div class="spk-row" style="display:flex;gap:.4rem;align-items:center;margin-bottom:.35rem">
           <span class="spk-drag" title="Drag to reorder">⠿</span>
           <input class="spk-name" placeholder="Name" autocomplete="off" style="flex:1;min-width:0">
-          ${SONG_TYPE(type) ? songFields({}, "spk-song") : `<input class="spk-topic" placeholder="Topic (optional)" autocomplete="off" style="flex:1">`}
+          ${SONG_TYPE(type) ? songFields({}, "spk-song", type) : `<input class="spk-topic" placeholder="Topic (optional)" autocomplete="off" style="flex:1">`}
           <label style="display:flex;align-items:center;gap:.25rem;font-size:.78rem;white-space:nowrap">
             <input type="checkbox" class="spk-conf"> Confirmed</label>
           <button class="btn btn-sm spk-del" type="button" title="Remove this speaker slot">✕</button>
@@ -2594,7 +2616,7 @@ function renderAgendaView(m, canEdit = false) {
     `<div class="ag-head-break"></div>`,
   ].join("");
   const items = (m.items || []).map((it, itemIdx) => {
-    const label = it.kind === "custom" ? (it.label || "Item") : it.kind === "choir" && it.youth ? "Youth Choir" : (KINDS[it.kind]?.label || it.kind);
+    const label = it.kind === "custom" ? (it.label || "Item") : it.kind === "choir" && it.youth ? "Youth Choir" : SPEAKER_KINDS.includes(it.kind) && isTestimony(it, m.type) ? "Testimony" : (KINDS[it.kind]?.label || it.kind);
     // sacrament administration is the meeting's center of gravity — set it
     // apart (older docs use kind "sacrament", newer defaults "blessing")
     if (it.kind === "sacrament" || it.kind === "blessing") {
@@ -2613,7 +2635,7 @@ function renderAgendaView(m, canEdit = false) {
       val = esc([it.num ? "#" + it.num : "", it.title].filter(Boolean).join(" "));
     } else if (SPEAKER_KINDS.includes(it.kind)) {
       val = it.none ? `<span class="row-sub">none this week</span>`
-        : SONG_TYPE(m.type) ? esc(it.name || "") + (hasSong(it) ? `${it.name ? " " : ""}<span class="row-sub">· ${esc(songText(it))}</span>` : "")
+        : SONG_TYPE(m.type) ? esc(it.name || "") + (hasSong(it, m.type) ? `${it.name ? " " : ""}<span class="row-sub">· ${esc(songText(it, m.type))}</span>` : slotKind(it, m.type) === "talk" && it.topic ? esc(" — " + it.topic) : "")
         : esc([it.name, it.topic ? "— " + it.topic : ""].filter(Boolean).join(" "));
     } else if (PRAYER_KINDS.includes(it.kind)) {
       val = esc(it.name || "") + (it.org ? ` <span class="row-sub">(arranged by ${esc(it.org)})</span>` : "");
@@ -3103,7 +3125,7 @@ function itemCard(it, i) {
             <input class="f-title" list="${it.kind === "sacramentHymn" ? "dl-sac-hymn-titles" : "dl-hymn-titles"}" placeholder="Hymn title" autocomplete="off" style="flex:1" value="${esc(it.title || "")}">`;
   } else if (SPEAKER_KINDS.includes(it.kind)) {
     body = `<input class="f-name" placeholder="Name" style="flex:1" value="${esc(it.name || "")}">
-            ${SONG_TYPE(draft?.type) ? songFields(it, "f-song") : `<input class="f-topic" placeholder="Topic (optional)" style="flex:1" value="${esc(it.topic || "")}">`}`;
+            ${SONG_TYPE(draft?.type) ? songFields(it, "f-song", draft.type) : `<input class="f-topic" placeholder="Topic (optional)" style="flex:1" value="${esc(it.topic || "")}">`}`;
   } else if (PRAYER_KINDS.includes(it.kind)) {
     body = `<input class="f-name" placeholder="Name" style="flex:1" value="${esc(it.name || "")}">
             <select class="f-org" style="flex:1">

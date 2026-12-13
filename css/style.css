@@ -2905,4 +2905,5 @@ button.wc2-circ:hover { border-color: #2e7d4f; }
 .wk-type.type-music { background: #dcf0f1; color: #1f6f78; }
 .wk-strip:not(.wk-now) .wk-type.type-music { background: #1f6f78; color: #fff; border-color: transparent; }
 .st-topic.st-song { font-variant-numeric: tabular-nums; }
-.spk-row select[class$="-kind"], .qe-song select, .item-card select.f-song-kind { flex: none; width: auto; max-width: 11rem; font-size: .85rem; }
+.spk-row select[class$="-kind"], .spk-row select[class$="-role"], .qe-song select, .item-card select.f-song-kind, .item-card select.f-song-role { flex: none; width: auto; max-width: 11rem; font-size: .85rem; }
+.st-line .st-li-role { flex: none; margin-left: .35rem; font-size: .62rem; font-style: italic; color: var(--ink-soft); }

@@ -6,9 +6,9 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797121148";
+import { db } from "./firebase-init.js?v=1797121411";
 import { doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc } from "./ui.js?v=1797121148";
+import { openModal, closeModal, toast, esc } from "./ui.js?v=1797121411";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -144,6 +144,10 @@ export function openProgramWindow(html) {
 // program shows (no ward business, topics, notes, or confirmation marks).
 // The token is random and lives on the meeting doc; anyone holding the link
 // can read that one document and nothing else.
+// Music Meeting, Christmas Program, Easter Program: a speaker slot can be a talk, a congregation hymn or a musical
+// number (songKind on the item). Nothing chosen = a hymn in a Music Meeting, a talk in the other two.
+const SONG_TYPES = new Set(["music", "christmas", "easter"]);
+const slotKind = (it, type) => (["talk", "cong", "musical"].includes(it?.songKind) ? it.songKind : (type === "music" ? "cong" : "talk"));
 const PUBLIC_KINDS = new Set(["announcements", "openingHymn", "invocation", "sacramentHymn", "sacrament", "blessing", "testimonies",
   "primarySpeaker", "youthSpeaker", "speaker", "musical", "choir", "intermediateHymn", "babyBlessing", "closingHymn", "benediction", "custom"]);
 export function publicSnapshot(m, ctx) {
@@ -153,7 +157,11 @@ export function publicSnapshot(m, ctx) {
     if (["openingHymn", "sacramentHymn", "intermediateHymn", "closingHymn"].includes(k)) { out.num = it.num || ""; out.title = it.title || ""; }
     else if (["primarySpeaker", "youthSpeaker", "speaker"].includes(k)) {
       out.name = it.name || ""; out.none = !!it.none;
-      if (m.type === "music") { out.songKind = it.songKind === "musical" ? "musical" : "cong"; out.songNum = it.songNum || ""; out.songTitle = it.songTitle || ""; out.songBy = out.songKind === "musical" ? (it.songBy || "") : ""; } // Music Meeting: the slot's hymn
+      if (SONG_TYPES.has(m.type)) { // a program meeting: the slot's hymn or musical number, and Speaker / Testimony
+        const kind = slotKind(it, m.type); out.songKind = kind;
+        out.songNum = kind === "cong" ? (it.songNum || "") : ""; out.songTitle = kind === "talk" ? "" : (it.songTitle || ""); out.songBy = kind === "musical" ? (it.songBy || "") : "";
+        if (it.role === "testimony") out.role = "testimony";
+      }
     }
     else if (k === "invocation" || k === "benediction") { out.name = it.name || ""; }
     else if (k === "musical") { out.who = it.who || ""; out.hymn = it.hymn || ""; out.accompanist = it.accompanist || ""; }
@@ -231,15 +239,16 @@ export function buildProgramHtml(ctx, opts = {}) {
     if (k === "intermediateHymn" && !it.num && !it.title) return; // no rest hymn chosen → nothing to print (2026-09-20)
     if (HYMN_KINDS.includes(k)) { push(k, hymnLines(L(k), it)); return; }
     if (SPEAKER_KINDS.includes(k)) {
-      // Music Meeting (2026-12-12): each slot's hymn prints under its speaker — a congregation hymn with its number,
-      // a musical number with the name only. A slot can be a hymn with no speaker.
-      if (m.type === "music") {
-        const num = String(it.songNum || "").trim(), title = String(it.songTitle || "").trim(), musical = it.songKind === "musical";
-        const by = musical ? String(it.songBy || "").trim() : ""; // who performs a musical number: a second line under its name
+      // Program meetings (2026-12-12): a slot is a talk, a congregation hymn (prints with its number) or a musical
+      // number (its name, and who performs it underneath). The hymn prints under its speaker; a slot can be a hymn
+      // with no speaker. A slot can print as "Testimony" in place of "Speaker".
+      if (SONG_TYPES.has(m.type)) {
+        const kind = slotKind(it, m.type);
+        const num = kind === "cong" ? String(it.songNum || "").trim() : "", title = kind === "talk" ? "" : String(it.songTitle || "").trim(), by = kind === "musical" ? String(it.songBy || "").trim() : "";
         if (it.none || (!it.name && !num && !title && !by)) return;
-        if (it.name) push("speakers", leader(L(k), esc(it.name)));
-        if (num || title || by) push("speakers", musical
-          ? `<div class="song"><span class="song-l">Musical Number</span><span class="song-t">${title || num ? `“${esc(title || "#" + num)}”` : ""}${by ? `<span class="song-by">${esc(by)}</span>` : ""}</span></div>`
+        if (it.name) push("speakers", leader(it.role === "testimony" ? "Testimony" : L(k), esc(it.name)));
+        if (num || title || by) push("speakers", kind === "musical"
+          ? `<div class="song"><span class="song-l">Musical Number</span><span class="song-t">${title ? `“${esc(title)}”` : ""}${by ? `<span class="song-by">${esc(by)}</span>` : ""}</span></div>`
           : `<div class="song"><span class="song-l">Congregation Hymn${num ? " #" + esc(num) : ""}</span>${title ? `<span class="song-t">“${esc(title)}”</span>` : ""}</div>`);
         return;
       }
