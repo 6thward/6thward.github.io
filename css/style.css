@@ -2898,3 +2898,11 @@ button.wc2-circ:hover { border-color: #2e7d4f; }
   .wc2-l { border-right: 0; border-bottom: 1px solid var(--line); border-radius: 12px 12px 0 0; }
   .wc2-back { display: inline-block; margin-bottom: .5rem; background: none; border: 0; padding: 0; font: inherit; font-size: .85rem; font-weight: 700; color: var(--brand); cursor: pointer; }
 }
+
+/* Music Meeting type (2026-12-12): its pill, and the hymn pill on a speaker slot */
+.type-pill.type-music { background: #1f6f78; color: #fff; }
+.type-pill.type-music.st-click:hover { color: #fff; filter: brightness(1.15); border-color: transparent; }
+.wk-type.type-music { background: #dcf0f1; color: #1f6f78; }
+.wk-strip:not(.wk-now) .wk-type.type-music { background: #1f6f78; color: #fff; border-color: transparent; }
+.st-topic.st-song { font-variant-numeric: tabular-nums; }
+.spk-row select[class$="-kind"], .qe-song select, .item-card select.f-song-kind { flex: none; width: auto; max-width: 11rem; font-size: .85rem; }
