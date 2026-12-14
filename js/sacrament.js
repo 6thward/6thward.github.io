@@ -2,14 +2,15 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1797219140";
-import { ctx, hasRole, can as canDo } from "./app.js?v=1797219140";
+import { db } from "./firebase-init.js?v=1797219910";
+import { ctx, hasRole, can as canDo } from "./app.js?v=1797219910";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797219140";
-import { HYMNS } from "./hymns.js?v=1797219140";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, publishProgram, publicLink, newShareToken } from "./program.js?v=1797219140";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797219910";
+import { HYMNS } from "./hymns.js?v=1797219910";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797219910";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, publishProgram, publicLink, newShareToken } from "./program.js?v=1797219910";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -524,6 +525,9 @@ export function initSacrament() {
   });
 
   loadBishopric();
+  // the Birthdays tab and the program's back page ask this page which Sundays have no sacrament meeting
+  watchBirthdays();
+  setNoMeeting((d) => NO_MEETING(meetings[d]?.type || defaultTypeFor(d)), (d) => typeLabel(meetings[d], d));
   onSnapshot(collection(db, "meetings"), (qs) => {
     meetings = {};
     qs.docs.forEach((d) => (meetings[d.id] = d.data()));
@@ -2476,7 +2480,8 @@ function hbModal(date) {
 export function programCtx(date) {
   const labels = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.label]));
   // presiding defaults to the first name on the bishopric list (Bishop Christensen) when the plan leaves it blank
-  return { m: meetings[date], date, labels, presidingDefault: bishopric[0] || "Bishop Christensen", fmtDate: (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) };
+  // birthdays for the back (2026-12-13): this Sunday through Saturday, plus the week after when that Sunday has no meeting
+  return { m: meetings[date], date, labels, birthdays: programBirthdays(date), presidingDefault: bishopric[0] || "Bishop Christensen", fmtDate: (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) };
 }
 function openProgram(date) {
   if (!meetings[date]) return toast("Plan this Sunday first");

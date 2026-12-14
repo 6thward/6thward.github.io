@@ -2915,3 +2915,29 @@ button.wc2-circ:hover { border-color: #2e7d4f; }
 .st-topic.st-song { font-variant-numeric: tabular-nums; }
 .spk-row select[class$="-kind"], .spk-row select[class$="-role"], .qe-song select, .item-card select.f-song-kind, .item-card select.f-song-role { flex: none; width: auto; max-width: 11rem; font-size: .85rem; }
 .st-line .st-li-role { flex: none; margin-left: .35rem; font-size: .62rem; font-style: italic; color: var(--ink-soft); }
+
+/* ===== Birthdays tab (2026-12-13) ===== */
+.bd-prog-h { display: flex; align-items: center; gap: .7rem; margin-bottom: .6rem; }
+.bd-prog-h > div { flex: 1; }
+.bd-day { display: flex; gap: .9rem; padding: .28rem 0; border-top: 1px solid var(--line); font-size: .92rem; }
+.bd-day-d { flex: 0 0 6.2rem; color: var(--ink-soft); font-size: .84rem; }
+.bd-wk-extra { margin-top: .7rem; padding-top: .55rem; border-top: 2px solid var(--line); font-weight: 700; font-size: .9rem; }
+.bd-wk-extra .row-sub { font-weight: 400; }
+.bd-none { padding: .3rem 0; }
+.bd-list-h { display: flex; align-items: center; justify-content: space-between; gap: 1rem; margin-bottom: .7rem; }
+.bd-list-h .bd-filter { max-width: 16rem; }
+.bd-months { columns: 15rem; column-gap: 1.6rem; }
+.bd-month { break-inside: avoid; margin-bottom: 1rem; }
+.bd-month-h { font-weight: 700; font-size: .78rem; text-transform: uppercase; letter-spacing: .04em; color: var(--brand); border-bottom: 1px solid var(--line); padding-bottom: .2rem; margin-bottom: .15rem; }
+.bd-row { display: flex; gap: .6rem; padding: .14rem .25rem; font-size: .9rem; border-radius: 4px; }
+.bd-row-ed { cursor: pointer; }
+.bd-row-ed:hover { background: var(--brand-soft); }
+.bd-d { flex: 0 0 1.5rem; text-align: right; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
+.bd-d-wide { flex-basis: 3.4rem; }
+.bd-edit-date { display: flex; gap: .7rem; }
+.bd-edit-date .field { flex: 1; }
+.bd-import-list { max-height: 15rem; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: .35rem .5rem; }
+.bd-import-gone { max-height: 8rem; margin-top: .35rem; }
+.bd-gone { display: flex; gap: .5rem; align-items: flex-start; margin-top: .8rem; font-size: .88rem; cursor: pointer; }
+.bd-gone input, .pg-bday input { width: auto; margin: .2rem 0 0; flex: none; }
+.pg-bday { display: flex; gap: .5rem; align-items: flex-start; margin-top: .7rem; font-size: .92rem; cursor: pointer; }

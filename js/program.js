@@ -6,15 +6,15 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797219140";
+import { db } from "./firebase-init.js?v=1797219910";
 import { doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc } from "./ui.js?v=1797219140";
+import { openModal, closeModal, toast, esc } from "./ui.js?v=1797219910";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
 // topics and ward-business names never, announcements always at the bottom.
 // The only choice left is the optional line at the very bottom.
-const DEFAULT_OPTS = { footer: "" };
+const DEFAULT_OPTS = { footer: "", birthdays: true }; // birthdays: print the week's birthdays on the back (2026-12-13)
 
 export let programSettings = { wardName: "6th Ward", stakeName: "St. George East Stake", logo: "", opts: { ...DEFAULT_OPTS } };
 
@@ -111,11 +111,15 @@ function shrinkImage(file, maxSide) {
 // ctx: { m (meeting doc), date, labels: {kind: label}, fmtDate(date) → "September 20, 2026", typeLabel }
 export function openProgramDialog(ctx) {
   const o = { ...DEFAULT_OPTS, ...programSettings.opts };
+  const bdayN = bdayCount(ctx.birthdays);
+  const bdayRange = bdayN ? ctx.birthdays.map((w) => rangeLabel(w.from, w.to)).join(" and ") : "";
   const el = openModal(`
     <h3 style="margin-bottom:.2rem">Program · ${esc(ctx.fmtDate(ctx.date))}</h3>
     <p class="row-sub" style="margin:0 0 .8rem">Two programs per letter sheet, side by side — cut down the middle. Uses the logo and names from ⚙ Settings.</p>
     <div class="pg-opts">
       <label class="field"><span>Line at the bottom (optional)</span><input id="pg-o-footer" value="${esc(o.footer || "")}" placeholder="e.g. Please silence phones · Nursery is in room 12"></label>
+      <label class="pg-bday"><input type="checkbox" id="pg-o-bday" ${o.birthdays !== false && bdayN ? "checked" : ""} ${bdayN ? "" : "disabled"}>
+        <span>Birthdays on the back <span class="row-sub">${bdayN ? `· ${bdayN} name${bdayN === 1 ? "" : "s"}, ${esc(bdayRange)} — print double-sided` : "· none for this week (the list is on the Birthdays tab)"}</span></span></label>
     </div>
     <div class="modal-actions">
       <span class="row-sub">Choices are remembered for next time.</span>
@@ -126,7 +130,8 @@ export function openProgramDialog(ctx) {
     </div>`);
   el.querySelector("#pg-cancel").addEventListener("click", closeModal);
   el.querySelector("#pg-go").addEventListener("click", async () => {
-    const opts = { footer: el.querySelector("#pg-o-footer").value.trim() };
+    const box = el.querySelector("#pg-o-bday");
+    const opts = { footer: el.querySelector("#pg-o-footer").value.trim(), birthdays: box.disabled ? o.birthdays !== false : box.checked }; // a week with none doesn't change the remembered choice
     try { await persist({ opts }); } catch { /* still print */ }
     openProgramWindow(buildProgramHtml(ctx, opts));
   });
@@ -201,6 +206,30 @@ function hcTheme(theme) {
   const t = String(theme || ""); const m = /high\s+council/i.exec(t);
   return m ? `${esc(t.slice(0, m.index))}<a href="${HC_URL}" target="_blank" rel="noopener" style="color:inherit">${esc(m[0])}</a>${esc(t.slice(m.index + m[0].length))}` : esc(t);
 }
+// ---- the back: this week's birthdays (2026-12-13) ----
+// ctx.birthdays = [{ from, to, extra, why, days: [{ date, names: [] }] }] — the program's own week (Sunday through
+// Saturday), then any week whose Sunday has no sacrament meeting (General Conference, stake conference), so those
+// names are printed the week before. Only the printed program carries them; the shared online copy does not.
+const bdayCount = (weeks) => (weeks || []).reduce((n, w) => n + (w.days || []).reduce((k, d) => k + d.names.length, 0), 0);
+const dOf = (iso) => new Date(iso + "T12:00:00");
+function rangeLabel(from, to) {
+  const a = dOf(from), b = dOf(to);
+  const mo = (d) => d.toLocaleDateString("en-US", { month: "long" });
+  return a.getMonth() === b.getMonth() ? `${mo(a)} ${a.getDate()} – ${b.getDate()}` : `${mo(a)} ${a.getDate()} – ${mo(b)} ${b.getDate()}`;
+}
+function birthdayBack(weeks) {
+  const dayRow = (dy) => `<div class="bk-row"><span class="bk-d">${esc(dOf(dy.date).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }))}</span><span class="bk-n">${dy.names.map((n) => `<span>${esc(n)}</span>`).join("")}</span></div>`;
+  const parts = weeks.filter((w) => w.days.length).map((w, i) => `
+      ${i > 0 || w.extra ? `<div class="bk-sec">${esc(rangeLabel(w.from, w.to))}</div>${w.extra ? `<div class="bk-why">${esc(w.why || "No sacrament meeting")} — ${esc(dOf(w.from).toLocaleDateString("en-US", { month: "long", day: "numeric" }))}</div>` : ""}` : ""}
+      <div class="bk-rows">${w.days.map(dayRow).join("")}</div>`).join("");
+  const first = weeks.find((w) => w.days.length) || weeks[0];
+  return `<div class="prog back"><div class="bk">
+      <div class="title">Happy Birthday</div>
+      <div class="date">${esc(first.extra ? "This week and next" : rangeLabel(weeks[0].from, weeks[0].to))}</div>
+      <div class="rule"></div>${parts}
+    </div></div>`;
+}
+
 export function buildProgramHtml(ctx, opts = {}) {
   const o = { ...DEFAULT_OPTS, ...opts };
   const s = ctx.settings || programSettings; // the public page passes the snapshot's settings
@@ -301,6 +330,9 @@ export function buildProgramHtml(ctx, opts = {}) {
       ${o.footer ? `<div class="foot">${esc(o.footer)}</div>` : ""}
     </div></div>`;
 
+  const bdayWeeks = o.birthdays === false ? [] : (ctx.birthdays || []);
+  const back = bdayCount(bdayWeeks) ? birthdayBack(bdayWeeks) : "";
+
   return `<!doctype html><html><head><meta charset="utf-8"><title>Program · ${esc(ctx.fmtDate(ctx.date))}</title>
 <style>
   @page { size: 8.5in 11in; margin: 0; }
@@ -354,10 +386,22 @@ export function buildProgramHtml(ctx, opts = {}) {
   .foot { font-size: 8.5pt; color: #444; font-style: italic; padding-top: .1in; }
   .ann + .foot { padding-top: .08in; }
   .inner:not(:has(.ann)) .foot { margin-top: auto; }
-  @media print { .bar { display: none; } html, body { background: #fff; } .sheet { margin: 0; box-shadow: none; } }
+  /* the back: birthdays, the same on both halves so it lines up whichever way the sheet is flipped */
+  .back { padding-top: .7in; }
+  .bk { height: 100%; --head: 1; }
+  .bk .title { margin-top: 0; }
+  .bk .rule { margin: .14in .6in .2in; }
+  .bk-rows { display: flex; flex-direction: column; gap: .09in; text-align: left; width: 3in; margin: 0 auto; } /* one fixed width, so the days line up from one week's block to the next */
+  .bk-row { display: flex; align-items: baseline; gap: .18in; font-size: 11pt; line-height: 1.4; }
+  .bk-d { flex: 0 0 .95in; text-align: right; font-size: 9.5pt; color: #333; letter-spacing: .02em; }
+  .bk-n { flex: 1; min-width: 0; }
+  .bk-n span { display: block; }
+  .bk-sec { font-variant: small-caps; letter-spacing: .05em; font-size: 12pt; margin-top: .3in; }
+  .bk-why { font-size: 9pt; font-style: italic; color: #444; margin: .02in 0 .12in; }
+  @media print { .bar { display: none; } html, body { background: #fff; } .sheet { margin: 0; box-shadow: none; } .sheet + .sheet { break-before: page; } }
 </style></head><body>
-<div class="bar"><button onclick="window.print()">🖨 Print</button><span>Letter, portrait, 100% scale — no margins. Cut along the dashed line.</span></div>
-<div class="sheet">${program}${program}</div>
+<div class="bar"><button onclick="window.print()">🖨 Print</button><span>Letter, portrait, 100% scale — no margins. ${back ? "Print double-sided: page 2 is the back (birthdays). " : ""}Cut along the dashed line.</span></div>
+<div class="sheet">${program}${program}</div>${back ? `<div class="sheet">${back}${back}</div>` : ""}
 <script>
   // Always one page: on a long Sunday, trim in this order until it fits the
   // 11in column — spacing between blocks, then the logo, then the header
