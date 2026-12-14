@@ -2,15 +2,15 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1797221318";
-import { ctx, hasRole, can as canDo } from "./app.js?v=1797221318";
+import { db } from "./firebase-init.js?v=1797226153";
+import { ctx, hasRole, can as canDo } from "./app.js?v=1797226153";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797221318";
-import { HYMNS } from "./hymns.js?v=1797221318";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797221318";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, publishProgram, publicLink, newShareToken } from "./program.js?v=1797221318";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797226153";
+import { HYMNS } from "./hymns.js?v=1797226153";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797226153";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken } from "./program.js?v=1797226153";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -2926,6 +2926,72 @@ function sheetFillModal() {
   el.querySelector("#fl-text").focus();
 }
 
+// ---- Print / save as PDF (2026-12-13) ----
+// Exactly what the sheet shows: the Sundays in view and the columns that are not hidden, as a plain table.
+// Hide columns first to get, say, only Week + Primary speaker + Youth speaker.
+function sheetPrintHtml() {
+  const table = document.querySelector("#panel-sacrament table.sheet2");
+  if (!table) return "";
+  const heads = [...table.tHead.rows[0].cells].map((th) => (th.querySelector(".sh-th")?.firstChild?.textContent || th.textContent).trim());
+  const typeShown = heads.includes("Type");
+  const body = [...table.tBodies[0].rows].map((tr) => {
+    const date = tr.dataset.date;
+    const type = meetings[date]?.type || defaultTypeFor(date);
+    const d = new Date(date + "T12:00:00");
+    // what kind of Sunday it is rides under the date when the Type column is not printed
+    const kind = type !== "sacrament" && !typeShown && !NO_MEETING(type) ? `<span class="k">${esc(sheetTypeLabel(type))}</span>` : ""; // a conference row says so across the row instead
+    const week = `<th>${esc(d.toLocaleDateString("en-US", { month: "short", day: "numeric" }))}${kind}</th>`;
+    const cls = [nthSunday(date) === 1 ? "mo" : "", NO_MEETING(type) ? "nomtg" : ""].filter(Boolean).join(" ");
+    if (NO_MEETING(type)) return `<tr class="${cls}">${week}<td colspan="${heads.length - 1}" class="off">${esc(typeLabel(meetings[date], date))} — no sacrament meeting</td></tr>`;
+    const tds = [...tr.cells].slice(1).map((td) => {
+      if (td.classList.contains("sh-off")) return `<td class="off">${esc(td.textContent.trim())}</td>`;
+      const sel = td.querySelector("select");
+      if (sel) return `<td>${esc(sel.selectedOptions[0]?.textContent.trim() === "—" ? "" : sel.selectedOptions[0]?.textContent.trim() || "")}</td>`;
+      const ins = [...td.querySelectorAll("input")];
+      if (ins.length === 2) return `<td>${esc([ins[0].value ? "#" + ins[0].value : "", ins[1].value].filter(Boolean).join(" "))}</td>`; // a hymn: number + name
+      if (ins.length === 1) return ins[0].value ? `<td>${esc(ins[0].value)}</td>` : `<td class="ph">${esc(ins[0].placeholder || "")}</td>`; // nobody yet: the grey RS / EQ / none
+      return `<td>${esc(td.textContent.trim())}</td>`;
+    }).join("");
+    return `<tr class="${cls}">${week}${tds}</tr>`;
+  }).join("");
+  const n = heads.length;
+  const tight = table.tBodies[0].rows.length > 40; // a whole year: small enough that 52 Sundays fit one letter page
+  const title = `Sacrament Meeting · ${viewYear}`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
+<style>
+  @page { size: letter ${n > 6 ? "landscape" : "portrait"}; margin: .4in; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: ${n > 9 ? "8" : tight ? "8.8" : "9.5"}pt/${tight ? "1.15" : "1.25"} -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: #111; }
+  .bar { position: sticky; top: 0; display: flex; gap: .6rem; align-items: center; padding: .55rem .9rem; background: #1f2733; color: #fff; font: 600 14px/1.2 -apple-system, "Segoe UI", sans-serif; }
+  .bar button { font: inherit; padding: .4rem .9rem; border: 0; border-radius: 6px; background: #fff; color: #1f2733; cursor: pointer; }
+  .bar span { opacity: .8; font-weight: 400; }
+  .page { padding: .3in .4in; max-width: ${n > 6 ? "11in" : "8.5in"}; margin: 0 auto; }
+  h1 { font-size: 13pt; margin: 0 0 .02in; }
+  .sub { color: #555; font-size: 8pt; margin-bottom: .07in; }
+  table { border-collapse: collapse; width: 100%; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+  th, td { border: 1px solid #c9ced6; padding: ${tight ? "1px" : "2.5px"} 6px; text-align: left; vertical-align: top; }
+  thead th { background: #eaf1f8; font-size: 7.5pt; text-transform: uppercase; letter-spacing: .03em; }
+  tbody th { white-space: nowrap; width: 1%; font-weight: 700; }
+  tbody th .k { margin-left: .5em; font-weight: 400; font-size: 7pt; color: #555; }
+  td.off { background: #f1f2f4; color: #777; font-style: italic; font-size: 8pt; }
+  td.ph { color: #9aa1ab; font-style: italic; }
+  tr.mo > * { border-top: 1.6px solid #6b7480; }
+  @media print { .bar { display: none; } .page { padding: 0; max-width: none; } thead th, td.off { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+</style></head><body>
+<div class="bar"><button onclick="window.print()">🖨 Print</button><span>To make a PDF, choose “Save as PDF” as the printer.</span></div>
+<div class="page">
+  <h1>${esc(title)}</h1>
+  <div class="sub">${esc(heads.slice(1).join(" · "))} — printed ${esc(new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }))}</div>
+  <table><thead><tr>${heads.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table>
+</div></body></html>`;
+}
+function sheetPrint() {
+  const html = sheetPrintHtml();
+  if (html) openProgramWindow(html);
+}
+
 function renderTable(wrap) {
   const canEdit = canDo("sacrament", "edit");
   const today = todayISO();
@@ -2966,6 +3032,7 @@ function renderTable(wrap) {
         <span class="sheet-bar-r">
           <span class="row-sub" id="sheet-status" style="margin:0"></span>
           ${canEdit ? `<button class="btn btn-sm" id="sheet-fill-btn" type="button" title="Paste a schedule — one Sunday and one name per line — into a column">Fill from a list</button>` : ""}
+          <button class="btn btn-sm" id="sheet-print-btn" type="button" title="Print the columns showing now, or save them as a PDF — hide the columns you don't want first">🖨 Print / PDF</button>
           <span class="sheet-cols-wrap">
             <button class="btn btn-sm" id="sheet-cols-btn" type="button">Columns${hiddenCols.length ? ` · ${hiddenCols.length} hidden` : ""} ▾</button>
             <div class="sheet-cols-menu hidden" id="sheet-cols-menu">
@@ -2995,6 +3062,7 @@ function renderTable(wrap) {
     if (e.target.closest("#sheet-cols-btn")) { menu.classList.toggle("hidden"); return; }
     if (e.target.closest("#sheet-cols-all")) { sheetHidden.clear(); saveSheetHidden(); render(); return; }
     if (e.target.closest("#sheet-fill-btn")) { sheetFillModal(); return; }
+    if (e.target.closest("#sheet-print-btn")) { sheetPrint(); return; }
     if (!e.target.closest("#sheet-cols-menu")) menu.classList.add("hidden");
     const qe = e.target.closest("[data-qe]");
     if (qe) { quickEdit(qe.dataset.date, JSON.parse(qe.dataset.qe)); return; }
