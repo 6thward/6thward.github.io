@@ -2941,3 +2941,17 @@ button.wc2-circ:hover { border-color: #2e7d4f; }
 .bd-gone { display: flex; gap: .5rem; align-items: flex-start; margin-top: .8rem; font-size: .88rem; cursor: pointer; }
 .bd-gone input, .pg-bday input { width: auto; margin: .2rem 0 0; flex: none; }
 .pg-bday { display: flex; gap: .5rem; align-items: flex-start; margin-top: .7rem; font-size: .92rem; cursor: pointer; }
+
+/* Sheet ▸ Fill from a list (2026-12-13) */
+.fl-text { margin-top: .6rem; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .84rem; resize: vertical; }
+.fl-replace { display: flex; gap: .5rem; align-items: flex-start; margin-top: .55rem; font-size: .88rem; cursor: pointer; }
+.fl-replace input { width: auto; margin: .2rem 0 0; flex: none; }
+.fl-preview { max-height: 14rem; overflow: auto; margin-top: .6rem; }
+.fl-preview:not(:empty) { border: 1px solid var(--line); border-radius: 8px; padding: .3rem .55rem; }
+.fl-row { display: flex; gap: .7rem; font-size: .88rem; padding: .12rem 0; }
+.fl-d { flex: 0 0 4.2rem; color: var(--ink-soft); }
+.fl-n { flex: 1; }
+.fl-s { color: var(--ink-soft); font-size: .8rem; text-align: right; }
+.fl-bad .fl-n { text-decoration: line-through; color: var(--ink-soft); }
+.fl-bad .fl-s { color: var(--danger); }
+.fl-skip .fl-n { color: var(--ink-soft); }

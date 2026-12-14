@@ -2,15 +2,15 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1797220303";
-import { ctx, hasRole, can as canDo } from "./app.js?v=1797220303";
+import { db } from "./firebase-init.js?v=1797221318";
+import { ctx, hasRole, can as canDo } from "./app.js?v=1797221318";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797220303";
-import { HYMNS } from "./hymns.js?v=1797220303";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797220303";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, publishProgram, publicLink, newShareToken } from "./program.js?v=1797220303";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797221318";
+import { HYMNS } from "./hymns.js?v=1797221318";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797221318";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, publishProgram, publicLink, newShareToken } from "./program.js?v=1797221318";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -2834,6 +2834,98 @@ function sheetCommitIfChanged(el) {
   commitCell(el);
 }
 
+// ---- Fill a column from a pasted list (2026-12-13) ----
+// One line per Sunday: a date, then a name ("Jan 17  Tessa Marlow", "1/17, Tessa Marlow", "2027-01-17 Tessa Marlow").
+// The lines are checked against the year on screen and shown before anything is saved; each name is then saved
+// exactly as if it had been typed into that cell.
+const FILL_COLS = [
+  ["primary", "Primary speaker", { cell: "spkName", kind: "primarySpeaker", o: 0 }],
+  ["youth", "Youth speaker", { cell: "spkName", kind: "youthSpeaker", o: 0 }],
+  ["spk0", "Speaker 1", { cell: "spkName", kind: "speaker", o: 0 }],
+  ["spk1", "Speaker 2", { cell: "spkName", kind: "speaker", o: 1 }],
+  ["spk2", "Speaker 3", { cell: "spkName", kind: "speaker", o: 2 }],
+  ["invocation", "Opening prayer", { cell: "prayerName", kind: "invocation", o: 0 }],
+  ["benediction", "Closing prayer", { cell: "prayerName", kind: "benediction", o: 0 }],
+];
+const FILL_MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+function parseFillLine(line, year) {
+  const s = line.replace(/\u00a0/g, " ").trim();
+  if (!s) return null;
+  const SEP = "[\\s,;:|–—-]*";
+  const mk = (y, mo, d, rest) => {
+    const yy = y ? (String(y).length <= 2 ? 2000 + Number(y) : Number(y)) : year;
+    const dt = new Date(yy, mo - 1, d, 12);
+    const ok = mo >= 1 && mo <= 12 && dt.getMonth() === mo - 1 && dt.getDate() === Number(d);
+    return ok ? { date: isoOf(dt), name: rest.replace(/\s+/g, " ").trim() } : { raw: s, err: "not a date" };
+  };
+  let m;
+  if ((m = new RegExp("^(\\d{4})-(\\d{1,2})-(\\d{1,2})" + SEP + "(.*)$").exec(s))) return mk(m[1], Number(m[2]), Number(m[3]), m[4]);
+  if ((m = new RegExp("^(\\d{1,2})/(\\d{1,2})(?:/(\\d{2,4}))?" + SEP + "(.*)$").exec(s))) return mk(m[3], Number(m[1]), Number(m[2]), m[4]);
+  if ((m = new RegExp("^([A-Za-z]{3,9})\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?(?![\\d/])" + SEP + "(.*)$").exec(s))) {
+    const mo = FILL_MONTHS.indexOf(m[1].slice(0, 3).toLowerCase()) + 1;
+    if (mo) return mk(m[3], mo, Number(m[2]), m[4]);
+  }
+  return { raw: s, err: "starts with no date" };
+}
+function sheetFillModal() {
+  const year = viewYear;
+  const sundays = new Set(sundaysOfYear(year));
+  const el = openModal(`
+    <h3>Fill from a list <span class="row-sub">· ${year}</span></h3>
+    <p class="row-sub" style="margin:.2rem 0 .6rem">One Sunday per line: the date, then the name — <b>Jan 17  First Last</b>, <b>1/17, First Last</b> or <b>${year}-01-17 First Last</b>. Nothing is saved until you press Save.</p>
+    <label class="field"><span>Column</span><select id="fl-col">${FILL_COLS.map(([k, label]) => `<option value="${k}">${esc(label)}</option>`).join("")}</select></label>
+    <textarea id="fl-text" class="src-ta fl-text" rows="9" placeholder="Jan 17  First Last&#10;Jan 24  First Last" spellcheck="false"></textarea>
+    <label class="fl-replace"><input type="checkbox" id="fl-replace"> <span>Replace a name that is already there <span class="row-sub">(otherwise those Sundays are left alone)</span></span></label>
+    <div id="fl-preview" class="fl-preview"></div>
+    <div class="modal-actions"><span class="row-sub" id="fl-sum"></span><div class="right"><button class="btn" id="fl-cancel" type="button">Cancel</button><button class="btn btn-primary" id="fl-save" type="button" disabled>Save</button></div></div>`);
+  el.classList.add("modal-wide");
+  let todo = [];
+  const check = () => {
+    const [, , spec] = FILL_COLS.find(([k]) => k === el.querySelector("#fl-col").value);
+    const replace = el.querySelector("#fl-replace").checked;
+    const seen = new Set();
+    const rows = el.querySelector("#fl-text").value.split("\n").map((l) => parseFillLine(l, year)).filter(Boolean).map((r) => {
+      if (r.err) return { ...r, bad: r.err };
+      const label = fmtDay(r.date);
+      if (!r.name) return { ...r, label, bad: "no name on this line" };
+      if (!sundays.has(r.date)) return { ...r, label, bad: r.date.slice(0, 4) !== String(year) ? `not in ${year} — pick that year at the top first` : "not a Sunday" };
+      if (seen.has(r.date)) return { ...r, label, bad: "this Sunday is on an earlier line" };
+      seen.add(r.date);
+      const type = meetings[r.date]?.type || defaultTypeFor(r.date);
+      if (NO_MEETING(type)) return { ...r, label, bad: `${sheetTypeLabel(type)} — no sacrament meeting` };
+      if (spec.cell === "spkName" && NO_SPEAKERS(type)) return { ...r, label, bad: `${sheetTypeLabel(type)} — no speakers` };
+      const cur = itemsFor(meetings[r.date], r.date).filter((i) => i.kind === spec.kind)[spec.o];
+      const have = cur && !cur.none ? (cur.name || "") : "";
+      if (have && have === r.name) return { ...r, label, skip: "already there" };
+      if (have && !replace) return { ...r, label, skip: `has ${have} — left alone` };
+      return { ...r, label, note: have ? `replaces ${have}` : "" };
+    });
+    todo = rows.filter((r) => !r.bad && !r.skip);
+    const bad = rows.filter((r) => r.bad).length, skip = rows.filter((r) => r.skip).length;
+    el.querySelector("#fl-preview").innerHTML = rows.map((r) => `<div class="fl-row${r.bad ? " fl-bad" : r.skip ? " fl-skip" : ""}"><span class="fl-d">${esc(r.label || "?")}</span><span class="fl-n">${esc(r.name || r.raw || "")}</span><span class="fl-s">${esc(r.bad || r.skip || r.note || "")}</span></div>`).join("");
+    el.querySelector("#fl-sum").textContent = rows.length ? `${todo.length} to save${skip ? ` · ${skip} left alone` : ""}${bad ? ` · ${bad} can't be used` : ""}` : "";
+    const btn = el.querySelector("#fl-save");
+    btn.disabled = !todo.length; btn.textContent = todo.length ? `Save ${todo.length}` : "Save";
+    return spec;
+  };
+  ["#fl-text", "#fl-col", "#fl-replace"].forEach((sel) => { el.querySelector(sel).addEventListener("input", check); el.querySelector(sel).addEventListener("change", check); });
+  el.querySelector("#fl-cancel").addEventListener("click", closeModal);
+  el.querySelector("#fl-save").addEventListener("click", async () => {
+    const spec = check();
+    const btn = el.querySelector("#fl-save");
+    btn.disabled = true;
+    let done = 0, failed = 0;
+    for (const r of todo) { // one Sunday at a time, each through the same save a typed cell uses
+      btn.textContent = `Saving ${done + failed + 1} of ${todo.length}…`;
+      const ok = await commitCell({ dataset: { date: r.date, cell: spec.cell, kind: spec.kind, o: String(spec.o) }, value: r.name });
+      if (ok) done++; else failed++;
+    }
+    closeModal();
+    toast(failed ? `${done} saved, ${failed} not saved` : `${done} saved`);
+  });
+  el.querySelector("#fl-text").focus();
+}
+
 function renderTable(wrap) {
   const canEdit = canDo("sacrament", "edit");
   const today = todayISO();
@@ -2873,6 +2965,7 @@ function renderTable(wrap) {
         <span class="row-sub" style="margin:0">${viewYear} · ${dates.length} Sunday${dates.length === 1 ? "" : "s"}${dates.length ? ` · ${fmtDay(dates[0])} – ${fmtDay(dates[dates.length - 1])}` : ""}</span>
         <span class="sheet-bar-r">
           <span class="row-sub" id="sheet-status" style="margin:0"></span>
+          ${canEdit ? `<button class="btn btn-sm" id="sheet-fill-btn" type="button" title="Paste a schedule — one Sunday and one name per line — into a column">Fill from a list</button>` : ""}
           <span class="sheet-cols-wrap">
             <button class="btn btn-sm" id="sheet-cols-btn" type="button">Columns${hiddenCols.length ? ` · ${hiddenCols.length} hidden` : ""} ▾</button>
             <div class="sheet-cols-menu hidden" id="sheet-cols-menu">
@@ -2901,6 +2994,7 @@ function renderTable(wrap) {
     const menu = card.querySelector("#sheet-cols-menu");
     if (e.target.closest("#sheet-cols-btn")) { menu.classList.toggle("hidden"); return; }
     if (e.target.closest("#sheet-cols-all")) { sheetHidden.clear(); saveSheetHidden(); render(); return; }
+    if (e.target.closest("#sheet-fill-btn")) { sheetFillModal(); return; }
     if (!e.target.closest("#sheet-cols-menu")) menu.classList.add("hidden");
     const qe = e.target.closest("[data-qe]");
     if (qe) { quickEdit(qe.dataset.date, JSON.parse(qe.dataset.qe)); return; }
@@ -2992,7 +3086,7 @@ function commitCell(el) {
   const v = val.trim();
   const named = (it) => { if (v !== (it.name || "")) { it.unconfirmed = false; it.confirmed = true; it.confirmedBy = ""; } it.name = v; }; // a new name counts as confirmed, the same as on the card
   sheetStatus("Saving…");
-  patchMeeting(date, (m) => {
+  return patchMeeting(date, (m) => {
     const ensure = (k) => {
       let it = m.items.find((i) => i.kind === k);
       if (!it) { it = blankItem(k, k.includes("Hymn") ? 3 : 2); insertCanonical(m.items, it); }
@@ -3062,7 +3156,7 @@ function commitCell(el) {
         }
       }
     }
-  }, { quiet: true }).then((ok) => sheetStatus(ok ? "Saved " + new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "Not saved"));
+  }, { quiet: true }).then((ok) => { sheetStatus(ok ? "Saved " + new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "Not saved"); return ok; });
 }
 
 // =========================================================
