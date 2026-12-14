@@ -2,15 +2,15 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1797226153";
-import { ctx, hasRole, can as canDo } from "./app.js?v=1797226153";
+import { db } from "./firebase-init.js?v=1797260495";
+import { ctx, hasRole, can as canDo } from "./app.js?v=1797260495";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797226153";
-import { HYMNS } from "./hymns.js?v=1797226153";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797226153";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken } from "./program.js?v=1797226153";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797260495";
+import { HYMNS } from "./hymns.js?v=1797260495";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797260495";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken } from "./program.js?v=1797260495";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -540,6 +540,12 @@ export function initSacrament() {
 
   loadBishopric();
   // the Birthdays tab and the program's back page ask this page which Sundays have no sacrament meeting
+  onSnapshot(doc(db, "settings", "groups"), (snap) => {
+    const people = (snap.exists() ? snap.data().people : null) || [];
+    groupMap = new Map(); groupNames = new Map();
+    people.forEach((x) => { if (x && x.n && GROUPS.some(([g]) => g === x.g)) { groupMap.set(groupKey(x.n), x.g); groupNames.set(groupKey(x.n), String(x.n).trim()); } });
+    render();
+  }, () => {});
   watchBirthdays();
   setNoMeeting((d) => NO_MEETING(meetings[d]?.type || defaultTypeFor(d)), (d) => typeLabel(meetings[d], d));
   onSnapshot(collection(db, "meetings"), (qs) => {
@@ -2718,6 +2724,13 @@ let sheetSig = "";            // columns + Sundays of the grid now on screen
 const sheetRows = new Map();  // date -> the row's html now on screen
 let sheetSwapping = false;    // rows being swapped: ignore the focus events that causes
 const sheetTypeLabel = (k) => (k === "sacrament" ? "Sacrament" : SHORT_TYPE[k] || k);
+// Who is in Primary, Young Men or Young Women (2026-12-13): settings/groups { people: [{ n: "First Last", g: "p" | "ym" | "yw" }] }.
+// Their names are shaded in the Sheet and on Print / PDF. Matched by name, whatever the capitals.
+const GROUPS = [["p", "Primary"], ["ym", "Young Men"], ["yw", "Young Women"]];
+let groupMap = new Map();   // "first last" → "p" | "ym" | "yw"
+let groupNames = new Map(); // "first last" → the name as it was typed
+const groupKey = (name) => String(name || "").replace(/\s+/g, " ").trim().toLowerCase();
+const groupOf = (name) => groupMap.get(groupKey(name)) || "";
 
 function sheetRowHtml(date, cols, canEdit, today, thisWeek) {
   const m = meetings[date];
@@ -2729,7 +2742,7 @@ function sheetRowHtml(date, cols, canEdit, today, thisWeek) {
   const off = (note = "", title = "") => `<td class="sh-off"${title ? ` title="${esc(title)}"` : ""}>${note}</td>`;
   const first = (k) => items.find((i) => i.kind === k);
   const nameCell = (col, cell, kind, o, value, ph = "", extra = "") =>
-    `<td><input class="cell-in" ${at(col)} data-cell="${cell}" data-kind="${kind}" data-o="${o}" value="${esc(value || "")}" placeholder="${esc(ph)}" autocomplete="off" ${dis}>${extra}</td>`;
+    `<td${groupOf(value) ? ` class="grp-${groupOf(value)}"` : ""}><input class="cell-in" ${at(col)} data-cell="${cell}" data-kind="${kind}" data-o="${o}" value="${esc(value || "")}" placeholder="${esc(ph)}" autocomplete="off" ${dis}>${extra}</td>`;
   const hymnCell = (kind) => {
     const it = first(kind), sac = kind === "sacramentHymn";
     return `<td><div class="hymn-cell">
@@ -2926,6 +2939,59 @@ function sheetFillModal() {
   el.querySelector("#fl-text").focus();
 }
 
+// ---- Groups: who is in Primary, Young Men, Young Women (2026-12-13) ----
+function sheetGroupsModal() {
+  // everyone already marked, plus every name in this year's Primary / Youth speaker and prayer cells
+  const found = new Map(); // key → { n, g }
+  sundaysOfYear(viewYear).forEach((d) => (meetings[d]?.items || []).forEach((it) => {
+    if (!["primarySpeaker", "youthSpeaker", "invocation", "benediction"].includes(it.kind) || !it.name || it.none) return;
+    const k = groupKey(it.name);
+    if (!found.has(k)) found.set(k, { n: String(it.name).replace(/\s+/g, " ").trim(), g: "", guess: "" });
+    if (it.kind === "primarySpeaker") found.get(k).guess = "p"; // a Primary speaker is in Primary unless you say otherwise
+  }));
+  groupMap.forEach((g, k) => { if (!found.has(k)) found.set(k, { n: groupNames.get(k) || k, g: "", guess: "" }); });
+  found.forEach((v, k) => { v.g = groupMap.get(k) || v.guess || ""; });
+  const lastFirst = (n) => { const p = n.split(" "); return (p[p.length - 1] + " " + n).toLowerCase(); };
+  const rowHtml = (k, v) => `<div class="grp-row grp-${v.g}" data-k="${esc(k)}" data-n="${esc(v.n)}"><span class="grp-n">${esc(v.n)}</span>
+      <select class="grp-sel"><option value="">—</option>${GROUPS.map(([g, label]) => `<option value="${g}"${v.g === g ? " selected" : ""}>${label}</option>`).join("")}</select></div>`;
+  const el = openModal(`
+    <h3>Groups <span class="row-sub">· Primary, Young Men, Young Women</span></h3>
+    <p class="row-sub" style="margin:.2rem 0 .6rem">A marked name is shaded in the Sheet and on Print / PDF. Names from the Primary speaker column start as Primary. Nothing is saved until you press Save.</p>
+    <div class="grp-paste">
+      <textarea id="grp-text" class="src-ta" rows="3" placeholder="Paste or type names, one per line" spellcheck="false"></textarea>
+      <div class="grp-paste-r"><select id="grp-as">${GROUPS.map(([g, label]) => `<option value="${g}">${label}</option>`).join("")}<option value="">— (clear)</option></select><button class="btn btn-sm" id="grp-mark" type="button">Mark these</button></div>
+    </div>
+    <div class="grp-list" id="grp-list">${[...found.entries()].sort((a, b) => lastFirst(a[1].n).localeCompare(lastFirst(b[1].n))).map(([k, v]) => rowHtml(k, v)).join("") || `<p class="row-sub">No names yet — fill the Primary and Youth speaker columns, or paste names above.</p>`}</div>
+    <div class="modal-actions"><span class="row-sub" id="grp-sum"></span><div class="right"><button class="btn" id="grp-cancel" type="button">Cancel</button><button class="btn btn-primary" id="grp-save" type="button">Save</button></div></div>`);
+  const list = el.querySelector("#grp-list");
+  const tint = (row) => { row.className = "grp-row grp-" + row.querySelector(".grp-sel").value; };
+  const sum = () => { const c = { p: 0, ym: 0, yw: 0 }; list.querySelectorAll(".grp-sel").forEach((x) => { if (c[x.value] !== undefined) c[x.value]++; }); el.querySelector("#grp-sum").textContent = GROUPS.map(([g, label]) => `${c[g]} ${label}`).join(" · "); };
+  list.addEventListener("change", (e) => { const row = e.target.closest(".grp-row"); if (row) { tint(row); sum(); } });
+  el.querySelector("#grp-mark").addEventListener("click", () => {
+    const g = el.querySelector("#grp-as").value;
+    const names = el.querySelector("#grp-text").value.split("\n").map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
+    if (!names.length) return toast("Type or paste the names first");
+    names.forEach((n) => {
+      const k = groupKey(n);
+      let row = [...list.querySelectorAll(".grp-row")].find((r) => r.dataset.k === k);
+      if (!row) { list.querySelector("p")?.remove(); list.insertAdjacentHTML("afterbegin", rowHtml(k, { n, g })); row = list.firstElementChild; }
+      row.querySelector(".grp-sel").value = g; tint(row);
+    });
+    el.querySelector("#grp-text").value = "";
+    sum();
+    toast(`${names.length} marked — press Save to keep`);
+  });
+  el.querySelector("#grp-cancel").addEventListener("click", closeModal);
+  el.querySelector("#grp-save").addEventListener("click", async () => {
+    const people = [...list.querySelectorAll(".grp-row")].map((r) => ({ n: r.dataset.n, g: r.querySelector(".grp-sel").value })).filter((x) => x.g);
+    try {
+      await setDoc(doc(db, "settings", "groups"), { people, updatedAt: serverTimestamp() });
+      closeModal(); toast("Groups saved");
+    } catch (err) { toast("Couldn't save: " + (err.code || err.message)); }
+  });
+  sum();
+}
+
 // ---- Print / save as PDF (2026-12-13) ----
 // Exactly what the sheet shows: the Sundays in view and the columns that are not hidden, as a plain table.
 // Hide columns first to get, say, only Week + Primary speaker + Youth speaker.
@@ -2949,7 +3015,7 @@ function sheetPrintHtml() {
       if (sel) return `<td>${esc(sel.selectedOptions[0]?.textContent.trim() === "—" ? "" : sel.selectedOptions[0]?.textContent.trim() || "")}</td>`;
       const ins = [...td.querySelectorAll("input")];
       if (ins.length === 2) return `<td>${esc([ins[0].value ? "#" + ins[0].value : "", ins[1].value].filter(Boolean).join(" "))}</td>`; // a hymn: number + name
-      if (ins.length === 1) return ins[0].value ? `<td>${esc(ins[0].value)}</td>` : `<td class="ph">${esc(ins[0].placeholder || "")}</td>`; // nobody yet: the grey RS / EQ / none
+      if (ins.length === 1) return ins[0].value ? `<td${groupOf(ins[0].value) ? ` class="grp-${groupOf(ins[0].value)}"` : ""}>${esc(ins[0].value)}</td>` : `<td class="ph">${esc(ins[0].placeholder || "")}</td>`; // nobody yet: the grey RS / EQ / none
       return `<td>${esc(td.textContent.trim())}</td>`;
     }).join("");
     return `<tr class="${cls}">${week}${tds}</tr>`;
@@ -2977,13 +3043,17 @@ function sheetPrintHtml() {
   tbody th .k { margin-left: .5em; font-weight: 400; font-size: 7pt; color: #555; }
   td.off { background: #f1f2f4; color: #777; font-style: italic; font-size: 8pt; }
   td.ph { color: #9aa1ab; font-style: italic; }
+  .grp-p { background: #fdefc3; color: #5c4300; } .grp-ym { background: #d6e7fb; color: #0f3d73; } .grp-yw { background: #f9d9e6; color: #7a1f46; }
+  .top { display: flex; justify-content: space-between; align-items: flex-end; gap: .2in; }
+  .key { display: flex; gap: .14in; font-size: 8.5pt; margin-bottom: .07in; } .key span { padding: 1.5px 9px; border-radius: 3px; font-weight: 600; }
   tr.mo > * { border-top: 1.6px solid #6b7480; }
-  @media print { .bar { display: none; } .page { padding: 0; max-width: none; } thead th, td.off { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+  @media print { .bar { display: none; } .page { padding: 0; max-width: none; } * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 </style></head><body>
 <div class="bar"><button onclick="window.print()">🖨 Print</button><span>To make a PDF, choose “Save as PDF” as the printer.</span></div>
 <div class="page">
-  <h1>${esc(title)}</h1>
-  <div class="sub">${esc(heads.slice(1).join(" · "))} — printed ${esc(new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }))}</div>
+  <div class="top"><div><h1>${esc(title)}</h1>
+  <div class="sub">${esc(heads.slice(1).join(" · "))} — printed ${esc(new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }))}</div></div>
+  ${/class="grp-/.test(body) ? `<div class="key">${GROUPS.filter(([g]) => body.includes(`class="grp-${g}"`)).map(([g, label]) => `<span class="grp-${g}">${esc(label)}</span>`).join("")}</div>` : ""}</div>
   <table><thead><tr>${heads.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table>
 </div></body></html>`;
 }
@@ -3032,6 +3102,7 @@ function renderTable(wrap) {
         <span class="sheet-bar-r">
           <span class="row-sub" id="sheet-status" style="margin:0"></span>
           ${canEdit ? `<button class="btn btn-sm" id="sheet-fill-btn" type="button" title="Paste a schedule — one Sunday and one name per line — into a column">Fill from a list</button>` : ""}
+          ${canEdit ? `<button class="btn btn-sm" id="sheet-groups-btn" type="button" title="Mark who is in Primary, Young Men or Young Women — their names are shaded here and on Print / PDF">Groups</button>` : ""}
           <button class="btn btn-sm" id="sheet-print-btn" type="button" title="Print the columns showing now, or save them as a PDF — hide the columns you don't want first">🖨 Print / PDF</button>
           <span class="sheet-cols-wrap">
             <button class="btn btn-sm" id="sheet-cols-btn" type="button">Columns${hiddenCols.length ? ` · ${hiddenCols.length} hidden` : ""} ▾</button>
@@ -3063,6 +3134,7 @@ function renderTable(wrap) {
     if (e.target.closest("#sheet-cols-all")) { sheetHidden.clear(); saveSheetHidden(); render(); return; }
     if (e.target.closest("#sheet-fill-btn")) { sheetFillModal(); return; }
     if (e.target.closest("#sheet-print-btn")) { sheetPrint(); return; }
+    if (e.target.closest("#sheet-groups-btn")) { sheetGroupsModal(); return; }
     if (!e.target.closest("#sheet-cols-menu")) menu.classList.add("hidden");
     const qe = e.target.closest("[data-qe]");
     if (qe) { quickEdit(qe.dataset.date, JSON.parse(qe.dataset.qe)); return; }

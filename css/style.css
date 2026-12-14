@@ -2955,3 +2955,15 @@ button.wc2-circ:hover { border-color: #2e7d4f; }
 .fl-bad .fl-n { text-decoration: line-through; color: var(--ink-soft); }
 .fl-bad .fl-s { color: var(--danger); }
 .fl-skip .fl-n { color: var(--ink-soft); }
+
+/* Sheet ▸ Groups (2026-12-13): Primary gold, Young Men blue, Young Women pink — the same on Print / PDF */
+table.sheet2 tbody tr td.grp-p:not(.sh-off), .grp-row.grp-p { background: #fdf2cf; }
+table.sheet2 tbody tr td.grp-ym:not(.sh-off), .grp-row.grp-ym { background: #deebfb; }
+table.sheet2 tbody tr td.grp-yw:not(.sh-off), .grp-row.grp-yw { background: #fbe1eb; }
+table.sheet2 td.grp-p .cell-in { color: #5c4300; } table.sheet2 td.grp-ym .cell-in { color: #0f3d73; } table.sheet2 td.grp-yw .cell-in { color: #7a1f46; }
+.grp-paste { display: flex; gap: .6rem; align-items: flex-start; margin-bottom: .6rem; }
+.grp-paste textarea { flex: 1; font-size: .88rem; resize: vertical; }
+.grp-paste-r { display: flex; flex-direction: column; gap: .4rem; }
+.grp-list { max-height: 22rem; overflow: auto; border: 1px solid var(--line); border-radius: 8px; padding: .3rem; columns: 16rem; column-gap: .5rem; }
+.grp-row { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .16rem .45rem; border-radius: 5px; margin-bottom: .15rem; break-inside: avoid; font-size: .88rem; }
+.grp-row .grp-sel { width: auto; font: inherit; font-size: .8rem; padding: .1rem .2rem; border: 1px solid var(--line); border-radius: 5px; background: #fff; }
