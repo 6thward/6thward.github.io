@@ -2,15 +2,15 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1797260495";
-import { ctx, hasRole, can as canDo } from "./app.js?v=1797260495";
+import { db } from "./firebase-init.js?v=1797260619";
+import { ctx, hasRole, can as canDo } from "./app.js?v=1797260619";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797260495";
-import { HYMNS } from "./hymns.js?v=1797260495";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797260495";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken } from "./program.js?v=1797260495";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797260619";
+import { HYMNS } from "./hymns.js?v=1797260619";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797260619";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken } from "./program.js?v=1797260619";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -517,12 +517,14 @@ export function initSacrament() {
           <button class="chip" data-view-mode="table" title="One row per Sunday — plan the whole year">Sheet</button>
         </div>
         <button class="btn btn-sm" id="btn-toggle-past">Show previous Sundays</button>
+        <button class="btn btn-sm" id="btn-rising" title="The year's Primary and youth speakers and prayers on one page — open it, print it, or save it as a PDF">Rising Generation Schedule</button>
         ${canDo("sacrament", "edit") ? `<button class="btn" id="btn-edit-bishopric">⚙ Settings</button>` : ""}
       </div>
     </div>
     <div id="sunday-list"></div>`;
 
   panel.querySelector("#btn-edit-bishopric")?.addEventListener("click", editBishopric);
+  panel.querySelector("#btn-rising").addEventListener("click", openRisingGen);
   panel.querySelector("#btn-toggle-past").addEventListener("click", () => {
     showPast = !showPast;
     render();
@@ -2992,6 +2994,72 @@ function sheetGroupsModal() {
   sum();
 }
 
+// one printable page: a title, a line under it, a table. Shared by the Sheet's Print / PDF and the Rising Generation Schedule.
+function printDoc({ title, sub, heads, body, tight }) {
+  const n = heads.length;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
+<style>
+  @page { size: letter ${n > 6 ? "landscape" : "portrait"}; margin: .4in; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: ${n > 9 ? "8" : tight ? "8.8" : "9.5"}pt/${tight ? "1.15" : "1.25"} -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: #111; }
+  .bar { position: sticky; top: 0; display: flex; gap: .6rem; align-items: center; padding: .55rem .9rem; background: #1f2733; color: #fff; font: 600 14px/1.2 -apple-system, "Segoe UI", sans-serif; }
+  .bar button { font: inherit; padding: .4rem .9rem; border: 0; border-radius: 6px; background: #fff; color: #1f2733; cursor: pointer; }
+  .bar span { opacity: .8; font-weight: 400; }
+  .page { padding: .3in .4in; max-width: ${n > 6 ? "11in" : "8.5in"}; margin: 0 auto; }
+  h1 { font-size: 13pt; margin: 0 0 .02in; }
+  .sub { color: #555; font-size: 8pt; margin-bottom: .07in; }
+  table { border-collapse: collapse; width: 100%; }
+  thead { display: table-header-group; }
+  tr { break-inside: avoid; }
+  th, td { border: 1px solid #c9ced6; padding: ${tight ? "1px" : "2.5px"} 6px; text-align: left; vertical-align: top; }
+  thead th { background: #eaf1f8; font-size: 7.5pt; text-transform: uppercase; letter-spacing: .03em; }
+  tbody th { white-space: nowrap; width: 1%; font-weight: 700; }
+  tbody th .k { margin-left: .5em; font-weight: 400; font-size: 7pt; color: #555; }
+  td.off { background: #f1f2f4; color: #777; font-style: italic; font-size: 8pt; }
+  td.ph { color: #9aa1ab; font-style: italic; }
+  .grp-p { background: #fdefc3; color: #5c4300; } .grp-ym { background: #d6e7fb; color: #0f3d73; } .grp-yw { background: #f9d9e6; color: #7a1f46; }
+  .top { display: flex; justify-content: space-between; align-items: flex-end; gap: .2in; }
+  .key { display: flex; gap: .14in; font-size: 8.5pt; margin-bottom: .07in; } .key span { padding: 1.5px 9px; border-radius: 3px; font-weight: 600; }
+  td .chip { padding: 0 5px; border-radius: 3px; margin-right: 3px; }
+  tr.mo > * { border-top: 1.6px solid #6b7480; }
+  @media print { .bar { display: none; } .page { padding: 0; max-width: none; } * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+</style></head><body>
+<div class="bar"><button onclick="window.print()">🖨 Print</button><span>To make a PDF, choose “Save as PDF” as the printer.</span></div>
+<div class="page">
+  <div class="top"><div><h1>${esc(title)}</h1>
+  <div class="sub">${esc(sub)} — printed ${esc(new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }))}</div></div>
+  ${/class="grp-/.test(body) ? `<div class="key">${GROUPS.filter(([g]) => body.includes(`class="grp-${g}"`)).map(([g, label]) => `<span class="grp-${g}">${esc(label)}</span>`).join("")}</div>` : ""}</div>
+  <table><thead><tr>${heads.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table>
+</div></body></html>`;
+}
+
+// ---- Rising Generation Schedule (2026-12-14) ----
+// The year's Primary and youth speakers and the opening / closing prayers, shaded by group (Sheet ▸ Groups).
+// Built from the plans each time it is opened, so it is always current; Print ▸ Save as PDF keeps a copy.
+function risingGenHtml(year) {
+  const heads = ["Week", "Primary speaker", "Youth speaker", "Opening prayer", "Closing prayer"];
+  const names = (list) => (list.length === 1
+    ? `<td${groupOf(list[0]) ? ` class="grp-${groupOf(list[0])}"` : ""}>${esc(list[0])}</td>`
+    : `<td>${list.map((n) => `<span${groupOf(n) ? ` class="grp-${groupOf(n)} chip"` : ""}>${esc(n)}</span>`).join(" ")}</td>`);
+  const dates = sundaysOfYear(year);
+  const body = dates.map((date) => {
+    const m = meetings[date];
+    const type = m?.type || defaultTypeFor(date);
+    const d = new Date(date + "T12:00:00");
+    const kind = type !== "sacrament" && !NO_MEETING(type) ? `<span class="k">${esc(sheetTypeLabel(type))}</span>` : "";
+    const week = `<th>${esc(d.toLocaleDateString("en-US", { month: "short", day: "numeric" }))}${kind}</th>`;
+    const cls = [nthSunday(date) === 1 ? "mo" : "", NO_MEETING(type) ? "nomtg" : ""].filter(Boolean).join(" ");
+    if (NO_MEETING(type)) return `<tr class="${cls}">${week}<td colspan="4" class="off">${esc(typeLabel(m, date))} — no sacrament meeting</td></tr>`;
+    const items = itemsFor(m, date);
+    const of = (k) => items.filter((i) => i.kind === k && !i.none && i.name).map((i) => String(i.name).trim());
+    const speaker = (k) => (NO_SPEAKERS(type) ? `<td class="off"></td>` : names(of(k)));
+    const prayer = (k) => { const l = of(k); const org = prayerOrg(items.find((i) => i.kind === k), date); return l.length ? names(l) : `<td class="ph">${esc(ORG_ABBR[org] || org)}</td>`; }; // grey RS / EQ = whose Sunday it is
+    return `<tr class="${cls}">${week}${speaker("primarySpeaker")}${speaker("youthSpeaker")}${prayer("invocation")}${prayer("benediction")}</tr>`;
+  }).join("");
+  return printDoc({ title: `Rising Generation Schedule · ${year}`, sub: "Primary and youth speakers and prayers", heads, body, tight: dates.length > 40 });
+}
+function openRisingGen() { openProgramWindow(risingGenHtml(viewYear)); }
+
 // ---- Print / save as PDF (2026-12-13) ----
 // Exactly what the sheet shows: the Sundays in view and the columns that are not hidden, as a plain table.
 // Hide columns first to get, say, only Week + Primary speaker + Youth speaker.
@@ -3020,42 +3088,7 @@ function sheetPrintHtml() {
     }).join("");
     return `<tr class="${cls}">${week}${tds}</tr>`;
   }).join("");
-  const n = heads.length;
-  const tight = table.tBodies[0].rows.length > 40; // a whole year: small enough that 52 Sundays fit one letter page
-  const title = `Sacrament Meeting · ${viewYear}`;
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title>
-<style>
-  @page { size: letter ${n > 6 ? "landscape" : "portrait"}; margin: .4in; }
-  * { box-sizing: border-box; }
-  body { margin: 0; font: ${n > 9 ? "8" : tight ? "8.8" : "9.5"}pt/${tight ? "1.15" : "1.25"} -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: #111; }
-  .bar { position: sticky; top: 0; display: flex; gap: .6rem; align-items: center; padding: .55rem .9rem; background: #1f2733; color: #fff; font: 600 14px/1.2 -apple-system, "Segoe UI", sans-serif; }
-  .bar button { font: inherit; padding: .4rem .9rem; border: 0; border-radius: 6px; background: #fff; color: #1f2733; cursor: pointer; }
-  .bar span { opacity: .8; font-weight: 400; }
-  .page { padding: .3in .4in; max-width: ${n > 6 ? "11in" : "8.5in"}; margin: 0 auto; }
-  h1 { font-size: 13pt; margin: 0 0 .02in; }
-  .sub { color: #555; font-size: 8pt; margin-bottom: .07in; }
-  table { border-collapse: collapse; width: 100%; }
-  thead { display: table-header-group; }
-  tr { break-inside: avoid; }
-  th, td { border: 1px solid #c9ced6; padding: ${tight ? "1px" : "2.5px"} 6px; text-align: left; vertical-align: top; }
-  thead th { background: #eaf1f8; font-size: 7.5pt; text-transform: uppercase; letter-spacing: .03em; }
-  tbody th { white-space: nowrap; width: 1%; font-weight: 700; }
-  tbody th .k { margin-left: .5em; font-weight: 400; font-size: 7pt; color: #555; }
-  td.off { background: #f1f2f4; color: #777; font-style: italic; font-size: 8pt; }
-  td.ph { color: #9aa1ab; font-style: italic; }
-  .grp-p { background: #fdefc3; color: #5c4300; } .grp-ym { background: #d6e7fb; color: #0f3d73; } .grp-yw { background: #f9d9e6; color: #7a1f46; }
-  .top { display: flex; justify-content: space-between; align-items: flex-end; gap: .2in; }
-  .key { display: flex; gap: .14in; font-size: 8.5pt; margin-bottom: .07in; } .key span { padding: 1.5px 9px; border-radius: 3px; font-weight: 600; }
-  tr.mo > * { border-top: 1.6px solid #6b7480; }
-  @media print { .bar { display: none; } .page { padding: 0; max-width: none; } * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
-</style></head><body>
-<div class="bar"><button onclick="window.print()">🖨 Print</button><span>To make a PDF, choose “Save as PDF” as the printer.</span></div>
-<div class="page">
-  <div class="top"><div><h1>${esc(title)}</h1>
-  <div class="sub">${esc(heads.slice(1).join(" · "))} — printed ${esc(new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }))}</div></div>
-  ${/class="grp-/.test(body) ? `<div class="key">${GROUPS.filter(([g]) => body.includes(`class="grp-${g}"`)).map(([g, label]) => `<span class="grp-${g}">${esc(label)}</span>`).join("")}</div>` : ""}</div>
-  <table><thead><tr>${heads.map((h) => `<th>${esc(h)}</th>`).join("")}</tr></thead><tbody>${body}</tbody></table>
-</div></body></html>`;
+  return printDoc({ title: `Sacrament Meeting · ${viewYear}`, sub: heads.slice(1).join(" · "), heads, body, tight: table.tBodies[0].rows.length > 40 });
 }
 function sheetPrint() {
   const html = sheetPrintHtml();
