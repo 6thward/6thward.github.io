@@ -642,54 +642,62 @@ label.field input:focus, label.field select:focus, label.field textarea:focus {
   max-width: calc(100vw - 2rem);
   margin-left: calc(50% - (100vw - 2rem) / 2);
 }
-.table-scroll { overflow-x: auto; }
-table.sheet { border-collapse: collapse; font-size: .82rem; min-width: 74rem; width: 100%; }
-.cell-theme { font-style: italic; color: var(--violet); }
-table.sheet th {
+/* ===== Sacrament sheet view (rebuilt 2026-12-13): one row per Sunday; the header row and the Week column stay put while the rest scrolls ===== */
+.sheet-bar { display: flex; justify-content: space-between; align-items: center; gap: .6rem; flex-wrap: wrap; margin-bottom: .5rem; }
+.sheet-bar-r { display: flex; align-items: center; gap: .7rem; }
+.sheet-cols-wrap { position: relative; }
+.sheet-cols-menu {
+  position: absolute; right: 0; top: calc(100% + .3rem); z-index: 30;
+  background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow);
+  padding: .55rem .75rem; display: flex; flex-direction: column; gap: .32rem; min-width: 14rem;
+}
+.sheet-cols-menu.hidden { display: none; }
+.sheet-cols-menu label { display: flex; align-items: center; gap: .45rem; font-size: .85rem; cursor: pointer; white-space: nowrap; margin: 0; }
+.sheet-cols-menu label input { width: auto; margin: 0; flex: none; }
+.sheet-cols-menu .btn { margin-top: .25rem; }
+.sheet-scroll { overflow: auto; max-height: calc(100vh - 13rem); min-height: 12rem; border: 1px solid var(--line); border-radius: 6px; }
+table.sheet2 { border-collapse: separate; border-spacing: 0; font-size: .82rem; width: 100%; }
+table.sheet2 th, table.sheet2 td { border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+table.sheet2 thead th {
+  position: sticky; top: 0; z-index: 3;
   background: var(--brand-soft); color: var(--brand);
-  font-size: .72rem; text-transform: uppercase; letter-spacing: .03em;
-  padding: .45rem .45rem; text-align: left;
-  border: 1px solid var(--line); position: sticky; top: 0;
-  min-width: 6.5rem;
+  font-size: .7rem; text-transform: uppercase; letter-spacing: .03em;
+  padding: .4rem .45rem; text-align: left; white-space: nowrap; min-width: 7.4rem;
 }
-table.sheet th:first-child { min-width: 3.5rem; }
-/* Type/Theme: no wider than the dropdown itself needs */
-table.sheet th:nth-child(2) { min-width: 5.6rem; }
-table.sheet td.cell-type select { width: 100%; min-width: 0; max-width: 5.6rem; font-size: .78rem; }
-table.sheet td.cell-type.has-type select { font-weight: 700; color: var(--violet); }
-/* Conducting: compact select, names wrap under it rather than forcing the column wide */
-table.sheet th:nth-child(3) { min-width: 6.2rem; }
-table.sheet td.cell-conducting select { width: 100%; min-width: 0; font-size: .78rem; white-space: normal; }
-table.sheet td {
-  border: 1px solid var(--line);
-  padding: .3rem .35rem; vertical-align: top;
-  background: #fff;
-}
-table.sheet .row-past td { background: #f6f7f9; opacity: .75; }
-table.sheet .row-unplanned td { background: #fcfdfe; }
-table.sheet .row-conf td { background: #eceef1; color: var(--ink-soft); }
-table.sheet .conf-cell { background: #eceef1; }
-table.sheet .row-fast td { background: var(--violet-soft); }
-table.sheet .row-fast.row-past td { background: #f1eef8; }
+table.sheet2 thead th.sh-wide { min-width: 13rem; }
+table.sheet2 thead th.sh-typecol { min-width: 9.8rem; }
+table.sheet2 .cell-num { border-right: 1px solid var(--line) !important; border-radius: 0; min-width: 2.7rem !important; width: 2.7rem; text-align: right; } /* the hymn's number | its name */
+table.sheet2 input::-webkit-calendar-picker-indicator { display: none !important; } /* the hymn list's little arrow took the room a 3-digit number needs; the list still opens as you type */
+table.sheet2 .sh-week { position: sticky; left: 0; z-index: 2; min-width: 4.8rem; width: 4.8rem; white-space: nowrap; }
+table.sheet2 thead th.sh-week { z-index: 4; }
+table.sheet2 tbody th.sh-week { background: #f7f9fb; color: var(--ink); text-align: left; font-weight: 700; padding: .25rem .45rem; cursor: pointer; }
+table.sheet2 tbody th.sh-week:hover { color: var(--brand); text-decoration: underline; }
+table.sheet2 td { padding: .08rem .12rem; background: #fff; vertical-align: middle; position: relative; }
+table.sheet2 td:focus-within { box-shadow: inset 0 0 0 2px var(--brand); } /* the cell being typed in, outlined like a spreadsheet's */
+table.sheet2 .cell-in:focus, table.sheet2 .cell-in:hover, table.sheet2 .cell-sel:focus, table.sheet2 .cell-sel:hover { border-color: transparent; background: transparent; outline: none; }
+table.sheet2 td:hover { background: #f6f9fc; }
+table.sheet2 .sh-off, table.sheet2 .sh-off:hover { background: #eef0f3; color: #9aa4b0; font-size: .72rem; font-style: italic; padding: .1rem .5rem; }
+table.sheet2 .sh-note { color: var(--ink-soft); padding: .1rem .5rem; }
+table.sheet2 tr.sh-fast td:not(.sh-off) { background: #faf8fe; }
+table.sheet2 tr.sh-fast th.sh-week { background: var(--violet-soft); }
+table.sheet2 tr.sh-conf th.sh-week { background: #eceef1; color: var(--ink-soft); }
+table.sheet2 tr.sh-past .cell-in, table.sheet2 tr.sh-past .cell-sel, table.sheet2 tr.sh-past th.sh-week { color: #8a94a0; }
+table.sheet2 tr.sh-month > * { border-top: 2px solid #c3ccd6; } /* a heavier line where each month starts */
+table.sheet2 tr.sh-now th.sh-week { background: var(--brand); color: #fff; }
+table.sheet2 td.sh-type.has-type select { font-weight: 700; color: var(--violet); }
+.sh-th { display: flex; align-items: center; justify-content: space-between; gap: .3rem; }
+.sh-hide { border: none; background: none; color: inherit; opacity: 0; cursor: pointer; font-size: .68rem; line-height: 1; padding: .1rem .2rem; border-radius: 3px; }
+table.sheet2 thead th:hover .sh-hide, .sh-hide:focus-visible { opacity: .75; }
+.sh-hide:hover { background: #fff; opacity: 1; }
+.sh-more { position: absolute; right: .3rem; top: 50%; transform: translateY(-50%); font-size: .66rem; font-weight: 700; color: var(--ink-soft); background: #eef0f3; border-radius: 99px; padding: 0 .32rem; }
 .nth-pill {
   font-size: .7rem; font-weight: 700;
   padding: .1rem .45rem; border-radius: 99px;
   background: #e9ecef; color: var(--ink-soft);
 }
 .nth-5 { background: #ede4f7; color: #6a3fa8; }
-.spk-washed { color: #b9c2cc; font-style: italic; font-size: .78rem; line-height: 1.4; }
 .hymn-cell { display: flex; gap: .2rem; }
 .cell-num { min-width: 2.6rem !important; width: 2.6rem; flex: none; }
-.cell-label {
-  display: block; font-size: .65rem; font-weight: 700;
-  text-transform: uppercase; letter-spacing: .03em;
-  color: var(--ink-soft); margin-top: .25rem;
-}
-.cell-label:first-child { margin-top: 0; }
-.cell-label .cell-in { margin-top: .05rem; }
-.cell-date { cursor: pointer; white-space: nowrap; }
-.cell-date:hover b { color: var(--brand); text-decoration: underline; }
-.cell-spk.clickable:hover { background: #f2f6fa; }
 .cell-in {
   width: 100%; min-width: 0; font: inherit; font-size: .82rem;
   border: 1px solid transparent; border-radius: 4px; padding: .2rem .25rem;

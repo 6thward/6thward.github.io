@@ -2,14 +2,14 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1797121411";
-import { ctx, hasRole, can as canDo } from "./app.js?v=1797121411";
+import { db } from "./firebase-init.js?v=1797219140";
+import { ctx, hasRole, can as canDo } from "./app.js?v=1797219140";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797121411";
-import { HYMNS } from "./hymns.js?v=1797121411";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, publishProgram, publicLink, newShareToken } from "./program.js?v=1797121411";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797219140";
+import { HYMNS } from "./hymns.js?v=1797219140";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, publishProgram, publicLink, newShareToken } from "./program.js?v=1797219140";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -386,7 +386,7 @@ function defaultTypeFor(dateISO) {
 // ---- State ----
 let meetings = {};   // date -> doc data
 let started = false;
-let viewMode = localStorage.getItem("sw-sacview") || "cards";
+let viewMode = localStorage.getItem("sw-sacview2") === "table" ? "table" : "cards"; // new key 2026-12-13: an old "table" pick from before the view was retired must not come back by itself
 // announcements / ward business boxes on the Sunday card (2026-10-25, wireframe C): folded ones remembered on this device as "date:ann" / "date:wb"
 // this week and next week start open, later Sundays start folded (Jordan 10/25); a click either way is remembered on this device
 const boxState = new Map(Object.entries((() => { try { return JSON.parse(localStorage.getItem("sw-sac-boxes") || "{}"); } catch { return {}; } })()));
@@ -497,9 +497,9 @@ export function initSacrament() {
         <select id="sch-year-sel" class="chip chip-select" title="Year">
           ${[viewYear - 1, viewYear, viewYear + 1, viewYear + 2].map((y) => `<option value="${y}"${y === viewYear ? " selected" : ""}>${y}</option>`).join("")}
         </select>
-        <div class="chips" style="display:none"><!-- 2026-09-13 — Table view retired (Cards only); code kept -->
+        <div class="chips"><!-- 2026-12-13 — the Sheet view is back (rebuilt): one row per Sunday, for planning a whole year -->
           <button class="chip" data-view-mode="cards">Cards</button>
-          <button class="chip" data-view-mode="table">Table</button>
+          <button class="chip" data-view-mode="table" title="One row per Sunday — plan the whole year">Sheet</button>
         </div>
         <button class="btn btn-sm" id="btn-toggle-past">Show previous Sundays</button>
         ${canDo("sacrament", "edit") ? `<button class="btn" id="btn-edit-bishopric">⚙ Settings</button>` : ""}
@@ -515,14 +515,13 @@ export function initSacrament() {
   panel.querySelectorAll("[data-view-mode]").forEach((b) =>
     b.addEventListener("click", () => {
       viewMode = b.dataset.viewMode;
-      localStorage.setItem("sw-sacview", viewMode);
+      try { localStorage.setItem("sw-sacview2", viewMode); } catch {}
       render();
     }));
   panel.querySelector("#sch-year-sel")?.addEventListener("change", (e) => {
     viewYear = Number(e.target.value);
     render();
   });
-  viewMode = "cards"; // table view retired 2026-09-13
 
   loadBishopric();
   onSnapshot(collection(db, "meetings"), (qs) => {
@@ -2678,149 +2677,256 @@ function renderAgendaView(m, canEdit = false) {
   return `<div class="agenda-view" style="margin-top:.6rem">${head}${items}${m.notes ? row("Notes", esc(m.notes)) : ""}</div>`;
 }
 
-// ===== Table (spreadsheet) view =====
+// ===== Sheet (spreadsheet) view — rebuilt 2026-12-13 =====
+// One row per Sunday, one cell per assignment, for planning a whole year at a
+// time. Every cell writes straight into that Sunday's plan (the same document
+// the cards read), so the two views always agree. Columns can be hidden; the
+// hidden ones are remembered on this device.
+const SHEET_COLS = [
+  ["type", "Type"], ["theme", "Theme"], ["conducting", "Conducting"],
+  ["openingHymn", "Opening hymn"], ["sacramentHymn", "Sacrament hymn"], ["intermediateHymn", "Rest hymn"], ["closingHymn", "Closing hymn"],
+  ["primary", "Primary speaker"], ["youth", "Youth speaker"], ["musical", "Special musical number"],
+  ["spk0", "Speaker 1"], ["spk1", "Speaker 2"], ["spk2", "Speaker 3"],
+  ["invocation", "Opening prayer"], ["benediction", "Closing prayer"],
+];
+const SHEET_WIDE = new Set(["openingHymn", "sacramentHymn", "intermediateHymn", "closingHymn"]);
+const sheetHidden = new Set((() => {
+  try { const v = JSON.parse(localStorage.getItem("sw-sac-sheet-hidden") || "null"); if (Array.isArray(v)) return v; } catch {}
+  return ["theme", "conducting"]; // extras: there when wanted, out of the way until then
+})());
+const saveSheetHidden = () => { try { localStorage.setItem("sw-sac-sheet-hidden", JSON.stringify([...sheetHidden])); } catch {} };
+let sheetSig = "";            // columns + Sundays of the grid now on screen
+const sheetRows = new Map();  // date -> the row's html now on screen
+let sheetSwapping = false;    // rows being swapped: ignore the focus events that causes
+const sheetTypeLabel = (k) => (k === "sacrament" ? "Sacrament" : SHORT_TYPE[k] || k);
+
+function sheetRowHtml(date, cols, canEdit, today, thisWeek) {
+  const m = meetings[date];
+  const type = m?.type || defaultTypeFor(date);
+  const noMeet = NO_MEETING(type);
+  const items = noMeet ? [] : itemsFor(m, date);
+  const dis = canEdit ? "" : "disabled";
+  const at = (col, part = "") => `data-k="${date}|${col}${part}" data-col="${col}${part}" data-date="${date}"`;
+  const off = (note = "", title = "") => `<td class="sh-off"${title ? ` title="${esc(title)}"` : ""}>${note}</td>`;
+  const first = (k) => items.find((i) => i.kind === k);
+  const nameCell = (col, cell, kind, o, value, ph = "", extra = "") =>
+    `<td><input class="cell-in" ${at(col)} data-cell="${cell}" data-kind="${kind}" data-o="${o}" value="${esc(value || "")}" placeholder="${esc(ph)}" autocomplete="off" ${dis}>${extra}</td>`;
+  const hymnCell = (kind) => {
+    const it = first(kind), sac = kind === "sacramentHymn";
+    return `<td><div class="hymn-cell">
+      <input class="cell-in cell-num" list="${sac ? "dl-sac-hymn-nums" : "dl-hymn-nums"}" autocomplete="off" ${at(kind, "#")} data-cell="hymnNum" data-kind="${kind}" value="${esc(it?.num || "")}" title="Hymn number" inputmode="numeric" ${dis}>
+      <input class="cell-in" list="${sac ? "dl-sac-hymn-titles" : "dl-hymn-titles"}" autocomplete="off" title="${esc(it?.title || "Hymn name")}" ${at(kind)} data-cell="hymnTitle" data-kind="${kind}" value="${esc(it?.title || "")}" ${dis}>
+    </div></td>`;
+  };
+  const more = (n, what) => (n > 0 ? `<span class="sh-more" title="${n} more ${what} this Sunday — see the card">+${n}</span>` : "");
+  const spkCell = (col, kind, o) => {
+    if (NO_SPEAKERS(type)) return off("", type === "fast" ? "Testimonies — no assigned speakers" : "Primary program — no assigned speakers");
+    const list = items.filter((i) => i.kind === kind);
+    const it = list[o];
+    const none = kind !== "speaker" && list.some((s) => s.none);
+    const real = list.filter((s) => !s.none).length;
+    const extra = kind === "speaker" ? (o === 2 ? more(real - 3, "speaker(s)") : "") : more(real - 1, kind === "primarySpeaker" ? "primary speaker(s)" : "youth speaker(s)");
+    // a program slot that is a hymn or a musical number with nobody named says so in grey
+    const g = it && !it.name && hasSong(it, type) ? songOf(it, type) : null;
+    const ph = none ? "none" : g ? "♪ " + (g.title || (g.num ? "#" + g.num : g.by)) : "";
+    return nameCell(col, "spkName", kind, o, it && !it.none ? it.name : "", ph, extra);
+  };
+  const cells = {
+    type: () => `<td class="sh-type${type !== "sacrament" ? " has-type" : ""}"><select class="cell-sel" ${at("type")} data-cell="type" ${dis}>
+        ${MEETING_TYPES.map(([k]) => `<option value="${k}" ${type === k ? "selected" : ""}>${esc(sheetTypeLabel(k))}</option>`).join("")}</select></td>`,
+    theme: () => `<td><input class="cell-in cell-theme" ${at("theme")} data-cell="theme" value="${esc(m?.theme || "")}" autocomplete="off" ${dis}></td>`,
+    conducting: () => `<td><select class="cell-sel" ${at("conducting")} data-cell="conducting" ${dis}>
+        <option value="">—</option>
+        ${bishopric.map((n) => `<option value="${esc(n)}" ${m?.conducting === n ? "selected" : ""}>${esc(n)}</option>`).join("")}
+        ${m?.conducting && !bishopric.includes(m.conducting) ? `<option value="${esc(m.conducting)}" selected>${esc(m.conducting)}</option>` : ""}</select></td>`,
+    openingHymn: () => hymnCell("openingHymn"),
+    sacramentHymn: () => hymnCell("sacramentHymn"),
+    closingHymn: () => hymnCell("closingHymn"),
+    intermediateHymn: () => {
+      if (first("intermediateHymn")) return hymnCell("intermediateHymn");
+      const main = items[mainSlotIdx(items)];
+      // the middle of the meeting holds a rest hymn OR a musical / choir number, the same as on the card
+      if (main && (main.kind === "choir" || main.who || main.hymn || main.accompanist)) {
+        const what = main.kind === "choir" ? "choir number" : "musical number";
+        return off(what, `This Sunday has a ${what} in place of the rest hymn`);
+      }
+      if (type === "fast" && !main) return off("", "No rest hymn in a fast & testimony meeting");
+      return hymnCell("intermediateHymn");
+    },
+    primary: () => spkCell("primary", "primarySpeaker", 0),
+    youth: () => spkCell("youth", "youthSpeaker", 0),
+    musical: () => {
+      const all = items.filter((i) => i.kind === "musical");
+      const choir = first("choir");
+      if (!all.length && choir) {
+        return `<td class="sh-note${canEdit ? " st-click" : ""}"${canEdit ? ` data-date="${date}" data-qe='{"t":"inter"}' title="Click to change"` : ""}>${choir.youth ? "Youth choir" : "Choir"}${choir.hymn ? " — " + esc(choir.hymn) : ""}</td>`;
+      }
+      if (type === "fast" && !all.length) return off("", "No musical number in a fast & testimony meeting");
+      return nameCell("musical", "musWho", "musical", 0, all[0]?.who, "", more(all.length - 1, "musical number(s)"));
+    },
+    spk0: () => spkCell("spk0", "speaker", 0),
+    spk1: () => spkCell("spk1", "speaker", 1),
+    spk2: () => spkCell("spk2", "speaker", 2),
+    invocation: () => nameCell("invocation", "prayerName", "invocation", 0, first("invocation")?.name),
+    benediction: () => nameCell("benediction", "prayerName", "benediction", 0, first("benediction")?.name),
+  };
+  const d = new Date(date + "T12:00:00");
+  const nth = nthSunday(date);
+  const cls = [date < today ? "sh-past" : "", noMeet ? "sh-conf" : "", type === "fast" ? "sh-fast" : "", nth === 1 ? "sh-month" : "", date === thisWeek ? "sh-now" : ""].filter(Boolean).join(" ");
+  return `<tr data-date="${date}" class="${cls}">
+    <th scope="row" class="sh-week" data-view="${date}" title="Open this Sunday">${esc(d.toLocaleDateString("en-US", { month: "short", day: "numeric" }))}${nth === 5 ? ` <span class="nth-pill nth-5">5th</span>` : ""}</th>
+    ${cols.map(([k]) => (noMeet && k !== "type" ? off() : cells[k]())).join("")}
+  </tr>`;
+}
+
+// the cell being typed in, so a row swapped underneath it can hand the typing back
+function sheetFocus(wrap) {
+  const a = document.activeElement;
+  if (!a?.dataset?.k || !wrap.contains(a)) return null;
+  const keep = { k: a.dataset.k, tag: a.tagName, value: a.value, dirty: a.tagName === "INPUT" && a.value !== a.defaultValue };
+  try { keep.s = a.selectionStart; keep.e = a.selectionEnd; } catch {}
+  return keep;
+}
+function sheetRefocus(wrap, keep) {
+  if (!keep) return;
+  if (document.activeElement?.dataset?.k === keep.k) return; // its row was not touched
+  const el = [...wrap.querySelectorAll("[data-k]")].find((x) => x.dataset.k === keep.k);
+  if (!el || el.disabled) return;
+  el.focus({ preventScroll: true });
+  if (keep.dirty) el.value = keep.value; // typed but not saved yet: it saves when the cell is left (defaultValue still holds the saved text)
+  try { if (keep.s != null) el.setSelectionRange(keep.s, keep.e); } catch {}
+}
+function sheetStatus(text) {
+  const el = document.getElementById("sheet-status");
+  if (el) el.textContent = text;
+}
+// same column, next row down (or up) that has that cell; rows where it is greyed are stepped over
+function sheetMove(el, dir) {
+  let tr = el.closest("tr");
+  while ((tr = dir > 0 ? tr.nextElementSibling : tr.previousElementSibling)) {
+    const t = [...tr.querySelectorAll("[data-col]")].find((x) => x.dataset.col === el.dataset.col && !x.disabled);
+    if (t) { t.focus(); t.select?.(); return true; }
+  }
+  return false;
+}
+function sheetCommitIfChanged(el) {
+  if (el.disabled || el.value === el.defaultValue) return;
+  el.defaultValue = el.value; // one save per change
+  commitCell(el);
+}
+
 function renderTable(wrap) {
   const canEdit = canDo("sacrament", "edit");
   const today = todayISO();
-  const thisYear = new Date().getFullYear();
-  // default: this week onward; "show previous" reveals the whole year (past rows dimmed)
-  const dates = (viewYear === thisYear && !showPast)
-    ? sundaysOfYear(viewYear, upcomingSunday())
-    : sundaysOfYear(viewYear);
+  const dates = viewDates();
+  const thisWeek = upcomingSunday(); // marked only when that Sunday is in the year on screen
+  const cols = SHEET_COLS.filter(([k]) => !sheetHidden.has(k));
+  const sig = [canEdit ? 1 : 0, cols.map((c) => c[0]).join(","), dates.join(",")].join("~");
+  const rowHtml = (d) => sheetRowHtml(d, cols, canEdit, today, thisWeek);
 
-  const rows = dates.map((date) => {
-    const m = meetings[date];
-    const type = m?.type || defaultTypeFor(date);
-    const isConf = NO_MEETING(type);
-    const planned = !!m;
-    const items = planned ? m.items || [] : [];
-    const first = (k) => items.find((i) => i.kind === k);
-    const dis = canEdit ? "" : "disabled";
-    const nth = nthSunday(date);
-    const shortDate = new Date(date + "T12:00:00")
-      .toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  // Same grid as before: swap only the rows that changed, so a save in one row
+  // never interrupts typing in another (and typing in the same row is handed back).
+  const table = wrap.querySelector("table.sheet2");
+  if (table && sig === sheetSig) {
+    const keep = sheetFocus(wrap);
+    sheetSwapping = true;
+    try {
+      dates.forEach((d) => {
+        const h = rowHtml(d);
+        if (sheetRows.get(d) === h) return;
+        const tr = table.querySelector(`tr[data-date="${d}"]`);
+        if (!tr) return;
+        sheetRows.set(d, h);
+        tr.outerHTML = h;
+      });
+    } finally { sheetSwapping = false; }
+    sheetRefocus(wrap, keep);
+    return;
+  }
 
-    const hymnCell = (kind) => {
-      if (isConf) return `<td class="conf-cell"></td>`;
-      const it = first(kind);
-      return `
-      <td><div class="hymn-cell">
-        <input class="cell-in cell-num" list="${kind === "sacramentHymn" ? "dl-sac-hymn-nums" : "dl-hymn-nums"}" autocomplete="off" data-date="${date}" data-cell="hymnNum" data-kind="${kind}"
-          value="${esc(it?.num || "")}" placeholder="#" inputmode="numeric" ${dis}>
-        <input class="cell-in" list="${kind === "sacramentHymn" ? "dl-sac-hymn-titles" : "dl-hymn-titles"}" autocomplete="off" data-date="${date}" data-cell="hymnTitle" data-kind="${kind}"
-          value="${esc(it?.title || "")}" placeholder="name" ${dis}>
-      </div></td>`;
-    };
-
-    const prayerCell = (kind) => {
-      if (isConf) return `<td class="conf-cell"></td>`;
-      const it = first(kind);
-      return `
-      <td><input class="cell-in" data-date="${date}" data-cell="prayerName" data-kind="${kind}"
-          value="${esc(it?.name || "")}" placeholder="name" ${dis}>
-        <select class="cell-sel" data-date="${date}" data-cell="prayerOrg" data-kind="${kind}" ${dis}>
-          <option value="">org…</option>
-          ${ORGS.map((o) => `<option value="${o}" ${it?.org === o ? "selected" : ""}>${o}</option>`).join("")}
-        </select></td>`;
-    };
-
-    const textCell = (cell, value, ph) => isConf ? `<td class="conf-cell"></td>` :
-      `<td><input class="cell-in" data-date="${date}" data-cell="${cell}" value="${esc(value || "")}" placeholder="${ph}" ${dis}></td>`;
-
-    // Speakers: always show the four default slots; washed out where speakers don't apply
-    let spkHtml = "";
-    if (!isConf) {
-      const tag = { primarySpeaker: "P", youthSpeaker: "Y", speaker: "S" };
-      if (NO_SPEAKERS(type)) {
-        spkHtml = `<div class="spk-washed">P · Y · S1 · S2<br>${type === "fast" ? "testimonies" : "primary program"}</div>`;
-      } else {
-        const slots = (planned ? items : defaultItems(type)).filter((i) => SPEAKER_KINDS.includes(i.kind));
-        let sNum = 0;
-        const regTotal = slots.filter((s) => s.kind === "speaker").length;
-        spkHtml = slots.map((s) => {
-          let t = tag[s.kind];
-          if (s.kind === "speaker") { sNum++; if (regTotal > 1) t = "S" + sNum; }
-          return `<div>${t}: ${s.name ? esc(s.name) : "<span class='row-sub'>—</span>"}</div>`;
-        }).join("") || "<span class='row-sub'>—</span>";
-      }
-    }
-
-    const mus = first("musical");
-    const choir = first("choir");
-    const interHtml = isConf ? "" :
-      mus ? `<span class="${canEdit ? "st-click" : ""}"${canEdit ? ` data-date="${date}" data-qe='{"t":"inter"}'` : ""}>♫ ${esc(mus.who || "—")}</span>` :
-      choir ? `<span class="${canEdit ? "st-click" : ""}"${canEdit ? ` data-date="${date}" data-qe='{"t":"inter"}'` : ""}>🎵 Choir${choir.hymn ? " — " + esc(choir.hymn) : ""}</span>` : `
-      <div class="hymn-cell">
-        <input class="cell-in cell-num" list="dl-hymn-nums" autocomplete="off" data-date="${date}" data-cell="hymnNum" data-kind="intermediateHymn" value="${esc(first("intermediateHymn")?.num || "")}" placeholder="#" inputmode="numeric" ${dis}>
-        <input class="cell-in" list="dl-hymn-titles" autocomplete="off" data-date="${date}" data-cell="hymnTitle" data-kind="intermediateHymn" value="${esc(first("intermediateHymn")?.title || "")}" placeholder="name" ${dis}>
-      </div>`;
-
-    return `
-    <tr class="${date < today ? "row-past" : ""} ${planned ? "" : "row-unplanned"} ${isConf ? "row-conf" : ""} ${type === "fast" ? "row-fast" : ""}">
-      <td class="cell-date" data-view="${date}">
-        <b>${shortDate}</b>
-        ${nth === 5 ? `<div><span class="nth-pill nth-5">5th</span></div>` : ""}
-      </td>
-      <td class="cell-type${type !== "sacrament" ? " has-type" : ""}">
-        <select class="cell-sel" data-date="${date}" data-cell="type" ${dis}>
-          ${MEETING_TYPES.map(([k]) => `<option value="${k}" ${type === k ? "selected" : ""}>${SHORT_TYPE[k] || k}</option>`).join("")}
-        </select>
-        ${isConf ? "" : `<input class="cell-in cell-theme" data-date="${date}" data-cell="theme" value="${esc(m?.theme || "")}" placeholder="theme" ${dis}>`}
-      </td>
-      <td class="cell-conducting">${isConf ? "" : `
-        <select class="cell-sel" data-date="${date}" data-cell="conducting" ${dis}>
-          <option value="">—</option>
-          ${bishopric.map((n) => `<option value="${esc(n)}" ${m?.conducting === n ? "selected" : ""}>${esc(n)}</option>`).join("")}
-          ${m?.conducting && !bishopric.includes(m.conducting) ? `<option value="${esc(m.conducting)}" selected>${esc(m.conducting)}</option>` : ""}
-        </select>
-        ${wbPillHtml(m, date, canEdit)}
-        ${annPillHtml(m, date, canEdit)}`}
-      </td>
-      <td>${isConf ? "" : `
-        <label class="cell-label">Cond.<input class="cell-in" list="dl-conductors" data-date="${date}" data-cell="chorister" value="${esc(m?.chorister || "")}" placeholder="—" ${dis}></label>
-        <label class="cell-label">Org.<input class="cell-in" list="dl-organists" data-date="${date}" data-cell="organist" value="${esc(m?.organist || "")}" placeholder="—" ${dis}></label>`}
-      </td>
-      ${hymnCell("openingHymn")}
-      ${prayerCell("invocation")}
-      ${hymnCell("sacramentHymn")}
-      <td class="cell-spk ${canEdit && !isConf ? "clickable" : ""}" ${canEdit && !isConf ? `data-editspk="${date}"` : ""}>${spkHtml}</td>
-      <td>${interHtml}</td>
-      ${hymnCell("closingHymn")}
-      ${prayerCell("benediction")}
-    </tr>`;
-  }).join("");
-
+  sheetSig = sig;
+  sheetRows.clear();
+  dates.forEach((d) => sheetRows.set(d, rowHtml(d)));
+  const hiddenCols = SHEET_COLS.filter(([k]) => sheetHidden.has(k));
   wrap.innerHTML = `
-    <div class="card table-card">
-      <div style="text-align:center;margin-bottom:.5rem">
-        <span class="row-sub">${viewYear} · ${fmtDay(dates[0])} – ${fmtDay(dates[dates.length - 1])}</span>
+    <div class="card table-card sheet-card">
+      <div class="sheet-bar">
+        <span class="row-sub" style="margin:0">${viewYear} · ${dates.length} Sunday${dates.length === 1 ? "" : "s"}${dates.length ? ` · ${fmtDay(dates[0])} – ${fmtDay(dates[dates.length - 1])}` : ""}</span>
+        <span class="sheet-bar-r">
+          <span class="row-sub" id="sheet-status" style="margin:0"></span>
+          <span class="sheet-cols-wrap">
+            <button class="btn btn-sm" id="sheet-cols-btn" type="button">Columns${hiddenCols.length ? ` · ${hiddenCols.length} hidden` : ""} ▾</button>
+            <div class="sheet-cols-menu hidden" id="sheet-cols-menu">
+              ${SHEET_COLS.map(([k, label]) => `<label><input type="checkbox" data-colshow="${k}" ${sheetHidden.has(k) ? "" : "checked"}> ${esc(label)}</label>`).join("")}
+              <button class="btn btn-sm" type="button" id="sheet-cols-all"${hiddenCols.length ? "" : " disabled"}>Show all columns</button>
+            </div>
+          </span>
+        </span>
       </div>
-      <div class="table-scroll">
-        <table class="sheet">
+      <div class="sheet-scroll">
+        <table class="sheet2">
           <thead><tr>
-            <th>Date</th><th>Type / Theme</th><th>Conducting</th><th>Conductor / Organist</th>
-            <th>Opening Hymn</th><th>Opening Prayer</th><th>Sacrament Hymn</th><th>Speakers</th>
-            <th>Interm. / Musical</th><th>Closing Hymn</th><th>Closing Prayer</th>
+            <th class="sh-week">Week</th>
+            ${cols.map(([k, label]) => `<th class="${SHEET_WIDE.has(k) ? "sh-wide" : k === "type" ? "sh-typecol" : ""}"><span class="sh-th">${esc(label)}<button type="button" class="sh-hide" data-colhide="${k}" title="Hide this column (Columns brings it back)">✕</button></span></th>`).join("")}
           </tr></thead>
-          <tbody>${rows}</tbody>
+          <tbody>${dates.map((d) => sheetRows.get(d)).join("")}</tbody>
         </table>
       </div>
-      <p class="row-sub" style="margin:.6rem 0 0">Type directly in a cell to assign — changes save when you leave the cell. Click a date to see the full agenda, or the Speakers cell to open the full editor.</p>
+      <p class="row-sub" style="margin:.5rem 0 0">${canEdit ? "Type in a cell — it saves when you leave it, and the cards show the same thing. Enter moves down the column, Shift+Enter moves up, Tab moves across, Esc puts back what was there. Grey cells don't apply that Sunday." : "View only."} Click a date to open that Sunday.</p>
     </div>` + musicDatalists() + hymnDatalists();
 
-  wrap.querySelectorAll("[data-view]").forEach((td) =>
-    td.addEventListener("click", () => viewMeeting(td.dataset.view)));
-  wrap.querySelectorAll("[data-editspk]").forEach((td) =>
-    td.addEventListener("click", () => editMeeting(td.dataset.editspk)));
-  wrap.querySelectorAll("[data-qe]").forEach((el) =>
-    el.addEventListener("click", (e) => {
-      e.stopPropagation();
-      quickEdit(el.dataset.date, JSON.parse(el.dataset.qe));
-    }));
-
+  const card = wrap.querySelector(".sheet-card");
+  card.addEventListener("click", (e) => {
+    const hide = e.target.closest("[data-colhide]");
+    if (hide) { sheetHidden.add(hide.dataset.colhide); saveSheetHidden(); render(); return; }
+    const menu = card.querySelector("#sheet-cols-menu");
+    if (e.target.closest("#sheet-cols-btn")) { menu.classList.toggle("hidden"); return; }
+    if (e.target.closest("#sheet-cols-all")) { sheetHidden.clear(); saveSheetHidden(); render(); return; }
+    if (!e.target.closest("#sheet-cols-menu")) menu.classList.add("hidden");
+    const qe = e.target.closest("[data-qe]");
+    if (qe) { quickEdit(qe.dataset.date, JSON.parse(qe.dataset.qe)); return; }
+    const wk = e.target.closest("[data-view]");
+    if (wk) viewMeeting(wk.dataset.view);
+  });
+  card.addEventListener("change", (e) => {
+    const box = e.target.closest("[data-colshow]");
+    if (box) {
+      if (box.checked) sheetHidden.delete(box.dataset.colshow); else sheetHidden.add(box.dataset.colshow);
+      saveSheetHidden();
+      render();
+      document.getElementById("sheet-cols-menu")?.classList.remove("hidden"); // the menu stays open to tick several
+      return;
+    }
+    if (canEdit && e.target.matches("select.cell-sel[data-cell]")) commitCell(e.target);
+  });
   if (!canEdit) return;
-  wrap.querySelectorAll(".cell-in, .cell-sel").forEach((el) =>
-    el.addEventListener("change", () => commitCell(el)));
+  // text cells save when focus leaves them (typed text handed back after a row swap still saves this way)
+  card.addEventListener("focusout", (e) => {
+    const el = e.target;
+    if (sheetSwapping || !el.matches?.("input.cell-in[data-cell]")) return;
+    // a moment later, once focus has landed in the next cell: the save redraws this row, and the redraw has to know where the cursor went (Tab along a row)
+    setTimeout(() => sheetCommitIfChanged(el), 0);
+  });
+  card.addEventListener("keydown", (e) => {
+    const el = e.target;
+    if (!el.matches?.("input.cell-in[data-col]")) return;
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (!sheetMove(el, e.shiftKey ? -1 : 1)) sheetCommitIfChanged(el);
+    } else if ((e.key === "ArrowDown" || e.key === "ArrowUp") && !el.list) { // boxes with a hymn list keep the arrows for the list
+      e.preventDefault();
+      sheetMove(el, e.key === "ArrowDown" ? 1 : -1);
+    } else if (e.key === "Escape") {
+      el.value = el.defaultValue;
+      el.select();
+    } else if ((e.key === "ArrowLeft" || e.key === "ArrowRight") && el.selectionStart === el.selectionEnd) {
+      const right = e.key === "ArrowRight";
+      if (el.selectionStart !== (right ? el.value.length : 0)) return; // still moving inside the text
+      const row = [...el.closest("tr").querySelectorAll("input.cell-in:not([disabled]), select.cell-sel:not([disabled])")];
+      const t = row[row.indexOf(el) + (right ? 1 : -1)];
+      if (t) { e.preventDefault(); t.focus(); t.select?.(); }
+    }
+  });
 }
 
 // insert a table-created item at its canonical spot in the agenda
@@ -2837,7 +2943,7 @@ function insertCanonical(items, it) {
   items.splice(idx, 0, it);
 }
 
-async function patchMeeting(date, mutate) {
+async function patchMeeting(date, mutate, opts = {}) {
   const cur = meetings[date];
   const type = cur?.type || defaultTypeFor(date);
   const m = cur
@@ -2847,10 +2953,12 @@ async function patchMeeting(date, mutate) {
   m.updatedAt = serverTimestamp();
   try {
     await setDoc(doc(db, "meetings", date), m);
-    toast("Saved");
+    if (!opts.quiet) toast("Saved");
     republish(m);
+    return true;
   } catch (err) {
     toast("Couldn't save: " + (err.code || err.message));
+    return false;
   }
 }
 // keep a shared (public) program in step with the plan (2026-09-20)
@@ -2862,40 +2970,80 @@ function republish(m) {
 function commitCell(el) {
   const { date, cell, kind } = el.dataset;
   const val = el.value;
+  const v = val.trim();
+  const named = (it) => { if (v !== (it.name || "")) { it.unconfirmed = false; it.confirmed = true; it.confirmedBy = ""; } it.name = v; }; // a new name counts as confirmed, the same as on the card
+  sheetStatus("Saving…");
   patchMeeting(date, (m) => {
     const ensure = (k) => {
       let it = m.items.find((i) => i.kind === k);
       if (!it) { it = blankItem(k, k.includes("Hymn") ? 3 : 2); insertCanonical(m.items, it); }
       return it;
     };
+    // the rest hymn lives in the middle slot: an empty musical-number slot turns back into a hymn in place
+    const ensureHymn = (k) => {
+      if (k !== "intermediateHymn" || m.items.some((i) => i.kind === k)) return ensure(k);
+      const main = m.items[mainSlotIdx(m.items)];
+      if (main && (main.kind === "choir" || main.who || main.hymn || main.accompanist)) return null; // a number is there; the cell was grey
+      setInterSlot(m, "hymn", { num: "", title: "" });
+      return m.items.find((i) => i.kind === k);
+    };
     if (cell === "type") {
       m.items = retypeItems(m.items, val); // keeps prayers / hymns / speakers across the switch
       m.type = val;
     } else if (cell === "theme") {
-      m.theme = val.trim();
+      m.theme = v;
     } else if (cell === "chorister") {
-      m.chorister = val.trim();
+      m.chorister = v;
     } else if (cell === "organist") {
-      m.organist = val.trim();
+      m.organist = v;
     } else if (cell === "conducting") {
       m.conducting = val;
     } else if (cell === "hymnNum") {
-      const it = ensure(kind);
-      it.num = val.trim();
+      const it = ensureHymn(kind);
+      if (!it) return;
+      it.num = v;
       const t = hymnTitleForNum(it.num);
       if (t) it.title = t; // catalog match fills the title automatically
       warnIfBlocked(it.num);
     } else if (cell === "hymnTitle") {
-      const it = ensure(kind);
-      it.title = val.trim();
+      const it = ensureHymn(kind);
+      if (!it) return;
+      it.title = v;
       const n = hymnNumForTitle(it.title);
       if (n) it.num = n;
     } else if (cell === "prayerName") {
-      ensure(kind).name = val.trim();
+      named(ensure(kind));
     } else if (cell === "prayerOrg") {
       ensure(kind).org = val;
+    } else if (cell === "spkName") {
+      // the Nth slot of that kind; a name typed past the last slot adds one
+      const o = Number(el.dataset.o) || 0;
+      let it = m.items.filter((i) => i.kind === kind)[o];
+      if (!it) { if (!v) return; it = blankItem(kind); insertCanonical(m.items, it); }
+      if (v) it.none = false; // typing a name overrides a "none this week" mark
+      named(it);
+      // an added speaker slot (past the meeting type's usual number) goes away again when its name is cleared
+      const usual = defaultItems(m.type).filter((i) => i.kind === kind).length;
+      if (!v && kind === "speaker" && o >= usual && !it.topic && !hasSong(it, m.type)) m.items = m.items.filter((i) => i !== it);
+    } else if (cell === "musWho") {
+      const mus = m.items.find((i) => i.kind === "musical");
+      if (mus) {
+        if (v !== (mus.who || "")) { mus.unconfirmed = false; mus.confirmed = true; mus.confirmedBy = ""; }
+        mus.who = v;
+      } else if (v) {
+        const main = m.items[mainSlotIdx(m.items)];
+        if (!main || (main.kind === "intermediateHymn" && !main.num && !main.title)) {
+          setInterSlot(m, "musical", { who: v, hymn: "", accompanist: "", confirmed: true }); // takes the empty rest-hymn slot, the same as on the card
+        } else {
+          // a rest hymn is already chosen: it stays, and the number is added beside it
+          const it = blankItem("musical", 3); it.extra = true; it.who = v; it.confirmed = true;
+          let at = -1;
+          m.items.forEach((x, i) => { if (SLOT_KINDS.includes(x.kind)) at = i; });
+          if (at < 0) insertCanonical(m.items, it); else m.items.splice(at + 1, 0, it);
+        }
+      }
     }
-  });
+  }, { quiet: true }).then((ok) => sheetStatus(ok ? "Saved " + new Date().toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" }) : "Not saved"));
 }
 
 // =========================================================
