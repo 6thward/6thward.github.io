@@ -2,15 +2,15 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1797220050";
-import { ctx, hasRole, can as canDo } from "./app.js?v=1797220050";
+import { db } from "./firebase-init.js?v=1797220303";
+import { ctx, hasRole, can as canDo } from "./app.js?v=1797220303";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797220050";
-import { HYMNS } from "./hymns.js?v=1797220050";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797220050";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, publishProgram, publicLink, newShareToken } from "./program.js?v=1797220050";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797220303";
+import { HYMNS } from "./hymns.js?v=1797220303";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797220303";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, publishProgram, publicLink, newShareToken } from "./program.js?v=1797220303";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -373,10 +373,17 @@ function nthSunday(dateISO) {
 }
 
 // Who arranges the prayers (2026-12-13, Jordan): from 2027 on, the Relief Society has the 1st Sunday of each
-// month and the Elders Quorum the 4th. It is a rule, not something saved on each Sunday — an "Arranged by"
+// month (the 2nd when the 1st is General Conference) and the Elders Quorum the 4th. It is a rule, not something saved on each Sunday — an "Arranged by"
 // picked on a particular Sunday still wins, and a prayer dragged to another Sunday follows that Sunday's rule.
 const PRAYER_ORG_RULE = { from: "2027-01-01", byNth: { 1: "Relief Society", 4: "Elders Quorum" } };
-const rulePrayerOrg = (dateISO) => (dateISO && dateISO >= PRAYER_ORG_RULE.from ? PRAYER_ORG_RULE.byNth[nthSunday(dateISO)] || "" : "");
+// When the 1st Sunday is General Conference (April, October) there are no prayers that day, so the Relief Society takes the 2nd Sunday of that month.
+const weekBefore = (dateISO) => { const d = new Date(dateISO + "T12:00:00"); d.setDate(d.getDate() - 7); return isoOf(d); };
+const rulePrayerOrg = (dateISO) => {
+  if (!dateISO || dateISO < PRAYER_ORG_RULE.from) return "";
+  const nth = nthSunday(dateISO);
+  if (nth === 2) { const first = weekBefore(dateISO); if ((meetings[first]?.type || defaultTypeFor(first)) === "conference") return PRAYER_ORG_RULE.byNth[1]; }
+  return PRAYER_ORG_RULE.byNth[nth] || "";
+};
 const prayerOrg = (it, dateISO) => it?.org || rulePrayerOrg(dateISO);
 
 // General Conference: 1st Sunday of April & October.
