@@ -1,27 +1,27 @@
 // App shell: auth flow (Google + PIN), permission gating, tab routing.
-import { auth, db, googleProvider, BISHOP_EMAIL, pinEmail, isPinEmail, PIN_LENGTH } from "./firebase-init.js?v=1797219910";
+import { auth, db, googleProvider, BISHOP_EMAIL, pinEmail, isPinEmail, PIN_LENGTH } from "./firebase-init.js?v=1797220050";
 import {
   signInWithPopup, signInWithEmailAndPassword, signOut, onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast } from "./ui.js?v=1797219910";
-import { initTasks } from "./tasks.js?v=1797219910";
-import { initSacrament, openMeetingLink } from "./sacrament.js?v=1797219910";
-import { initCalendar, initBishopSchedule } from "./calendar.js?v=1797219910";
-import { initCallings } from "./callings.js?v=1797219910";
-import { initConfidential } from "./confidential.js?v=1797219910";
-import { initAdmin } from "./admin.js?v=1797219910";
-import { initBoard } from "./board.js?v=1797219910";
-import { initHomeSacrament } from "./home-sacrament.js?v=1797219910";
-import { initCouncil, initBishopric, initCounsel } from "./council.js?v=1797219910";
-import { initMessage } from "./message.js?v=1797219910";
-import { initTithingPage } from "./tithing.js?v=1797219910";
-import { initSelfReliance } from "./selfreliance.js?v=1797219910";
-import { initDocuments } from "./documents.js?v=1797219910";
-import { initBirthdays } from "./birthdays.js?v=1797219910";
-import { QUICK_PIN_LENGTH, validQuickPin, derive, devicePins, rememberDevice, forgetDevice, createQuickAccount, changeQuickPin, deleteQuickAccount } from "./quick-pin.js?v=1797219910";
+import { openModal, closeModal, toast } from "./ui.js?v=1797220050";
+import { initTasks } from "./tasks.js?v=1797220050";
+import { initSacrament, openMeetingLink } from "./sacrament.js?v=1797220050";
+import { initCalendar, initBishopSchedule } from "./calendar.js?v=1797220050";
+import { initCallings } from "./callings.js?v=1797220050";
+import { initConfidential } from "./confidential.js?v=1797220050";
+import { initAdmin } from "./admin.js?v=1797220050";
+import { initBoard } from "./board.js?v=1797220050";
+import { initHomeSacrament } from "./home-sacrament.js?v=1797220050";
+import { initCouncil, initBishopric, initCounsel } from "./council.js?v=1797220050";
+import { initMessage } from "./message.js?v=1797220050";
+import { initTithingPage } from "./tithing.js?v=1797220050";
+import { initSelfReliance } from "./selfreliance.js?v=1797220050";
+import { initDocuments } from "./documents.js?v=1797220050";
+import { initBirthdays } from "./birthdays.js?v=1797220050";
+import { QUICK_PIN_LENGTH, validQuickPin, derive, devicePins, rememberDevice, forgetDevice, createQuickAccount, changeQuickPin, deleteQuickAccount } from "./quick-pin.js?v=1797220050";
 
 const ROLE_RANK = { pending: 0, member: 1, bishopric: 2, bishop: 3 };
 

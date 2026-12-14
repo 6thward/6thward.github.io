@@ -2,15 +2,15 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1797219910";
-import { ctx, hasRole, can as canDo } from "./app.js?v=1797219910";
+import { db } from "./firebase-init.js?v=1797220050";
+import { ctx, hasRole, can as canDo } from "./app.js?v=1797220050";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797219910";
-import { HYMNS } from "./hymns.js?v=1797219910";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797219910";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, publishProgram, publicLink, newShareToken } from "./program.js?v=1797219910";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797220050";
+import { HYMNS } from "./hymns.js?v=1797220050";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797220050";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, publishProgram, publicLink, newShareToken } from "./program.js?v=1797220050";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -372,6 +372,13 @@ function nthSunday(dateISO) {
   return Math.floor((Number(dateISO.slice(8, 10)) - 1) / 7) + 1;
 }
 
+// Who arranges the prayers (2026-12-13, Jordan): from 2027 on, the Relief Society has the 1st Sunday of each
+// month and the Elders Quorum the 4th. It is a rule, not something saved on each Sunday — an "Arranged by"
+// picked on a particular Sunday still wins, and a prayer dragged to another Sunday follows that Sunday's rule.
+const PRAYER_ORG_RULE = { from: "2027-01-01", byNth: { 1: "Relief Society", 4: "Elders Quorum" } };
+const rulePrayerOrg = (dateISO) => (dateISO && dateISO >= PRAYER_ORG_RULE.from ? PRAYER_ORG_RULE.byNth[nthSunday(dateISO)] || "" : "");
+const prayerOrg = (it, dateISO) => it?.org || rulePrayerOrg(dateISO);
+
 // General Conference: 1st Sunday of April & October.
 // Fast Sunday: the first Sunday each month that sacrament meeting is held.
 function defaultTypeFor(dateISO) {
@@ -572,7 +579,7 @@ function agendaText(m, date) {
       }
       if (it.none || !it.name) return; L.push(`${label}: ${it.name}${it.topic ? " — " + it.topic : ""}`); return;
     }
-    if (PRAYER_KINDS.includes(k)) { L.push(`${label}: ${it.name || "—"}${it.org && !it.name ? ` (${it.org})` : ""}`); return; }
+    if (PRAYER_KINDS.includes(k)) { L.push(`${label}: ${it.name || "—"}${prayerOrg(it, date) && !it.name ? ` (${prayerOrg(it, date)})` : ""}`); return; }
     if (k === "musical") { L.push(`${label}: ${it.who || "—"}${it.hymn ? " — " + it.hymn : ""}${it.accompanist ? " (acc. " + it.accompanist + ")" : ""}`); return; }
     if (k === "choir") { L.push(`${label}: ${it.hymn || "—"}`); return; }
     if (k === "babyBlessing") { if (it.name) L.push(`Baby Blessing: ${it.name}${it.by ? " by " + it.by : ""}`); return; }
@@ -1027,8 +1034,8 @@ function statusChips(m, date) {
   const HYMN_TAGS = { openingHymn: "Opening Hymn", sacramentHymn: "Sacrament Hymn", closingHymn: "Closing Hymn" };
   const chips = [
     groupChip("Prayers", { t: "prayers" }, [
-      { tag: "Open", name: inv?.name, org: inv?.org, confirmed: isConf(inv), confirmedBy: inv?.confirmedBy, k: "invocation", o: 0, inlineEdit: { t: "name", k: "invocation", o: 0 } },
-      { tag: "Closing", name: ben?.name, org: ben?.org, confirmed: isConf(ben), confirmedBy: ben?.confirmedBy, k: "benediction", o: 0, inlineEdit: { t: "name", k: "benediction", o: 0 } },
+      { tag: "Open", name: inv?.name, org: prayerOrg(inv, date), confirmed: isConf(inv), confirmedBy: inv?.confirmedBy, k: "invocation", o: 0, inlineEdit: { t: "name", k: "invocation", o: 0 } },
+      { tag: "Closing", name: ben?.name, org: prayerOrg(ben, date), confirmed: isConf(ben), confirmedBy: ben?.confirmedBy, k: "benediction", o: 0, inlineEdit: { t: "name", k: "benediction", o: 0 } },
     ]),
     groupChip("Hymns", { t: "h" }, hymnItems.map((h) => ({
       tag: HYMN_TAGS[h.kind] || KINDS[h.kind]?.label || h.kind,
@@ -1916,7 +1923,7 @@ function quickEdit(date, q) {
       <div class="qe-prayer-sect" data-pid="${id}">
         <div class="row-sub qe-prayer-head" draggable="true" title="Drag onto the other prayer to swap them" style="margin:.7rem 0 .25rem;font-weight:700"><span class="spk-drag">⠿</span> ${label}</div>
         <label class="field">Name <input id="qe-${id}-name" value="${esc(it?.name || "")}"></label>
-        <label class="field" style="margin-top:.4rem">Arranged by ${orgSel(`qe-${id}-org`, it?.org || "")}</label>
+        <label class="field" style="margin-top:.4rem">Arranged by ${orgSel(`qe-${id}-org`, prayerOrg(it, date))}</label>
         <label class="field confirm-field" style="margin-top:.4rem">
           <span><input type="checkbox" id="qe-${id}-conf" ${it?.unconfirmed ? "checked" : ""}> Not confirmed yet</span>
         </label>
@@ -2088,7 +2095,7 @@ function quickEdit(date, q) {
     if (PRAYER_KINDS.includes(q.k)) {
       html = `<h3>${label} ${dateLabel}</h3>
         <label class="field">Name <input id="qe-name" value="${esc(it.name || "")}"></label>
-        <label class="field" style="margin-top:.6rem">Arranged by ${orgSel("qe-org", it.org || "")}</label>
+        <label class="field" style="margin-top:.6rem">Arranged by ${orgSel("qe-org", prayerOrg(it, date))}</label>
         ${confirmField(!!it.unconfirmed, byLine)}`;
       onSave = (el) => {
         const name = el.querySelector("#qe-name").value.trim();
@@ -2642,7 +2649,7 @@ function renderAgendaView(m, canEdit = false) {
         : SONG_TYPE(m.type) ? esc(it.name || "") + (hasSong(it, m.type) ? `${it.name ? " " : ""}<span class="row-sub">· ${esc(songText(it, m.type))}</span>` : slotKind(it, m.type) === "talk" && it.topic ? esc(" — " + it.topic) : "")
         : esc([it.name, it.topic ? "— " + it.topic : ""].filter(Boolean).join(" "));
     } else if (PRAYER_KINDS.includes(it.kind)) {
-      val = esc(it.name || "") + (it.org ? ` <span class="row-sub">(arranged by ${esc(it.org)})</span>` : "");
+      val = esc(it.name || "") + (prayerOrg(it, m.date) ? ` <span class="row-sub">(arranged by ${esc(prayerOrg(it, m.date))})</span>` : "");
     } else if (it.kind === "musical") {
       // performer on the first line; the piece (and accompanist) on its own line beneath (2026-09-13)
       val = esc(it.who || "")
@@ -2772,8 +2779,8 @@ function sheetRowHtml(date, cols, canEdit, today, thisWeek) {
     spk0: () => spkCell("spk0", "speaker", 0),
     spk1: () => spkCell("spk1", "speaker", 1),
     spk2: () => spkCell("spk2", "speaker", 2),
-    invocation: () => nameCell("invocation", "prayerName", "invocation", 0, first("invocation")?.name),
-    benediction: () => nameCell("benediction", "prayerName", "benediction", 0, first("benediction")?.name),
+    invocation: () => nameCell("invocation", "prayerName", "invocation", 0, first("invocation")?.name, ORG_ABBR[prayerOrg(first("invocation"), date)] || prayerOrg(first("invocation"), date)), // grey RS / EQ = who arranges it, until a name is in
+    benediction: () => nameCell("benediction", "prayerName", "benediction", 0, first("benediction")?.name, ORG_ABBR[prayerOrg(first("benediction"), date)] || prayerOrg(first("benediction"), date)),
   };
   const d = new Date(date + "T12:00:00");
   const nth = nthSunday(date);
@@ -3078,6 +3085,7 @@ function editMeeting(date) {
   const m = meetings[date] || {};
   const type = m.type || defaultTypeFor(date);
   draft = {
+    date, // the prayer rows open on whoever arranges the prayers that Sunday
     type, // the editor's speaker rows follow the meeting type (a Music Meeting has hymn boxes in place of the topic)
     items: m.items ? JSON.parse(JSON.stringify(m.items)) : defaultItems(type),
   };
@@ -3283,7 +3291,7 @@ function itemCard(it, i) {
     body = `<input class="f-name" placeholder="Name" style="flex:1" value="${esc(it.name || "")}">
             <select class="f-org" style="flex:1">
               <option value="">Arranged by…</option>
-              ${ORGS.map((o) => `<option value="${o}" ${it.org === o ? "selected" : ""}>${o}</option>`).join("")}
+              ${ORGS.map((o) => `<option value="${o}" ${prayerOrg(it, draft?.date) === o ? "selected" : ""}>${o}</option>`).join("")}
             </select>`;
   } else if (it.kind === "musical") {
     body = `<input class="f-who" placeholder="Who (person/group)" autocomplete="off" style="flex:1" value="${esc(it.who || "")}">
