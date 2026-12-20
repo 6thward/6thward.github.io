@@ -6,9 +6,9 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797779187";
+import { db } from "./firebase-init.js?v=1797779403";
 import { doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc } from "./ui.js?v=1797779187";
+import { openModal, closeModal, toast, esc } from "./ui.js?v=1797779403";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -200,12 +200,6 @@ const HYMN_KINDS = ["openingHymn", "sacramentHymn", "intermediateHymn", "closing
 const SPEAKER_KINDS = ["primarySpeaker", "youthSpeaker", "speaker"];
 const PRAYER_KINDS = ["invocation", "benediction"];
 
-// "High Council" in a theme links to the stake's speaking page (tappable on the shared program)
-const HC_URL = "https://www.stgeorgeeast.org/hc-speaking";
-function hcTheme(theme) {
-  const t = String(theme || ""); const m = /high\s+council/i.exec(t);
-  return m ? `${esc(t.slice(0, m.index))}<a href="${HC_URL}" target="_blank" rel="noopener" style="color:inherit">${esc(m[0])}</a>${esc(t.slice(m.index + m[0].length))}` : esc(t);
-}
 // ---- the back: this week's birthdays (2026-12-13) ----
 // ctx.birthdays = [{ from, to, extra, why, days: [{ date, names: [] }] }] — the program's own week (Sunday through
 // Saturday), then any week whose Sunday has no sacrament meeting (General Conference, stake conference), so those
@@ -311,7 +305,7 @@ export function buildProgramHtml(ctx, opts = {}) {
   const conducting = m.conducting || "—";
   const same = presiding !== "—" && presiding.trim().toLowerCase() === conducting.trim().toLowerCase();
   const officers = (same
-      ? `<div class="c officer-c"><div class="c1">Presiding &amp; Conducting</div><div class="c2">${esc(presiding)}</div></div>` // same person: one centred line (2026-09-20)
+      ? leader("Presiding & Conducting", esc(presiding)) // same person: one line, like the other officers (2026-12-20; was a centred pair of lines)
       : leader("Presiding", esc(presiding)) + leader("Conducting", esc(conducting)))                                            // always shown; blank presiding = the bishop
     + [m.chorister ? ["Music Conductor", m.chorister] : null, m.organist ? ["Organist", m.organist] : null]
         .filter(Boolean).map(([l, v]) => leader(l, esc(v))).join("");
@@ -325,8 +319,8 @@ export function buildProgramHtml(ctx, opts = {}) {
       </div>
       <div class="title">Sacrament Meeting</div>
       <div class="date">${esc(ctx.fmtDate(ctx.date))}</div>
-      ${m.theme ? `<div class="theme">${hcTheme(m.theme)}</div>` : ""}
-      <div class="rule"></div><div class="officers">${officers}</div><div class="rule"></div>
+      ${"" /* the Sunday's theme is not printed (Jordan, 2026-12-20); it stays on the card in the app */}
+      <div class="rule"></div><div class="officers${same ? " officers-same" : ""}">${officers}</div><div class="rule"></div>
       <div class="rows">${rows.join("")}</div>
       ${announcements ? `<div class="ann"><div class="ann-h">Announcements</div>${announcements}</div>` : ""}
       ${o.footer ? `<div class="foot">${esc(o.footer)}</div>` : ""}
@@ -355,14 +349,15 @@ export function buildProgramHtml(ctx, opts = {}) {
   .stake { font-size: 10.5pt; letter-spacing: .06em; text-transform: uppercase; color: #333; margin-top: .03in; }
   .title { font-size: calc(17pt * var(--head)); font-variant: small-caps; letter-spacing: .06em; margin-top: calc(.2in * var(--head)); }
   .date { font-size: 10.5pt; color: #333; margin-top: .04in; }
-  .theme { font-style: italic; font-size: 10.5pt; margin-top: .06in; }
   .grp { margin-top: var(--gap); }            /* air between blocks */
   /* officers block: narrower than the rest, subtle rules exactly as wide as the names */
   .rule { height: 1px; background: #d4d4d4; margin: calc(.12in * var(--head)) .25in .06in; }
   .officers + .rule { margin: .06in .25in .02in; }
   .officers { padding: 0 .4in; }   /* names sit clearly inside the rules */
-  .officers .officer-c { padding-bottom: .04in; }
-  .officers .officer-c .c2 { font-weight: 600; }
+  /* "Presiding & Conducting … name" is a long line: the officers block and its two rules widen to hold it */
+  .officers-same { padding: 0 .14in; }
+  .officers-same .r .dots { min-width: .12in; }
+  .inner:has(.officers-same) .rule { margin-left: .08in; margin-right: .08in; }
   .r { display: flex; align-items: baseline; font-size: 10.5pt; line-height: 1.35; padding: .012in 0; }
   .r .l { flex: 0 0 auto; text-align: left; }
   /* Music Meeting: the hymn that goes with a speaker slot — one quiet line under the name */
