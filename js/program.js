@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797805336";
+import { db } from "./firebase-init.js?v=1797805579";
 import { doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797805336";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797805336";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797805579";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797805579";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
