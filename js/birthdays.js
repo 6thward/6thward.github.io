@@ -5,11 +5,11 @@
 // The ward "Birthday List" PDF is read in the browser; only first name, last name and day are kept — phone
 // numbers and addresses are dropped, and the PDF itself is not stored.
 // Shown to anyone with the Sacrament Mtg page; changed by anyone who can edit it.
-import { db } from "./firebase-init.js?v=1797805624";
-import { ctx, can } from "./app.js?v=1797805624";
+import { db } from "./firebase-init.js?v=1797805714";
+import { ctx, can } from "./app.js?v=1797805714";
 import { doc, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc } from "./ui.js?v=1797805624";
-import { MONTHS, parseBirthdayPages, weekBirthdays, birthdayCount, addDays } from "./birthday-core.js?v=1797805624";
+import { openModal, closeModal, toast, esc } from "./ui.js?v=1797805714";
+import { MONTHS, parseBirthdayPages, weekBirthdays, birthdayCount, addDays } from "./birthday-core.js?v=1797805714";
 
 const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs"; // loaded only when a PDF is picked
 const PDFJS_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";

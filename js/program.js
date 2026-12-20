@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797805624";
+import { db } from "./firebase-init.js?v=1797805714";
 import { doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797805624";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797805624";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797805714";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797805714";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -351,7 +351,7 @@ const annLines = (m) => ((m?.items || []).find((it) => it.kind === "announcement
 // numbers — whichever of them are ticked and have something to print. The same on both halves, so it lines up
 // whichever way the sheet is flipped. Printed program only; the shared online copy never carries it.
 function backPage({ ann, acts, weeks, council }) {
-  const sec = (title, sub, body) => `<div class="bk-s"><div class="bk-h"><span>${esc(title)}</span></div>${sub ? `<div class="bk-sub">${esc(sub)}</div>` : ""}${body}</div>`;
+  const sec = (title, sub, body) => `<div class="bk-s${title === "Ward Council" ? " bk-s-council" : ""}"><div class="bk-h"><span>${esc(title)}</span></div>${sub ? `<div class="bk-sub">${esc(sub)}</div>` : ""}${body}</div>`;
   const day = (iso) => dOf(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
   const parts = [];
   if (ann.length) parts.push(sec("Announcements", "", `<div class="bk-ann">${ann.map((l) => `<div>${esc(l)}</div>`).join("")}</div>`));
@@ -363,6 +363,7 @@ function backPage({ ann, acts, weeks, council }) {
     parts.push(sec("Happy Birthday", "", withDays.map((w) => `${w.extra ? `<div class="bk-why">${esc(rangeLabel(w.from, w.to))} — ${esc((w.why || "no sacrament meeting") + " on " + dOf(w.from).toLocaleDateString("en-US", { month: "long", day: "numeric" }))}</div>` : ""}
       <div class="bk-rows">${w.days.map(dayRow).join("")}</div>`).join("")));
   }
+  // the ward council always sits at the very bottom of the back, whatever else is above it (Jordan, 2026-12-20)
   if (council.length) parts.push(sec("Ward Council", "", council.map((c) => `<div class="bk-c"><div class="r"><span class="l">${c.title ? `${esc(c.title)}: ` : ""}<b>${esc(c.name)}</b></span>${c.phone ? `<span class="dots"></span><span class="v">${esc(c.phone)}</span>` : ""}</div></div>`).join("") /* one line each: "Bishop: Name … phone" (Jordan, 2026-12-20) */));
   return parts.length ? `<div class="prog back"><div class="bk">${parts.join("")}</div></div>` : "";
 }
@@ -538,8 +539,10 @@ export function buildProgramHtml(ctx, opts = {}) {
   .inner:not(:has(.ann)) .foot { margin-top: auto; }
   /* the back: announcements, activities, birthdays, ward council */
   .back { padding-top: .5in; text-align: left; }
-  .bk { height: 100%; }
+  .bk { height: 100%; display: flex; flex-direction: column; }
+  .bk-s { flex: none; }
   .bk-s + .bk-s { margin-top: .26in; }
+  .bk-s-council { margin-top: auto !important; padding-top: .26in; } /* pinned to the bottom of the page */
   .bk-h { display: flex; align-items: center; gap: .1in; font-variant: small-caps; letter-spacing: .07em; font-weight: 700; font-size: 12pt; margin-bottom: .08in; }
   .bk-h::before, .bk-h::after { content: ""; flex: 1; height: 1px; background: #b5b5b5; }
   .bk-ann div { font-size: 10pt; line-height: 1.35; padding: 0 0 .05in .14in; text-indent: -.14in; }
