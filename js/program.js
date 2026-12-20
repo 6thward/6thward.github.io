@@ -6,15 +6,38 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797779724";
-import { doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc } from "./ui.js?v=1797779724";
+import { db } from "./firebase-init.js?v=1797780336";
+import { doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797780336";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
 // topics and ward-business names never, announcements always at the bottom.
 // The only choice left is the optional line at the very bottom.
-const DEFAULT_OPTS = { footer: "", birthdays: true }; // birthdays: print the week's birthdays on the back (2026-12-13)
+const DEFAULT_OPTS = { footer: "", birthdays: true, backAnn: true, backAct: true, backCouncil: true }; // what goes on the back: birthdays (2026-12-13), announcements + activities + ward council (2026-12-20)
+
+// ---- Pictures to choose from for the top of a program (2026-12-20) ----
+// A small library kept with the ward's settings (not in the app's code): settings/programPics { list: [{ id, name }] }
+// names them, settings/programPic_{id} { data } holds each one. Picking one sets it on that Sunday's plan only.
+const picsIndex = () => doc(db, "settings", "programPics");
+async function loadPics() {
+  const snap = await getDoc(picsIndex());
+  const list = (snap.exists() ? snap.data().list : null) || [];
+  const out = await Promise.all(list.map(async (p) => {
+    try { const d = await getDoc(doc(db, "settings", "programPic_" + p.id)); return d.exists() && d.data().data ? { id: p.id, name: p.name || "", data: d.data().data } : null; } catch { return null; }
+  }));
+  return out.filter(Boolean);
+}
+async function addPic(name, data, current) {
+  const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  await setDoc(doc(db, "settings", "programPic_" + id), { name, data });
+  await setDoc(picsIndex(), { list: [...current.map((p) => ({ id: p.id, name: p.name })), { id, name }] });
+  return { id, name, data };
+}
+async function removePic(id, current) {
+  await setDoc(picsIndex(), { list: current.filter((p) => p.id !== id).map((p) => ({ id: p.id, name: p.name })) });
+  await deleteDoc(doc(db, "settings", "programPic_" + id));
+}
 
 export let programSettings = { wardName: "6th Ward", stakeName: "St. George East Stake", logo: "", opts: { ...DEFAULT_OPTS } };
 
@@ -113,26 +136,25 @@ export function openProgramDialog(ctx) {
   const o = { ...DEFAULT_OPTS, ...programSettings.opts };
   const bdayN = bdayCount(ctx.birthdays);
   const bdayRange = bdayN ? ctx.birthdays.map((w) => rangeLabel(w.from, w.to)).join(" and ") : "";
+  const annN = annLines(ctx.m).length, actN = (ctx.activities || []).length, councilN = (ctx.council || []).length;
   // A picture for this one Sunday (2026-12-20) — a nativity on Christmas Sunday, say — kept on that Sunday's plan
   // (meetings/{date}.logo). Every other Sunday keeps the logo from ⚙ Settings.
   let pic = ctx.m?.logo || "";
+  let pics = [];
+  const backBox = (id, on, n, label, detail, none) => `<label class="pg-bday"><input type="checkbox" id="${id}" ${on !== false && n ? "checked" : ""} ${n ? "" : "disabled"}>
+        <span>${label} <span class="row-sub">· ${n ? detail : none}</span></span></label>`;
   const el = openModal(`
     <h3 style="margin-bottom:.2rem">Program · ${esc(ctx.fmtDate(ctx.date))}</h3>
     <p class="row-sub" style="margin:0 0 .8rem">Two programs per letter sheet, side by side — cut down the middle. The names and the usual logo come from ⚙ Settings.</p>
     <div class="pg-opts">
-      <div class="pg-logo-row pg-pic">
-        <img id="pg-pic-img" class="pg-logo-thumb" src="${esc(pic || programSettings.logo || DEFAULT_LOGO)}" alt="">
-        <div style="display:flex;flex-direction:column;gap:.3rem">
-          <span><b>Picture at the top</b> <span class="row-sub" id="pg-pic-note">${pic ? "· a picture for this Sunday only" : "· the usual logo"}</span></span>
-          <div style="display:flex;gap:.4rem;flex-wrap:wrap">
-            <label class="btn btn-sm" style="cursor:pointer">Use another picture this Sunday…<input type="file" id="pg-pic-file" accept="image/*" hidden></label>
-            <button class="btn btn-sm${pic ? "" : " hidden"}" id="pg-pic-reset" type="button">Back to the usual logo</button>
-          </div>
-        </div>
-      </div>
+      <div><b>Picture at the top</b> <span class="row-sub" id="pg-pic-note"></span></div>
+      <div class="pg-pics" id="pg-pics"></div>
       <label class="field"><span>Line at the bottom (optional)</span><input id="pg-o-footer" value="${esc(o.footer || "")}" placeholder="e.g. Please silence phones · Nursery is in room 12"></label>
-      <label class="pg-bday"><input type="checkbox" id="pg-o-bday" ${o.birthdays !== false && bdayN ? "checked" : ""} ${bdayN ? "" : "disabled"}>
-        <span>Birthdays on the back <span class="row-sub">${bdayN ? `· ${bdayN} name${bdayN === 1 ? "" : "s"}, ${esc(bdayRange)} — print double-sided` : "· none for this week (the list is on the Birthdays tab)"}</span></span></label>
+      <div style="margin-top:.5rem"><b>On the back</b> <span class="row-sub">· print double-sided</span></div>
+      ${backBox("pg-o-ann", o.backAnn, annN, "Announcements", `${annN}, moved off the front`, "none on this Sunday")}
+      ${backBox("pg-o-act", o.backAct, actN, "Activities", `${actN} coming up`, "none coming up (they are added on the Activities page)")}
+      ${backBox("pg-o-bday", o.birthdays, bdayN, "Birthdays", `${bdayN} name${bdayN === 1 ? "" : "s"}, ${esc(bdayRange)}`, "none for this week (the list is on the Birthdays tab)")}
+      ${backBox("pg-o-council", o.backCouncil, councilN, "Ward council", `${councilN} ${councilN === 1 ? "person" : "people"}, with phone numbers`, "nobody is marked as a council member on the Users page")}
     </div>
     <div class="modal-actions">
       <span class="row-sub">Choices are remembered for next time.</span>
@@ -141,29 +163,57 @@ export function openProgramDialog(ctx) {
         <button class="btn btn-primary" id="pg-go">🖨 Preview & print</button>
       </div>
     </div>`);
+  const usual = programSettings.logo || DEFAULT_LOGO;
+  const drawPics = () => {
+    const tile = (data, label, id) => `<div class="pg-pic-tile${(data || "") === pic ? " on" : ""}" data-pick="${id}" title="${esc(label)}"><img src="${esc(data || usual)}" alt="">${id && id !== "_own" ? `<button type="button" class="pg-pic-x" data-rm="${id}" title="Remove from the pictures to choose from">✕</button>` : ""}<span>${esc(label)}</span></div>`;
+    const own = pic && !pics.some((p) => p.data === pic) ? tile(pic, "This Sunday's", "_own") : ""; // set before the library existed, or since removed from it
+    el.querySelector("#pg-pics").innerHTML = tile("", "Usual logo", "") + own + pics.map((p) => tile(p.data, p.name || "Picture", p.id)).join("")
+      + `<label class="pg-pic-tile pg-pic-add" title="Add a picture to choose from"><input type="file" id="pg-pic-file" accept="image/*" hidden><b>＋</b><span>Add a picture…</span></label>`;
+    el.querySelector("#pg-pic-note").textContent = pic ? "· a picture for this Sunday only" : "· the usual logo";
+  };
   const setPic = async (next) => {
     try {
       await setDoc(doc(db, "meetings", ctx.date), { logo: next }, { merge: true });
       pic = next;
-      el.querySelector("#pg-pic-img").src = pic || programSettings.logo || DEFAULT_LOGO;
-      el.querySelector("#pg-pic-note").textContent = pic ? "· a picture for this Sunday only" : "· the usual logo";
-      el.querySelector("#pg-pic-reset").classList.toggle("hidden", !pic);
+      drawPics();
       if (ctx.m?.shareToken) publishProgram(ctx.m.shareToken, { ...ctx.m, logo: pic }, ctx).catch(() => {}); // the shared copy follows
       toast(pic ? "Picture set for this Sunday" : "Back to the usual logo");
     } catch (err) { toast("Couldn't save the picture: " + (err.code || err.message)); }
   };
-  el.querySelector("#pg-pic-file").addEventListener("change", async (e) => {
+  drawPics();
+  loadPics().then((l) => { pics = l; drawPics(); }).catch(() => {});
+  el.querySelector("#pg-pics").addEventListener("click", async (e) => {
+    const rm = e.target.closest("[data-rm]");
+    if (rm) {
+      e.stopPropagation(); e.preventDefault();
+      const p = pics.find((x) => x.id === rm.dataset.rm);
+      if (!p || !confirm(`Remove “${p.name || "this picture"}” from the pictures to choose from? Programs already using it keep it.`)) return;
+      try { await removePic(p.id, pics); pics = pics.filter((x) => x.id !== p.id); drawPics(); toast("Removed"); } catch (err) { toast("Couldn't remove: " + (err.code || err.message)); }
+      return;
+    }
+    const t = e.target.closest("[data-pick]");
+    if (!t) return;
+    const id = t.dataset.pick;
+    if (id === "_own") return;
+    const next = id ? (pics.find((p) => p.id === id)?.data || "") : "";
+    if (next !== pic) await setPic(next);
+  });
+  el.querySelector("#pg-pics").addEventListener("change", async (e) => {
+    if (e.target.id !== "pg-pic-file") return;
     const f = e.target.files?.[0]; e.target.value = "";
     if (!f) return;
     let data;
     try { data = await shrinkImage(f, 900); } catch { return toast("Couldn't read that image"); }
+    try {
+      const name = f.name.replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " ").trim().slice(0, 40);
+      pics = [...pics, await addPic(name, data, pics)];
+    } catch (err) { toast("Couldn't keep it with the pictures: " + (err.code || err.message)); } // still usable for this Sunday
     await setPic(data);
   });
-  el.querySelector("#pg-pic-reset").addEventListener("click", () => setPic(""));
   el.querySelector("#pg-cancel").addEventListener("click", closeModal);
   el.querySelector("#pg-go").addEventListener("click", async () => {
-    const box = el.querySelector("#pg-o-bday");
-    const opts = { footer: el.querySelector("#pg-o-footer").value.trim(), birthdays: box.disabled ? o.birthdays !== false : box.checked }; // a week with none doesn't change the remembered choice
+    const box = (id, was) => { const b = el.querySelector(id); return b.disabled ? was !== false : b.checked; }; // a week with none doesn't change the remembered choice
+    const opts = { footer: el.querySelector("#pg-o-footer").value.trim(), birthdays: box("#pg-o-bday", o.birthdays), backAnn: box("#pg-o-ann", o.backAnn), backAct: box("#pg-o-act", o.backAct), backCouncil: box("#pg-o-council", o.backCouncil) };
     try { await persist({ opts }); } catch { /* still print */ }
     openProgramWindow(buildProgramHtml({ ...ctx, m: { ...ctx.m, logo: pic } }, opts));
   });
@@ -243,21 +293,29 @@ function rangeLabel(from, to) {
   const mo = (d) => d.toLocaleDateString("en-US", { month: "long" });
   return a.getMonth() === b.getMonth() ? `${mo(a)} ${a.getDate()} – ${b.getDate()}` : `${mo(a)} ${a.getDate()} – ${mo(b)} ${b.getDate()}`;
 }
-function birthdayBack(weeks) {
-  const dayRow = (dy) => `<div class="bk-row"><span class="bk-d">${esc(dOf(dy.date).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }))}</span><span class="bk-n">${dy.names.map((n) => `<span>${esc(n)}</span>`).join("")}</span></div>`;
-  const parts = weeks.filter((w) => w.days.length).map((w, i) => `
-      ${i > 0 || w.extra ? `<div class="bk-sec">${esc(rangeLabel(w.from, w.to))}</div>${w.extra ? `<div class="bk-why">${esc(w.why || "No sacrament meeting")} — ${esc(dOf(w.from).toLocaleDateString("en-US", { month: "long", day: "numeric" }))}</div>` : ""}` : ""}
-      <div class="bk-rows">${w.days.map(dayRow).join("")}</div>`).join("");
-  const first = weeks.find((w) => w.days.length) || weeks[0];
-  return `<div class="prog back"><div class="bk">
-      <div class="title">Happy Birthday</div>
-      <div class="date">${esc(first.extra ? "This week and next" : rangeLabel(weeks[0].from, weeks[0].to))}</div>
-      <div class="rule"></div>${parts}
-    </div></div>`;
+const annLines = (m) => ((m?.items || []).find((it) => it.kind === "announcements")?.text || "").split("\n").map((x) => x.trim()).filter(Boolean);
+// The back (2026-12-20): announcements, coming activities, the week's birthdays, the ward council with phone
+// numbers — whichever of them are ticked and have something to print. The same on both halves, so it lines up
+// whichever way the sheet is flipped. Printed program only; the shared online copy never carries it.
+function backPage({ ann, acts, weeks, council }) {
+  const sec = (title, sub, body) => `<div class="bk-s"><div class="bk-h"><span>${esc(title)}</span></div>${sub ? `<div class="bk-sub">${esc(sub)}</div>` : ""}${body}</div>`;
+  const day = (iso) => dOf(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  const parts = [];
+  if (ann.length) parts.push(sec("Announcements", "", `<div class="bk-ann">${ann.map((l) => `<div>${esc(l)}</div>`).join("")}</div>`));
+  if (acts.length) parts.push(sec("Coming Up", "", acts.map((a) => `<div class="bk-act"><div class="bk-act-d">${esc(day(a.date))}${a.time ? `<span>${esc(fmtTime(a.time))}</span>` : ""}</div>
+      <div class="bk-act-w"><b>${esc(a.title)}</b><span>${esc([a.org, a.place, a.note].filter(Boolean).join(" · "))}</span></div></div>`).join("")));
+  const withDays = weeks.filter((w) => w.days.length);
+  if (withDays.length) {
+    const dayRow = (dy) => `<div class="bk-row"><span class="bk-d">${esc(day(dy.date))}</span><span class="bk-n">${dy.names.map(esc).join(", ")}</span></div>`;
+    parts.push(sec("Happy Birthday", "", withDays.map((w) => `${w.extra ? `<div class="bk-why">${esc(rangeLabel(w.from, w.to))} — ${esc((w.why || "no sacrament meeting") + " on " + dOf(w.from).toLocaleDateString("en-US", { month: "long", day: "numeric" }))}</div>` : ""}
+      <div class="bk-rows">${w.days.map(dayRow).join("")}</div>`).join("")));
+  }
+  if (council.length) parts.push(sec("Ward Council", "", council.map((c) => `<div class="bk-c"><div class="r"><span class="l">${esc(c.name)}</span>${c.phone ? `<span class="dots"></span><span class="v">${esc(c.phone)}</span>` : ""}</div>${c.title ? `<div class="bk-c-t">${esc(c.title)}</div>` : ""}</div>`).join("")));
+  return parts.length ? `<div class="prog back"><div class="bk">${parts.join("")}</div></div>` : "";
 }
 
 export function buildProgramHtml(ctx, opts = {}) {
-  const o = { ...DEFAULT_OPTS, ...opts };
+  const o = { footer: "", ...opts }; // the back's parts print only when asked for (the Program window passes them; the shared online copy does not)
   const s = ctx.settings || programSettings; // the public page passes the snapshot's settings
   const m = ctx.m || {};
   const L = (k) => ctx.labels?.[k] || k;
@@ -342,6 +400,14 @@ export function buildProgramHtml(ctx, opts = {}) {
     + [m.chorister ? ["Music Conductor", m.chorister] : null, m.organist ? ["Organist", m.organist] : null]
         .filter(Boolean).map(([l, v]) => leader(l, esc(v))).join("");
 
+  const back = backPage({
+    ann: o.backAnn === true ? annLines(m) : [],
+    acts: o.backAct === true ? (ctx.activities || []) : [],
+    weeks: o.birthdays === true ? (ctx.birthdays || []) : [],
+    council: o.backCouncil === true ? (ctx.council || []) : [],
+  });
+  if (back && o.backAnn === true) announcements = ""; // they are on the back, so not at the foot of the front as well
+
   const program = `
     <div class="prog"><div class="inner">
       <div class="top">
@@ -358,8 +424,6 @@ export function buildProgramHtml(ctx, opts = {}) {
       ${o.footer ? `<div class="foot">${esc(o.footer)}</div>` : ""}
     </div></div>`;
 
-  const bdayWeeks = o.birthdays === false ? [] : (ctx.birthdays || []);
-  const back = bdayCount(bdayWeeks) ? birthdayBack(bdayWeeks) : "";
 
   return `<!doctype html><html><head><meta charset="utf-8"><title>Program · ${esc(ctx.fmtDate(ctx.date))}</title>
 <style>
@@ -419,21 +483,30 @@ export function buildProgramHtml(ctx, opts = {}) {
   .foot { font-size: 8.5pt; color: #444; font-style: italic; padding-top: .1in; }
   .ann + .foot { padding-top: .08in; }
   .inner:not(:has(.ann)) .foot { margin-top: auto; }
-  /* the back: birthdays, the same on both halves so it lines up whichever way the sheet is flipped */
-  .back { padding-top: .7in; }
-  .bk { height: 100%; --head: 1; }
-  .bk .title { margin-top: 0; }
-  .bk .rule { margin: .14in .6in .2in; }
-  .bk-rows { display: flex; flex-direction: column; gap: .09in; text-align: left; width: 3in; margin: 0 auto; } /* one fixed width, so the days line up from one week's block to the next */
-  .bk-row { display: flex; align-items: baseline; gap: .18in; font-size: 11pt; line-height: 1.4; }
-  .bk-d { flex: 0 0 .95in; text-align: right; font-size: 9.5pt; color: #333; letter-spacing: .02em; }
+  /* the back: announcements, activities, birthdays, ward council */
+  .back { padding-top: .5in; text-align: left; }
+  .bk { height: 100%; }
+  .bk-s + .bk-s { margin-top: .26in; }
+  .bk-h { display: flex; align-items: center; gap: .1in; font-variant: small-caps; letter-spacing: .07em; font-weight: 700; font-size: 12pt; margin-bottom: .08in; }
+  .bk-h::before, .bk-h::after { content: ""; flex: 1; height: 1px; background: #b5b5b5; }
+  .bk-ann div { font-size: 10pt; line-height: 1.35; padding: 0 0 .05in .14in; text-indent: -.14in; }
+  .bk-ann div::before { content: "•  "; }
+  .bk-act { display: flex; gap: .14in; font-size: 10pt; line-height: 1.3; padding-bottom: .07in; }
+  .bk-act-d { flex: 0 0 .98in; font-size: 9.5pt; color: #222; }
+  .bk-act-d span { display: block; font-size: 9pt; color: #444; }
+  .bk-act-w { flex: 1; min-width: 0; }
+  .bk-act-w span { display: block; font-size: 9pt; color: #444; }
+  .bk-rows { display: flex; flex-direction: column; gap: .03in; }
+  .bk-row { display: flex; align-items: baseline; gap: .14in; font-size: 10pt; line-height: 1.35; }
+  .bk-d { flex: 0 0 .98in; font-size: 9.5pt; color: #222; }
   .bk-n { flex: 1; min-width: 0; }
-  .bk-n span { display: block; }
-  .bk-sec { font-variant: small-caps; letter-spacing: .05em; font-size: 12pt; margin-top: .3in; }
-  .bk-why { font-size: 9pt; font-style: italic; color: #444; margin: .02in 0 .12in; }
+  .bk-why { font-size: 9pt; font-style: italic; color: #444; margin: .08in 0 .04in; }
+  .bk-c { padding-bottom: .045in; }
+  .bk-c .r { font-size: 10pt; line-height: 1.25; padding: 0; }
+  .bk-c-t { font-size: 8.5pt; font-style: italic; color: #444; line-height: 1.2; }
   @media print { .bar { display: none; } html, body { background: #fff; } .sheet { margin: 0; box-shadow: none; } .sheet + .sheet { break-before: page; } }
 </style></head><body>
-<div class="bar"><button onclick="window.print()">🖨 Print</button><span>Letter, portrait, 100% scale — no margins. ${back ? "Print double-sided: page 2 is the back (birthdays). " : ""}Cut along the dashed line.</span></div>
+<div class="bar"><button onclick="window.print()">🖨 Print</button><span>Letter, portrait, 100% scale — no margins. ${back ? "Print double-sided: page 2 is the back. " : ""}Cut along the dashed line.</span></div>
 <div class="sheet">${program}${program}</div>${back ? `<div class="sheet">${back}${back}</div>` : ""}
 <script>
   // Always one page: on a long Sunday, trim in this order until it fits the
@@ -450,6 +523,14 @@ export function buildProgramHtml(ctx, opts = {}) {
       while (over() && k > 0.6) { k -= 0.03; el.style.zoom = k.toFixed(2); }
     });
   }
+  // the back only ever shrinks as a whole
+  function fitBack() {
+    document.querySelectorAll(".bk").forEach((el) => {
+      el.style.zoom = ""; let k = 1;
+      while (el.scrollHeight > el.clientHeight + 1 && k > 0.55) { k -= 0.03; el.style.zoom = k.toFixed(2); }
+    });
+  }
+  window.addEventListener("load", fitBack); fitBack();
   window.addEventListener("load", fit);
   const im = document.querySelector(".logo"); if (im && !im.complete) im.addEventListener("load", fit);
   fit();

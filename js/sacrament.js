@@ -2,15 +2,17 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1797779724";
-import { ctx, hasRole, can as canDo } from "./app.js?v=1797779724";
+import { db } from "./firebase-init.js?v=1797780336";
+import { ctx, hasRole, can as canDo } from "./app.js?v=1797780336";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797779724";
-import { HYMNS } from "./hymns.js?v=1797779724";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797779724";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken } from "./program.js?v=1797779724";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797780336";
+import { HYMNS } from "./hymns.js?v=1797780336";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797780336";
+import { watchActivities, programActivities } from "./activities.js?v=1797780336";
+import { fmtPhone } from "./phone.js?v=1797780336";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken } from "./program.js?v=1797780336";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -547,6 +549,10 @@ export function initSacrament() {
     groupMap = new Map(); groupNames = new Map();
     people.forEach((x) => { if (x && x.n && GROUPS.some(([g]) => g === x.g)) { groupMap.set(groupKey(x.n), x.g); groupNames.set(groupKey(x.n), String(x.n).trim()); } });
     render();
+  }, () => {});
+  watchActivities();
+  onSnapshot(collection(db, "users"), (qs) => {
+    councilPeople = qs.docs.map((d) => d.data()).filter((u) => u.councilMember && !u.alias && !u.revoked && u.role !== "pending" && u.name);
   }, () => {});
   watchBirthdays();
   setNoMeeting((d) => NO_MEETING(meetings[d]?.type || defaultTypeFor(d)), (d) => typeLabel(meetings[d], d));
@@ -2499,11 +2505,28 @@ function hbModal(date) {
 
 // ===== View modal =====
 // Printed two-up program for one Sunday (2026-09-19) — see program.js
+// Ward council for the back of the program: everyone marked "Ward council member" on the Users page —
+// name, calling ("Relief Society President") and mobile number. Bishopric first, then by organization.
+let councilPeople = [];
+const COUNCIL_ORDER = ["bishopric", "elders quorum", "relief society", "young men", "young women", "primary", "sunday school"];
+function councilList() {
+  const title = (u) => {
+    const org = String(u.organization || "").trim(), call = String(u.calling || "").trim();
+    if (!org || /bishopric/i.test(org) || call.toLowerCase().includes(org.toLowerCase())) return call || org;
+    return call ? `${org} ${call}` : org;
+  };
+  const rank = (u) => { const i = COUNCIL_ORDER.indexOf(String(u.organization || "").trim().toLowerCase()); return i < 0 ? COUNCIL_ORDER.length : i; };
+  const lead = (u) => (/^bishop$/i.test(String(u.calling || "").trim()) ? 0 : /president/i.test(u.calling || "") && !/counselor|secretary/i.test(u.calling || "") ? 1 : /counselor/i.test(u.calling || "") ? 2 : 3);
+  return [...councilPeople].sort((a, b) => rank(a) - rank(b) || lead(a) - lead(b) || (a.name || "").localeCompare(b.name || ""))
+    .map((u) => ({ name: u.name || "", title: title(u), phone: fmtPhone(u.phone) }));
+}
+
 export function programCtx(date) {
   const labels = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.label]));
   // presiding defaults to the first name on the bishopric list (Bishop Christensen) when the plan leaves it blank
   // birthdays for the back (2026-12-13): this Sunday through Saturday, plus the week after when that Sunday has no meeting
-  return { m: meetings[date], date, labels, birthdays: programBirthdays(date), presidingDefault: bishopric[0] || "Bishop Christensen", fmtDate: (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) };
+  // the back also carries the coming activities (Activities page) and the ward council with phone numbers (Users page) (2026-12-20)
+  return { m: meetings[date], date, labels, birthdays: programBirthdays(date), activities: programActivities(date), council: councilList(), presidingDefault: bishopric[0] || "Bishop Christensen", fmtDate: (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) };
 }
 function openProgram(date) {
   if (!meetings[date]) return toast("Plan this Sunday first");

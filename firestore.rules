@@ -252,6 +252,13 @@ service cloud.firestore {
         || (canView('calendar') && resource.data.createdBy == request.auth.uid);
     }
 
+    // ---- Activities (2026-12-20): each organization lists its coming activities; the Sacrament page reads
+    // them for the back of the printed program
+    match /activities/{id} {
+      allow read: if canView('activities') || canView('sacrament');
+      allow write: if canEdit('activities') || canEdit('sacrament');
+    }
+
     // ---- Published programs (2026-09-20): one Sunday's program-only snapshot
     // under a random token; anyone holding the link may read that one doc.
     // Listing is closed, so tokens can't be enumerated.

@@ -1,0 +1,118 @@
+// Activities page (2026-12-20): each organization lists its coming activities here — organization, name,
+// date, time, place. An activity then prints on the back of the Sunday program for the last few Sundays
+// before it (1–4, set on each activity; 3 unless changed), with no one having to retype it.
+//   activities/{id}  { org, title, date: "YYYY-MM-DD", time: "HH:MM" | "", place, note, weeks: 1–4, by, updatedMs }
+// Shown to anyone given the Activities page; the Sacrament page reads it for the program.
+import { db } from "./firebase-init.js?v=1797780336";
+import { ctx, can } from "./app.js?v=1797780336";
+import { collection, onSnapshot, doc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { openModal, closeModal, toast, esc, fmtTime, todayISO } from "./ui.js?v=1797780336";
+
+const ORGS = ["Ward", "Relief Society", "Elders Quorum", "Young Women", "Young Men", "Primary", "Sunday School", "Stake"];
+const DEFAULT_WEEKS = 3;
+let list = [], watching = false, started = false, showPast = false;
+const canEdit = () => can("activities", "edit") || can("sacrament", "edit");
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const dOf = (iso) => new Date(iso + "T12:00:00");
+const addDays = (iso, n) => { const d = dOf(iso); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+const weeksOf = (a) => (Number(a.weeks) >= 1 && Number(a.weeks) <= 4 ? Number(a.weeks) : DEFAULT_WEEKS);
+const longDay = (iso) => dOf(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+
+export function watchActivities() {
+  if (watching) return;
+  watching = true;
+  onSnapshot(collection(db, "activities"), (qs) => {
+    list = qs.docs.map((d) => ({ id: d.id, ...d.data() })).filter((a) => a.title && /^\d{4}-\d{2}-\d{2}$/.test(a.date || ""))
+      .sort((a, b) => a.date.localeCompare(b.date) || (a.time || "").localeCompare(b.time || "") || a.title.localeCompare(b.title));
+    if (started) render();
+  }, () => {});
+}
+// first Sunday whose program carries the activity: it prints on the last N Sundays up to the activity
+// (N = weeks; a Saturday activity set to 2 prints on the two Sundays before it)
+const firstSunday = (a) => addDays(addDays(a.date, -dOf(a.date).getDay()), -7 * (weeksOf(a) - 1));
+// what prints on one Sunday's program: activities from that Sunday on, whose window has opened
+export function programActivities(sundayISO) {
+  return list.filter((a) => a.date >= sundayISO && firstSunday(a) <= sundayISO)
+    .map((a) => ({ date: a.date, time: a.time || "", org: a.org || "", title: a.title, place: a.place || "", note: a.note || "" }));
+}
+
+export function initActivities() {
+  if (started) return;
+  started = true;
+  watchActivities();
+  render();
+}
+
+function render() {
+  const panel = document.getElementById("panel-activities");
+  if (!panel) return;
+  const ed = canEdit();
+  const today = todayISO();
+  const coming = list.filter((a) => a.date >= today);
+  const past = list.filter((a) => a.date < today).reverse();
+  const row = (a) => {
+    const fs = firstSunday(a);
+    const when = a.date < today ? "" : fs <= today ? "on the program now" : `on the program from ${longDay(fs)}`;
+    return `<div class="act-row${ed ? " act-row-ed" : ""}"${ed ? ` data-edit="${esc(a.id)}" title="Click to change"` : ""}>
+      <div class="act-when"><b>${esc(longDay(a.date))}</b>${a.time ? `<span>${esc(fmtTime(a.time))}</span>` : ""}</div>
+      <div class="act-what"><div><span class="act-org">${esc(a.org || "Ward")}</span> <b>${esc(a.title)}</b></div>
+        ${a.place || a.note ? `<div class="row-sub">${esc([a.place, a.note].filter(Boolean).join(" · "))}</div>` : ""}</div>
+      <div class="act-print row-sub">${esc(when)}</div>
+    </div>`;
+  };
+  panel.innerHTML = `
+    <div class="panel-head">
+      <div><h2>Activities</h2><p class="panel-sub">Coming activities for every organization. Each one prints on the back of the Sunday program for the weeks before it.</p></div>
+      <div class="panel-actions">${ed ? `<button type="button" class="btn btn-primary" id="act-add">+ Add an activity</button>` : ""}</div>
+    </div>
+    <div class="card">
+      ${coming.length ? coming.map(row).join("") : `<p class="row-sub" style="margin:0">${ed ? "Nothing coming up yet. Add the first activity with the button above." : "Nothing coming up yet."}</p>`}
+    </div>
+    ${past.length ? `<p style="margin:.8rem 0 .4rem"><button type="button" class="btn btn-sm" id="act-past">${showPast ? "Hide" : "Show"} past activities (${past.length})</button></p>
+      ${showPast ? `<div class="card act-past">${past.map(row).join("")}</div>` : ""}` : ""}`;
+  panel.querySelector("#act-add")?.addEventListener("click", () => editModal(null));
+  panel.querySelector("#act-past")?.addEventListener("click", () => { showPast = !showPast; render(); });
+  panel.querySelectorAll("[data-edit]").forEach((r) => r.addEventListener("click", () => editModal(list.find((a) => a.id === r.dataset.edit))));
+}
+
+function editModal(a) {
+  const org = a?.org || "";
+  const known = !org || ORGS.includes(org);
+  const el = openModal(`
+    <h3>${a ? "Change an activity" : "Add an activity"}</h3>
+    <div class="act-form">
+      <label class="field"><span>Organization</span><select id="act-org">${ORGS.map((o) => `<option${org === o ? " selected" : ""}>${o}</option>`).join("")}<option value="__other__"${known ? "" : " selected"}>Other…</option></select></label>
+      <label class="field${known ? " hidden" : ""}" id="act-org-other-wrap"><span>Organization name</span><input id="act-org-other" value="${known ? "" : esc(org)}" autocomplete="off"></label>
+      <label class="field act-wide"><span>Activity</span><input id="act-title" value="${esc(a?.title || "")}" placeholder="e.g. Christmas dinner" autocomplete="off"></label>
+      <label class="field"><span>Date</span><input id="act-date" type="date" value="${esc(a?.date || "")}"></label>
+      <label class="field"><span>Time (optional)</span><input id="act-time" type="time" value="${esc(a?.time || "")}"></label>
+      <label class="field act-wide"><span>Place (optional)</span><input id="act-place" value="${esc(a?.place || "")}" placeholder="e.g. Cultural hall" autocomplete="off"></label>
+      <label class="field act-wide"><span>Anything else to print (optional)</span><input id="act-note" value="${esc(a?.note || "")}" placeholder="e.g. Bring a side dish" autocomplete="off"></label>
+      <label class="field act-wide"><span>Print it on the program for</span><select id="act-weeks">${[1, 2, 3, 4].map((n) => `<option value="${n}"${(a ? weeksOf(a) : DEFAULT_WEEKS) === n ? " selected" : ""}>${n === 1 ? "the Sunday before" : `the ${n} Sundays before`}</option>`).join("")}</select></label>
+    </div>
+    <div class="modal-actions">
+      ${a ? `<button class="btn btn-danger" id="act-del" type="button">Remove</button>` : "<span></span>"}
+      <div class="right"><button class="btn" id="act-cancel" type="button">Cancel</button><button class="btn btn-primary" id="act-save" type="button">Save</button></div>
+    </div>`);
+  const orgSel = el.querySelector("#act-org");
+  orgSel.addEventListener("change", () => el.querySelector("#act-org-other-wrap").classList.toggle("hidden", orgSel.value !== "__other__"));
+  el.querySelector("#act-title").focus();
+  el.querySelector("#act-cancel").addEventListener("click", closeModal);
+  el.querySelector("#act-del")?.addEventListener("click", async () => {
+    try { await deleteDoc(doc(db, "activities", a.id)); closeModal(); toast("Removed"); } catch (err) { toast("Couldn't remove: " + (err.code || err.message)); }
+  });
+  el.querySelector("#act-save").addEventListener("click", async () => {
+    const v = (id) => el.querySelector(id).value.replace(/\s+/g, " ").trim();
+    const rec = {
+      org: orgSel.value === "__other__" ? v("#act-org-other") : orgSel.value,
+      title: v("#act-title"), date: el.querySelector("#act-date").value, time: el.querySelector("#act-time").value || "",
+      place: v("#act-place"), note: v("#act-note"), weeks: Number(el.querySelector("#act-weeks").value) || DEFAULT_WEEKS,
+      by: ctx.name || "", updatedMs: Date.now(),
+    };
+    if (!rec.title) return toast("Type the name of the activity");
+    if (!rec.date) return toast("Pick the date");
+    if (!rec.org) return toast("Type the organization");
+    try { await setDoc(doc(db, "activities", a?.id || newId()), rec); closeModal(); toast("Saved"); }
+    catch (err) { toast("Couldn't save: " + (err.code || err.message)); }
+  });
+}
