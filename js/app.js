@@ -1,28 +1,28 @@
 // App shell: auth flow (Google + PIN), permission gating, tab routing.
-import { auth, db, googleProvider, BISHOP_EMAIL, pinEmail, isPinEmail, PIN_LENGTH } from "./firebase-init.js?v=1797780545";
+import { auth, db, googleProvider, BISHOP_EMAIL, pinEmail, isPinEmail, PIN_LENGTH } from "./firebase-init.js?v=1797803910";
 import {
   signInWithPopup, signInWithEmailAndPassword, signOut, onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast } from "./ui.js?v=1797780545";
-import { initTasks } from "./tasks.js?v=1797780545";
-import { initSacrament, openMeetingLink } from "./sacrament.js?v=1797780545";
-import { initCalendar, initBishopSchedule } from "./calendar.js?v=1797780545";
-import { initCallings } from "./callings.js?v=1797780545";
-import { initConfidential } from "./confidential.js?v=1797780545";
-import { initAdmin } from "./admin.js?v=1797780545";
-import { initBoard } from "./board.js?v=1797780545";
-import { initHomeSacrament } from "./home-sacrament.js?v=1797780545";
-import { initCouncil, initBishopric, initCounsel } from "./council.js?v=1797780545";
-import { initMessage } from "./message.js?v=1797780545";
-import { initTithingPage } from "./tithing.js?v=1797780545";
-import { initSelfReliance } from "./selfreliance.js?v=1797780545";
-import { initDocuments } from "./documents.js?v=1797780545";
-import { initBirthdays } from "./birthdays.js?v=1797780545";
-import { initActivities } from "./activities.js?v=1797780545";
-import { QUICK_PIN_LENGTH, validQuickPin, derive, devicePins, rememberDevice, forgetDevice, createQuickAccount, changeQuickPin, deleteQuickAccount } from "./quick-pin.js?v=1797780545";
+import { openModal, closeModal, toast } from "./ui.js?v=1797803910";
+import { initTasks } from "./tasks.js?v=1797803910";
+import { initSacrament, openMeetingLink } from "./sacrament.js?v=1797803910";
+import { initCalendar, initBishopSchedule } from "./calendar.js?v=1797803910";
+import { initCallings } from "./callings.js?v=1797803910";
+import { initConfidential } from "./confidential.js?v=1797803910";
+import { initAdmin } from "./admin.js?v=1797803910";
+import { initBoard } from "./board.js?v=1797803910";
+import { initHomeSacrament } from "./home-sacrament.js?v=1797803910";
+import { initCouncil, initBishopric, initCounsel } from "./council.js?v=1797803910";
+import { initMessage } from "./message.js?v=1797803910";
+import { initTithingPage } from "./tithing.js?v=1797803910";
+import { initSelfReliance } from "./selfreliance.js?v=1797803910";
+import { initDocuments } from "./documents.js?v=1797803910";
+import { initBirthdays } from "./birthdays.js?v=1797803910";
+import { initActivities } from "./activities.js?v=1797803910";
+import { QUICK_PIN_LENGTH, validQuickPin, derive, devicePins, rememberDevice, forgetDevice, createQuickAccount, changeQuickPin, deleteQuickAccount } from "./quick-pin.js?v=1797803910";
 
 const ROLE_RANK = { pending: 0, member: 1, bishopric: 2, bishop: 3 };
 
@@ -289,6 +289,7 @@ pinBtn.addEventListener("click", pinSignIn);
 async function pinSignIn() {
   if (refreshLockUi()) return;
   const pin = pinInput.value.trim();
+  if (pin.length === QUICK_PIN_LENGTH) { loginError(`This box is for a ${PIN_LENGTH}-digit PIN. A ${QUICK_PIN_LENGTH}-digit PIN works only on a device where you have signed in with Google once — use “Sign in with Google” below, and your ${QUICK_PIN_LENGTH}-digit box will be here next time.`); return; } // the 4-digit PIN was typed into the 6-digit box (Jordan, 2026-12-20)
   if (pin.length !== PIN_LENGTH) { loginError(`Enter your ${PIN_LENGTH}-digit PIN.`); return; }
   pinBtn.disabled = true; pinInput.disabled = true;
   loginError("");
