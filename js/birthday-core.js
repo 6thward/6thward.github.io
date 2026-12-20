@@ -40,7 +40,7 @@ function toLines(list) {
 }
 
 // pages: [[{ str, x, y }]] — each page's text pieces with where they sit (y grows upward, as in a PDF).
-// The list is a table: Birthday | Name | Phone Number | Street Address. The header row gives the columns;
+// The list is a table: Birthday | Name | (Age) | Phone Number | Street Address. The header row gives the columns;
 // each date in the Birthday column takes the Name-column text level with it.
 export function parseBirthdayPages(pages) {
   const out = [];
@@ -50,7 +50,10 @@ export function parseBirthdayPages(pages) {
     const head = (re) => clean.filter((it) => re.test(it.str.trim())).sort((a, b) => b.y - a.y)[0];
     const hName = head(/^Name$/i), hPhone = head(/^Phone(\s+Number)?$/i), hBirth = head(/^Birthday$/i);
     if (!hName || !hBirth || Math.abs(hName.y - hBirth.y) > 4) { out.push(...parseByLines(clean)); continue; }
-    const nameX = hName.x - 3, phoneX = hPhone ? hPhone.x - 3 : Infinity, topY = hName.y - 2;
+    // the Name column ends where the next column's heading starts — Phone Number in the older report,
+    // Age in the newer one (2026-12-20); ages are never read
+    const nextHead = clean.filter((it) => Math.abs(it.y - hName.y) <= 4 && it.x > hName.x + 5).sort((a, b) => a.x - b.x)[0];
+    const nameX = hName.x - 3, phoneX = nextHead ? nextHead.x - 3 : hPhone ? hPhone.x - 3 : Infinity, topY = hName.y - 2;
     const below = clean.filter((it) => it.y < topY);
     const dates = toLines(below.filter((it) => it.x < nameX)).map((l) => ({ y: l.y, date: parseDate(l.text), names: [] })).filter((l) => l.date);
     toLines(below.filter((it) => it.x >= nameX && it.x < phoneX)).forEach((l) => {
