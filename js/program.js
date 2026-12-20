@@ -6,9 +6,9 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797260619";
+import { db } from "./firebase-init.js?v=1797779187";
 import { doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc } from "./ui.js?v=1797260619";
+import { openModal, closeModal, toast, esc } from "./ui.js?v=1797779187";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -286,8 +286,10 @@ export function buildProgramHtml(ctx, opts = {}) {
       return;
     }
     if (PRAYER_KINDS.includes(k)) { push(k, leader(L(k), esc(it.name || "TBA"))); return; }
-    if (k === "musical") { push("music", centred(L(k), esc(it.who || "—"), [it.hymn ? `“${esc(it.hymn)}”` : "", it.accompanist ? "Accompanist: " + esc(it.accompanist) : ""].filter(Boolean).join(" · "))); return; }
-    if (k === "choir") { push("music", centred(it.youth ? "Youth Choir" : L(k), it.hymn ? `“${esc(it.hymn)}”` : "—", it.accompanist ? "Accompanist: " + esc(it.accompanist) : "")); return; }
+    // musical numbers (2026-12-20): the label sits between two hairlines so each number is easy to spot, and
+    // numbers that follow one another are spaced apart instead of running together
+    if (k === "musical") { push("music", centred(L(k), esc(it.who || "—"), [it.hymn ? `“${esc(it.hymn)}”` : "", it.accompanist ? "Accompanist: " + esc(it.accompanist) : ""].filter(Boolean).join(" · ")).replace('class="c"', 'class="c mus"')); return; }
+    if (k === "choir") { push("music", centred(it.youth ? "Youth Choir" : L(k), it.hymn ? `“${esc(it.hymn)}”` : "—", it.accompanist ? "Accompanist: " + esc(it.accompanist) : "").replace('class="c"', 'class="c mus"')); return; }
     if (k === "babyBlessing") return; // printed with the sacrament block (above)
     if (k === "wardBusiness") return; // never printed
     if (k === "custom") { push("custom", leader(it.label || "Item", esc(it.text || ""))); return; }
@@ -323,7 +325,7 @@ export function buildProgramHtml(ctx, opts = {}) {
       </div>
       <div class="title">Sacrament Meeting</div>
       <div class="date">${esc(ctx.fmtDate(ctx.date))}</div>
-      ${m.theme ? `<div class="theme">“${hcTheme(m.theme)}”</div>` : ""}
+      ${m.theme ? `<div class="theme">${hcTheme(m.theme)}</div>` : ""}
       <div class="rule"></div><div class="officers">${officers}</div><div class="rule"></div>
       <div class="rows">${rows.join("")}</div>
       ${announcements ? `<div class="ann"><div class="ann-h">Announcements</div>${announcements}</div>` : ""}
@@ -375,6 +377,10 @@ export function buildProgramHtml(ctx, opts = {}) {
   .c { text-align: center; font-size: 10.5pt; line-height: 1.35; padding: .012in 0; }
   .c .c2 { font-style: normal; }
   .c .c3 { font-size: 9pt; color: #333; }
+  .mus .c1 { display: flex; align-items: center; gap: .1in; font-variant: small-caps; letter-spacing: .07em; font-weight: 700; font-size: 10.5pt; }
+  .mus .c1::before, .mus .c1::after { content: ""; flex: 1; height: 1px; background: #b5b5b5; }
+  .mus .c3 { font-style: italic; }
+  .mus + .mus { margin-top: var(--gap); }
   .band { text-align: center; font-weight: 700; font-size: 11pt; padding: .02in 0; }
   .grp-sac { padding: var(--gap) 0; margin: calc(var(--gap) + .02in) 0; border-top: 1px solid #ddd; border-bottom: 1px solid #ddd; } /* the sacrament: hymn + administration, set apart */
   .grp-sac .c, .grp-sac .band { padding: .03in 0; }
