@@ -6,9 +6,9 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797779403";
+import { db } from "./firebase-init.js?v=1797779724";
 import { doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc } from "./ui.js?v=1797779403";
+import { openModal, closeModal, toast, esc } from "./ui.js?v=1797779724";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -113,10 +113,23 @@ export function openProgramDialog(ctx) {
   const o = { ...DEFAULT_OPTS, ...programSettings.opts };
   const bdayN = bdayCount(ctx.birthdays);
   const bdayRange = bdayN ? ctx.birthdays.map((w) => rangeLabel(w.from, w.to)).join(" and ") : "";
+  // A picture for this one Sunday (2026-12-20) — a nativity on Christmas Sunday, say — kept on that Sunday's plan
+  // (meetings/{date}.logo). Every other Sunday keeps the logo from ⚙ Settings.
+  let pic = ctx.m?.logo || "";
   const el = openModal(`
     <h3 style="margin-bottom:.2rem">Program · ${esc(ctx.fmtDate(ctx.date))}</h3>
-    <p class="row-sub" style="margin:0 0 .8rem">Two programs per letter sheet, side by side — cut down the middle. Uses the logo and names from ⚙ Settings.</p>
+    <p class="row-sub" style="margin:0 0 .8rem">Two programs per letter sheet, side by side — cut down the middle. The names and the usual logo come from ⚙ Settings.</p>
     <div class="pg-opts">
+      <div class="pg-logo-row pg-pic">
+        <img id="pg-pic-img" class="pg-logo-thumb" src="${esc(pic || programSettings.logo || DEFAULT_LOGO)}" alt="">
+        <div style="display:flex;flex-direction:column;gap:.3rem">
+          <span><b>Picture at the top</b> <span class="row-sub" id="pg-pic-note">${pic ? "· a picture for this Sunday only" : "· the usual logo"}</span></span>
+          <div style="display:flex;gap:.4rem;flex-wrap:wrap">
+            <label class="btn btn-sm" style="cursor:pointer">Use another picture this Sunday…<input type="file" id="pg-pic-file" accept="image/*" hidden></label>
+            <button class="btn btn-sm${pic ? "" : " hidden"}" id="pg-pic-reset" type="button">Back to the usual logo</button>
+          </div>
+        </div>
+      </div>
       <label class="field"><span>Line at the bottom (optional)</span><input id="pg-o-footer" value="${esc(o.footer || "")}" placeholder="e.g. Please silence phones · Nursery is in room 12"></label>
       <label class="pg-bday"><input type="checkbox" id="pg-o-bday" ${o.birthdays !== false && bdayN ? "checked" : ""} ${bdayN ? "" : "disabled"}>
         <span>Birthdays on the back <span class="row-sub">${bdayN ? `· ${bdayN} name${bdayN === 1 ? "" : "s"}, ${esc(bdayRange)} — print double-sided` : "· none for this week (the list is on the Birthdays tab)"}</span></span></label>
@@ -128,12 +141,31 @@ export function openProgramDialog(ctx) {
         <button class="btn btn-primary" id="pg-go">🖨 Preview & print</button>
       </div>
     </div>`);
+  const setPic = async (next) => {
+    try {
+      await setDoc(doc(db, "meetings", ctx.date), { logo: next }, { merge: true });
+      pic = next;
+      el.querySelector("#pg-pic-img").src = pic || programSettings.logo || DEFAULT_LOGO;
+      el.querySelector("#pg-pic-note").textContent = pic ? "· a picture for this Sunday only" : "· the usual logo";
+      el.querySelector("#pg-pic-reset").classList.toggle("hidden", !pic);
+      if (ctx.m?.shareToken) publishProgram(ctx.m.shareToken, { ...ctx.m, logo: pic }, ctx).catch(() => {}); // the shared copy follows
+      toast(pic ? "Picture set for this Sunday" : "Back to the usual logo");
+    } catch (err) { toast("Couldn't save the picture: " + (err.code || err.message)); }
+  };
+  el.querySelector("#pg-pic-file").addEventListener("change", async (e) => {
+    const f = e.target.files?.[0]; e.target.value = "";
+    if (!f) return;
+    let data;
+    try { data = await shrinkImage(f, 900); } catch { return toast("Couldn't read that image"); }
+    await setPic(data);
+  });
+  el.querySelector("#pg-pic-reset").addEventListener("click", () => setPic(""));
   el.querySelector("#pg-cancel").addEventListener("click", closeModal);
   el.querySelector("#pg-go").addEventListener("click", async () => {
     const box = el.querySelector("#pg-o-bday");
     const opts = { footer: el.querySelector("#pg-o-footer").value.trim(), birthdays: box.disabled ? o.birthdays !== false : box.checked }; // a week with none doesn't change the remembered choice
     try { await persist({ opts }); } catch { /* still print */ }
-    openProgramWindow(buildProgramHtml(ctx, opts));
+    openProgramWindow(buildProgramHtml({ ...ctx, m: { ...ctx.m, logo: pic } }, opts));
   });
 }
 
@@ -181,7 +213,7 @@ export function publicSnapshot(m, ctx) {
     presiding: m.presiding || ctx.presidingDefault || "", conducting: m.conducting || "", chorister: m.chorister || "", organist: m.organist || "",
     prelude: { who: m.prelude?.who || "", song: m.prelude?.song || "" },
     items,
-    settings: { wardName: programSettings.wardName, stakeName: programSettings.stakeName, logo: programSettings.logo || "", opts: { footer: programSettings.opts?.footer || "" } },
+    settings: { wardName: programSettings.wardName, stakeName: programSettings.stakeName, logo: m.logo || programSettings.logo || "", opts: { footer: programSettings.opts?.footer || "" } }, // m.logo = a picture for this Sunday only
     labels: ctx.labels || {},
     publishedAt: new Date().toISOString(),
   };
@@ -229,7 +261,7 @@ export function buildProgramHtml(ctx, opts = {}) {
   const s = ctx.settings || programSettings; // the public page passes the snapshot's settings
   const m = ctx.m || {};
   const L = (k) => ctx.labels?.[k] || k;
-  const logoSrc = s.logo || new URL(DEFAULT_LOGO, ctx.baseHref || document.baseURI).href;
+  const logoSrc = m.logo || s.logo || new URL(DEFAULT_LOGO, ctx.baseHref || document.baseURI).href; // this Sunday's own picture, else the usual logo
   const hymn = (it) => [it.num ? "#" + it.num : "", it.title].filter(Boolean).join("  ");
 
   // Blocks, in program order, with air between them (2026-09-19 layout):
