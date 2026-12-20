@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797806078";
+import { db } from "./firebase-init.js?v=1797806227";
 import { doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797806078";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797806078";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797806227";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797806227";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -359,9 +359,12 @@ function backPage({ ann, acts, weeks, council }) {
       <div class="bk-act-w"><b>${esc(a.title)}</b><span>${esc([a.org, a.place, a.note].filter(Boolean).join(" · "))}</span></div></div>`).join("")));
   const withDays = weeks.filter((w) => w.days.length);
   if (withDays.length) {
-    const dayRow = (dy) => `<div class="bk-row"><span class="bk-d">${esc(day(dy.date))}</span><span class="bk-n">${dy.names.map(esc).join(", ")}</span></div>`;
+    // one running paragraph — "Jan 17 Name, Name · Jan 18 Name · …" — not a row for each day: a full week of
+    // birthdays has to leave room for everything else on the back (Jordan, 2026-12-20)
+    const md = (iso) => dOf(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    const run = (w) => w.days.map((dy) => `<span class="bk-bd-i"><span class="bk-bd-d">${esc(md(dy.date))}</span> ${dy.names.map(esc).join(", ")}</span>`).join(`<span class="bk-bd-sep"> · </span>`);
     parts.push(sec("Happy Birthday", "", withDays.map((w) => `${w.extra ? `<div class="bk-why">${esc(rangeLabel(w.from, w.to))} — ${esc((w.why || "no sacrament meeting") + " on " + dOf(w.from).toLocaleDateString("en-US", { month: "long", day: "numeric" }))}</div>` : ""}
-      <div class="bk-rows">${w.days.map(dayRow).join("")}</div>`).join("")));
+      <div class="bk-bd">${run(w)}</div>`).join("")));
   }
   // the ward council always sits at the very bottom of the back, whatever else is above it (Jordan, 2026-12-20)
   if (council.length) parts.push(sec("Ward Council", "", council.map((c) => `<div class="bk-c"><div class="r"><span class="l">${c.title ? `${esc(c.title)}: ` : ""}<b>${esc(c.name)}</b></span>${c.phone ? `<span class="dots"></span><span class="v">${esc(c.phone)}</span>` : ""}</div></div>`).join("") /* one line each: "Bishop: Name … phone" (Jordan, 2026-12-20) */));
@@ -552,10 +555,9 @@ export function buildProgramHtml(ctx, opts = {}) {
   .bk-act-d span { display: block; font-size: 9pt; color: #444; }
   .bk-act-w { flex: 1; min-width: 0; }
   .bk-act-w span { display: block; font-size: 9pt; color: #444; }
-  .bk-rows { display: flex; flex-direction: column; gap: .03in; }
-  .bk-row { display: flex; align-items: baseline; gap: .14in; font-size: 10pt; line-height: 1.35; }
-  .bk-d { flex: 0 0 .98in; font-size: 9.5pt; color: #222; }
-  .bk-n { flex: 1; min-width: 0; }
+  .bk-bd { font-size: 10pt; line-height: 1.45; }
+  .bk-bd-d { font-variant: small-caps; letter-spacing: .04em; font-size: 9.5pt; font-weight: 700; white-space: nowrap; }
+  .bk-bd-sep { color: #777; }
   .bk-why { font-size: 9pt; font-style: italic; color: #444; margin: .08in 0 .04in; }
   .bk-c { padding-bottom: .03in; }
   .bk-c .r { font-size: 9.5pt; line-height: 1.3; padding: 0; white-space: nowrap; }

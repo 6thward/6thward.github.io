@@ -5,11 +5,11 @@
 // The ward "Birthday List" PDF is read in the browser; only first name, last name and day are kept — phone
 // numbers and addresses are dropped, and the PDF itself is not stored.
 // Shown to anyone with the Sacrament Mtg page; changed by anyone who can edit it.
-import { db } from "./firebase-init.js?v=1797806078";
-import { ctx, can } from "./app.js?v=1797806078";
+import { db } from "./firebase-init.js?v=1797806227";
+import { ctx, can } from "./app.js?v=1797806227";
 import { doc, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc } from "./ui.js?v=1797806078";
-import { MONTHS, parseBirthdayPages, weekBirthdays, birthdayCount, addDays } from "./birthday-core.js?v=1797806078";
+import { openModal, closeModal, toast, esc } from "./ui.js?v=1797806227";
+import { MONTHS, parseBirthdayPages, weekBirthdays, birthdayCount, addDays } from "./birthday-core.js?v=1797806227";
 
 const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs"; // loaded only when a PDF is picked
 const PDFJS_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
@@ -77,7 +77,7 @@ function render() {
   const total = birthdayCount(weeks);
   const weekHtml = (w) => `
     ${w.extra ? `<div class="bd-wk-extra">Also on this program: ${esc(md(w.from))} – ${esc(md(w.to))} <span class="row-sub">· ${esc(w.why)} on ${esc(md(w.from))}, so that week's names go on this one</span></div>` : ""}
-    ${w.days.length ? w.days.map((dy) => `<div class="bd-day"><span class="bd-day-d">${esc(dayLabel(dy.date))}</span><span class="bd-day-n">${dy.names.map(esc).join("<br>")}</span></div>`).join("")
+    ${w.days.length ? w.days.map((dy) => `<div class="bd-day"><span class="bd-day-d">${esc(dayLabel(dy.date))}</span><span class="bd-day-n">${dy.names.map(esc).join(", ")}</span></div>`).join("")
       : `<div class="row-sub bd-none">No birthdays ${esc(md(w.from))} – ${esc(md(w.to))}.</div>`}`;
 
   const q = filter.trim().toLowerCase();
