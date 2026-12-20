@@ -1,28 +1,28 @@
 // App shell: auth flow (Google + PIN), permission gating, tab routing.
-import { auth, db, googleProvider, BISHOP_EMAIL, pinEmail, isPinEmail, PIN_LENGTH } from "./firebase-init.js?v=1797803910";
+import { auth, db, googleProvider, BISHOP_EMAIL, pinEmail, isPinEmail, PIN_LENGTH } from "./firebase-init.js?v=1797804108";
 import {
   signInWithPopup, signInWithEmailAndPassword, signOut, onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast } from "./ui.js?v=1797803910";
-import { initTasks } from "./tasks.js?v=1797803910";
-import { initSacrament, openMeetingLink } from "./sacrament.js?v=1797803910";
-import { initCalendar, initBishopSchedule } from "./calendar.js?v=1797803910";
-import { initCallings } from "./callings.js?v=1797803910";
-import { initConfidential } from "./confidential.js?v=1797803910";
-import { initAdmin } from "./admin.js?v=1797803910";
-import { initBoard } from "./board.js?v=1797803910";
-import { initHomeSacrament } from "./home-sacrament.js?v=1797803910";
-import { initCouncil, initBishopric, initCounsel } from "./council.js?v=1797803910";
-import { initMessage } from "./message.js?v=1797803910";
-import { initTithingPage } from "./tithing.js?v=1797803910";
-import { initSelfReliance } from "./selfreliance.js?v=1797803910";
-import { initDocuments } from "./documents.js?v=1797803910";
-import { initBirthdays } from "./birthdays.js?v=1797803910";
-import { initActivities } from "./activities.js?v=1797803910";
-import { QUICK_PIN_LENGTH, validQuickPin, derive, devicePins, rememberDevice, forgetDevice, createQuickAccount, changeQuickPin, deleteQuickAccount } from "./quick-pin.js?v=1797803910";
+import { openModal, closeModal, toast } from "./ui.js?v=1797804108";
+import { initTasks } from "./tasks.js?v=1797804108";
+import { initSacrament, openMeetingLink } from "./sacrament.js?v=1797804108";
+import { initCalendar, initBishopSchedule } from "./calendar.js?v=1797804108";
+import { initCallings } from "./callings.js?v=1797804108";
+import { initConfidential } from "./confidential.js?v=1797804108";
+import { initAdmin } from "./admin.js?v=1797804108";
+import { initBoard } from "./board.js?v=1797804108";
+import { initHomeSacrament } from "./home-sacrament.js?v=1797804108";
+import { initCouncil, initBishopric, initCounsel } from "./council.js?v=1797804108";
+import { initMessage } from "./message.js?v=1797804108";
+import { initTithingPage } from "./tithing.js?v=1797804108";
+import { initSelfReliance } from "./selfreliance.js?v=1797804108";
+import { initDocuments } from "./documents.js?v=1797804108";
+import { initBirthdays } from "./birthdays.js?v=1797804108";
+import { initActivities } from "./activities.js?v=1797804108";
+import { QUICK_PIN_LENGTH, validQuickPin, derive, devicePins, rememberDevice, forgetDevice, createQuickAccount, changeQuickPin, deleteQuickAccount } from "./quick-pin.js?v=1797804108";
 
 const ROLE_RANK = { pending: 0, member: 1, bishopric: 2, bishop: 3 };
 
@@ -289,7 +289,27 @@ pinBtn.addEventListener("click", pinSignIn);
 async function pinSignIn() {
   if (refreshLockUi()) return;
   const pin = pinInput.value.trim();
-  if (pin.length === QUICK_PIN_LENGTH) { loginError(`This box is for a ${PIN_LENGTH}-digit PIN. A ${QUICK_PIN_LENGTH}-digit PIN works only on a device where you have signed in with Google once — use “Sign in with Google” below, and your ${QUICK_PIN_LENGTH}-digit box will be here next time.`); return; } // the 4-digit PIN was typed into the 6-digit box (Jordan, 2026-12-20)
+  if (pin.length === QUICK_PIN_LENGTH) {
+    // A 4-digit PIN typed into the main box (Jordan, 2026-12-20): it works here for anyone this device remembers
+    // (someone who has signed in with Google on it). The PIN is still tied to the device — on a device that has
+    // never seen that Google sign-in there is nothing to check four digits against.
+    const recs = Object.values(devicePins());
+    if (!recs.length) { loginError(`A ${QUICK_PIN_LENGTH}-digit PIN works only on a device where you have signed in with Google once. Use “Sign in with Google” below this one time — after that your ${QUICK_PIN_LENGTH}-digit PIN works here.`); return; }
+    pinBtn.disabled = true; pinInput.disabled = true; loginError("");
+    try {
+      let ok = false, tooMany = false;
+      for (const rec of recs) {
+        try { await signInWithEmailAndPassword(auth, rec.email, await derive(pin, rec.salt)); ok = true; break; }
+        catch (err) { if (err.code === "auth/too-many-requests") { tooMany = true; break; } }
+      }
+      if (ok) { writeLock({ misses: 0, until: 0 }); return; }
+      pinInput.value = "";
+      if (recordMiss(tooMany)) return;
+      const left = PIN_MAX_MISSES - (readLock().misses || 0);
+      loginError(`That PIN isn't right. ${left} ${left === 1 ? "try" : "tries"} left before a 15-minute lock — or sign in with Google below.`);
+    } finally { if (!lockedUntil()) { pinBtn.disabled = false; pinInput.disabled = false; pinInput.focus(); } }
+    return;
+  }
   if (pin.length !== PIN_LENGTH) { loginError(`Enter your ${PIN_LENGTH}-digit PIN.`); return; }
   pinBtn.disabled = true; pinInput.disabled = true;
   loginError("");

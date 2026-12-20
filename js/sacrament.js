@@ -2,17 +2,17 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1797803910";
-import { ctx, hasRole, can as canDo } from "./app.js?v=1797803910";
+import { db } from "./firebase-init.js?v=1797804108";
+import { ctx, hasRole, can as canDo } from "./app.js?v=1797804108";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797803910";
-import { HYMNS } from "./hymns.js?v=1797803910";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797803910";
-import { watchActivities, programActivities } from "./activities.js?v=1797803910";
-import { fmtPhone } from "./phone.js?v=1797803910";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken } from "./program.js?v=1797803910";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797804108";
+import { HYMNS } from "./hymns.js?v=1797804108";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797804108";
+import { watchActivities, programActivities } from "./activities.js?v=1797804108";
+import { fmtPhone } from "./phone.js?v=1797804108";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken } from "./program.js?v=1797804108";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -518,6 +518,7 @@ export function initSacrament() {
           <button class="chip" data-view-mode="cards">Cards</button>
           <button class="chip" data-view-mode="table" title="One row per Sunday — plan the whole year">Sheet</button>
         </div>
+        <button class="btn btn-sm" id="btn-fold-all" title="Fold every week down to its header, or open them all again">Fold all weeks</button>
         <button class="btn btn-sm" id="btn-toggle-past">Show previous Sundays</button>
         <button class="btn btn-sm" id="btn-rising" title="The year's Primary and youth speakers and prayers on one page — open it, print it, or save it as a PDF">Rising Generation Schedule</button>
         ${canDo("sacrament", "edit") ? `<button class="btn" id="btn-edit-bishopric">⚙ Settings</button>` : ""}
@@ -527,6 +528,11 @@ export function initSacrament() {
 
   panel.querySelector("#btn-edit-bishopric")?.addEventListener("click", editBishopric);
   panel.querySelector("#btn-rising").addEventListener("click", openRisingGen);
+  panel.querySelector("#btn-fold-all").addEventListener("click", () => {
+    const dates = viewDates(), fold = dates.some((d) => !isWeekFolded(d)); // anything open → fold them all; all folded → open them all
+    dates.forEach((d) => boxState.set(d + ":wk", fold));
+    saveBoxState(); render();
+  });
   panel.querySelector("#btn-toggle-past").addEventListener("click", () => {
     showPast = !showPast;
     render();
@@ -1259,6 +1265,8 @@ function render() {
     b.classList.toggle("active", b.dataset.viewMode === viewMode));
   const ysel = document.getElementById("sch-year-sel");
   if (ysel && Number(ysel.value) !== viewYear) ysel.value = String(viewYear);
+  const foldBtn = document.getElementById("btn-fold-all");
+  if (foldBtn) { foldBtn.style.display = viewMode === "table" ? "none" : ""; foldBtn.textContent = viewDates().some((d) => !isWeekFolded(d)) ? "Fold all weeks" : "Open all weeks"; }
   const pastBtn = document.getElementById("btn-toggle-past");
   if (pastBtn) {
     pastBtn.textContent = showPast ? "Hide previous Sundays" : "Show previous Sundays";
@@ -1275,6 +1283,29 @@ function viewDates() {
   const thisYear = new Date().getFullYear();
   const fromDate = viewYear === thisYear && !showPast ? upcomingSunday() : null;
   return sundaysOfYear(viewYear, fromDate);
+}
+
+// A week folded down to its header (2026-12-20): one small square per box — Prayers, Hymns, Other Music,
+// Youth Speakers, Speakers — in that box's status colour. Read off the same boxes the open card draws, so the
+// two can never disagree. A box with parts (Primary + Youth) is green when every part is, red when none is
+// started, amber in between; parts that are switched off don't count.
+const isWeekFolded = (date) => boxState.get(date + ":wk") === true;
+function weekSquares(m, date) {
+  const t = document.createElement("template");
+  t.innerHTML = statusChips(m, date);
+  const row = t.content.querySelector(".st-row");
+  if (!row) return "";
+  const ST = ["st-ok", "st-pending", "st-miss", "st-off"];
+  const of = (el) => ST.find((c) => el.classList.contains(c));
+  const SAY = { "st-ok": "all set", "st-pending": "partly filled in, or someone not confirmed yet", "st-miss": "nothing filled in yet", "st-off": "nothing here this Sunday" };
+  return [...row.children].filter((c) => c.classList.contains("st")).map((c) => {
+    const head = c.querySelector(".st-head");
+    if (!head) return "";
+    const label = [...head.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent).join("").trim();
+    const live = [of(c), ...[...c.querySelectorAll(".st-sec")].map(of)].filter((x) => x && x !== "st-off");
+    const cls = !live.length ? "st-off" : live.every((x) => x === "st-ok") ? "st-ok" : live.every((x) => x === "st-miss") ? "st-miss" : "st-pending";
+    return label ? `<span class="wk-sq ${cls}" title="${esc(label)}: ${SAY[cls]}">${esc(label)}</span>` : "";
+  }).join("");
 }
 
 // ===== Cards view =====
@@ -1301,13 +1332,22 @@ function renderCards(wrap) {
     // the week strip (2026-10-25, wireframe H5): "Oct 25 · Sunday · 4th Sunday", this week in blue, the others grey
     const dObj = new Date(date + "T12:00:00");
     const typePill = `<span class="wk-type type-${esc(type)}${isConf ? " wk-type-conf" : ""}${canEdit ? " st-click" : ""}"${canEdit ? ` data-type="${date}" title="Click to change the meeting type"` : ""}>${esc(typeLabel(m, date))}</span>`;
+    const folded = isWeekFolded(date);
     const strip = `<div class="wk-strip${isThisWeek ? " wk-now" : ""}">
+        <button type="button" class="wk-fold" data-wkfold="1" title="${folded ? "Open this week" : "Fold this week down to its header"}">${folded ? "▸" : "▾"}</button>
         <span class="wk-big">${esc(dObj.toLocaleDateString("en-US", { month: "short", day: "numeric" }))}</span>
         <span class="wk-day">${esc(dObj.toLocaleDateString("en-US", { weekday: "long" }))}</span>
         ${typePill}
         <span class="wk-nth${nth === 5 ? " wk-nth-5" : ""}">${["", "1st", "2nd", "3rd", "4th", "5th"][nth] || ""} Sunday</span>
+        ${folded && !isConf ? `<span class="wk-mini" data-wkfold="1" title="Open this week">${weekSquares(m, date)}</span>` : ""}
         ${isThisWeek ? `<span class="wk-badge">This week</span>` : ""}
       </div>`;
+    if (folded) { // just the header, with the squares on it
+      return `
+    <div class="card wk-card wk-folded${isConf ? " conf-card" : ""}${isThisWeek ? " wk-card-now" : ""}" data-date="${date}" style="${isPast ? "opacity:.6" : ""}">
+      ${strip}
+    </div>`;
+    }
     return `
     <div class="card wk-card${isConf ? " conf-card" : ""}${isThisWeek ? " wk-card-now" : ""}" data-date="${date}" style="${isPast ? "opacity:.6" : ""}">
       ${strip}
@@ -1366,6 +1406,12 @@ function renderCards(wrap) {
       if (canEdit) quickEdit(el.dataset.wbicon, { t: "wb" });
       else wbModal(el.dataset.wbicon);
     }));
+  // fold / unfold a whole week (remembered on this device)
+  wrap.querySelectorAll("[data-wkfold]").forEach((h) => h.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const date = h.closest("[data-date]").dataset.date;
+    boxState.set(date + ":wk", !isWeekFolded(date)); saveBoxState(); render();
+  }));
   // fold / unfold the whole "From the pulpit" panel
   wrap.querySelectorAll("[data-pulpitfold]").forEach((h) => h.addEventListener("click", (e) => {
     e.stopPropagation();
