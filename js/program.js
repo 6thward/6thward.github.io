@@ -6,9 +6,9 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797780336";
+import { db } from "./firebase-init.js?v=1797780545";
 import { doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797780336";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797780545";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -310,7 +310,7 @@ function backPage({ ann, acts, weeks, council }) {
     parts.push(sec("Happy Birthday", "", withDays.map((w) => `${w.extra ? `<div class="bk-why">${esc(rangeLabel(w.from, w.to))} — ${esc((w.why || "no sacrament meeting") + " on " + dOf(w.from).toLocaleDateString("en-US", { month: "long", day: "numeric" }))}</div>` : ""}
       <div class="bk-rows">${w.days.map(dayRow).join("")}</div>`).join("")));
   }
-  if (council.length) parts.push(sec("Ward Council", "", council.map((c) => `<div class="bk-c"><div class="r"><span class="l">${esc(c.name)}</span>${c.phone ? `<span class="dots"></span><span class="v">${esc(c.phone)}</span>` : ""}</div>${c.title ? `<div class="bk-c-t">${esc(c.title)}</div>` : ""}</div>`).join("")));
+  if (council.length) parts.push(sec("Ward Council", "", council.map((c) => `<div class="bk-c"><div class="r"><span class="l">${c.title ? `${esc(c.title)}: ` : ""}<b>${esc(c.name)}</b></span>${c.phone ? `<span class="dots"></span><span class="v">${esc(c.phone)}</span>` : ""}</div></div>`).join("") /* one line each: "Bishop: Name … phone" (Jordan, 2026-12-20) */));
   return parts.length ? `<div class="prog back"><div class="bk">${parts.join("")}</div></div>` : "";
 }
 
@@ -501,9 +501,12 @@ export function buildProgramHtml(ctx, opts = {}) {
   .bk-d { flex: 0 0 .98in; font-size: 9.5pt; color: #222; }
   .bk-n { flex: 1; min-width: 0; }
   .bk-why { font-size: 9pt; font-style: italic; color: #444; margin: .08in 0 .04in; }
-  .bk-c { padding-bottom: .045in; }
-  .bk-c .r { font-size: 10pt; line-height: 1.25; padding: 0; }
-  .bk-c-t { font-size: 8.5pt; font-style: italic; color: #444; line-height: 1.2; }
+  .bk-c { padding-bottom: .03in; }
+  .bk-c .r { font-size: 9.5pt; line-height: 1.3; padding: 0; white-space: nowrap; }
+  .bk-c .r .dots { min-width: .08in; }
+  .bk-c .r.wrap { white-space: normal; }
+  .bk-c .r.wrap .l { flex: 1 1 auto; min-width: 0; }
+  .bk-c .r.wrap .dots { display: none; }
   @media print { .bar { display: none; } html, body { background: #fff; } .sheet { margin: 0; box-shadow: none; } .sheet + .sheet { break-before: page; } }
 </style></head><body>
 <div class="bar"><button onclick="window.print()">🖨 Print</button><span>Letter, portrait, 100% scale — no margins. ${back ? "Print double-sided: page 2 is the back. " : ""}Cut along the dashed line.</span></div>
@@ -527,6 +530,8 @@ export function buildProgramHtml(ctx, opts = {}) {
   function fitBack() {
     document.querySelectorAll(".bk").forEach((el) => {
       el.style.zoom = ""; let k = 1;
+      // a ward council line that is too long for the column gets smaller type, that line only
+      el.querySelectorAll(".bk-c .r").forEach((r) => { r.style.fontSize = ""; let pt = 9.5; r.classList.remove("wrap"); while (r.scrollWidth > r.clientWidth + 1 && pt > 8) { pt -= 0.25; r.style.fontSize = pt + "pt"; } if (r.scrollWidth > r.clientWidth + 1) { r.style.fontSize = ""; r.classList.add("wrap"); } }); // still too long: back to full size on two lines
       while (el.scrollHeight > el.clientHeight + 1 && k > 0.55) { k -= 0.03; el.style.zoom = k.toFixed(2); }
     });
   }
