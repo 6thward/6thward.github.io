@@ -6,9 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797804108";
+import { db } from "./firebase-init.js?v=1797805336";
 import { doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797804108";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797805336";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797805336";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -168,7 +169,8 @@ export function openProgramDialog(ctx) {
     const tile = (data, label, id) => `<div class="pg-pic-tile${(data || "") === pic ? " on" : ""}" data-pick="${id}" title="${esc(label)}"><img src="${esc(data || usual)}" alt="">${id && id !== "_own" ? `<button type="button" class="pg-pic-x" data-rm="${id}" title="Remove from the pictures to choose from">✕</button>` : ""}<span>${esc(label)}</span></div>`;
     const own = pic && !pics.some((p) => p.data === pic) ? tile(pic, "This Sunday's", "_own") : ""; // set before the library existed, or since removed from it
     el.querySelector("#pg-pics").innerHTML = tile("", "Usual logo", "") + own + pics.map((p) => tile(p.data, p.name || "Picture", p.id)).join("")
-      + `<label class="pg-pic-tile pg-pic-add" title="Add a picture to choose from"><input type="file" id="pg-pic-file" accept="image/*" hidden><b>＋</b><span>Add a picture…</span></label>`;
+      + `<div class="pg-pic-tile pg-pic-add" data-browse="1" title="Choose from the Church's pictures of Jesus Christ"><b>🖼</b><span>Church pictures…</span></div>`
+      + `<label class="pg-pic-tile pg-pic-add" title="Add a picture of your own to choose from"><input type="file" id="pg-pic-file" accept="image/*" hidden><b>＋</b><span>Add your own…</span></label>`;
     el.querySelector("#pg-pic-note").textContent = pic ? "· a picture for this Sunday only" : "· the usual logo";
   };
   const setPic = async (next) => {
@@ -191,6 +193,7 @@ export function openProgramDialog(ctx) {
       try { await removePic(p.id, pics); pics = pics.filter((x) => x.id !== p.id); drawPics(); toast("Removed"); } catch (err) { toast("Couldn't remove: " + (err.code || err.message)); }
       return;
     }
+    if (e.target.closest("[data-browse]")) { browseChurchPics(pics, () => openProgramDialog(ctx)); return; }
     const t = e.target.closest("[data-pick]");
     if (!t) return;
     const id = t.dataset.pick;
@@ -216,6 +219,56 @@ export function openProgramDialog(ctx) {
     const opts = { footer: el.querySelector("#pg-o-footer").value.trim(), birthdays: box("#pg-o-bday", o.birthdays), backAnn: box("#pg-o-ann", o.backAnn), backAct: box("#pg-o-act", o.backAct), backCouncil: box("#pg-o-council", o.backCouncil) };
     try { await persist({ opts }); } catch { /* still print */ }
     openProgramWindow(buildProgramHtml({ ...ctx, m: { ...ctx.m, logo: pic } }, opts));
+  });
+}
+
+// ---- Church pictures (2026-12-20): about sixty paintings of Jesus Christ from the Church's media library.
+// Tick the ones to keep; they join the pictures to choose from. A Church picture is kept as a link to the
+// Church's own copy (its server doesn't let another site copy the file), so it needs that server to print.
+function browseChurchPics(current, onDone) {
+  const have = new Set(current.map((p) => p.data));
+  const picked = new Set();
+  const el = openModal(`
+    <h3 style="margin-bottom:.2rem">Church pictures <span class="row-sub">· Jesus Christ</span></h3>
+    <p class="row-sub" style="margin:0 0 .6rem">From the Church's media library. Tick the ones you want to be able to pick for a program. They print in black and white on a black-and-white printer.</p>
+    <input class="src-in" id="cp-find" placeholder="Find by title…" autocomplete="off" style="margin-bottom:.6rem">
+    <div class="cp-grid" id="cp-grid">${CHURCH_PICS.map(([id, title]) => {
+      const got = have.has(churchPicUrl(id, 900));
+      return `<div class="cp-tile${got ? " cp-have" : ""}" data-id="${id}" data-t="${esc(title.toLowerCase())}" title="${esc(title)}"><img loading="lazy" src="${churchPicUrl(id, 240)}" alt=""><span class="cp-check">${got ? "added" : "✓"}</span><span class="cp-t">${esc(title)}</span></div>`;
+    }).join("")}</div>
+    <div class="modal-actions"><span class="row-sub" id="cp-sum">Nothing ticked yet.</span><div class="right"><button class="btn" id="cp-back" type="button">Back</button><button class="btn btn-primary" id="cp-add" type="button" disabled>Add</button></div></div>`);
+  el.classList.add("modal-wide", "cp-modal");
+  const sum = () => {
+    el.querySelector("#cp-sum").textContent = picked.size ? `${picked.size} ticked` : "Nothing ticked yet.";
+    const b = el.querySelector("#cp-add"); b.disabled = !picked.size; b.textContent = picked.size ? `Add ${picked.size} picture${picked.size === 1 ? "" : "s"}` : "Add";
+  };
+  el.querySelector("#cp-grid").addEventListener("click", (e) => {
+    const t = e.target.closest(".cp-tile");
+    if (!t || t.classList.contains("cp-have")) return;
+    const on = !picked.has(t.dataset.id);
+    if (on) picked.add(t.dataset.id); else picked.delete(t.dataset.id);
+    t.classList.toggle("cp-sel", on);
+    sum();
+  });
+  el.querySelector("#cp-find").addEventListener("input", (e) => {
+    const q = e.target.value.trim().toLowerCase();
+    el.querySelectorAll(".cp-tile").forEach((t) => t.classList.toggle("hidden", !!q && !t.dataset.t.includes(q)));
+  });
+  el.querySelector("#cp-back").addEventListener("click", onDone);
+  el.querySelector("#cp-add").addEventListener("click", async () => {
+    const btn = el.querySelector("#cp-add");
+    btn.disabled = true;
+    let list = current, done = 0;
+    try {
+      for (const [id, title] of CHURCH_PICS) {
+        if (!picked.has(id)) continue;
+        btn.textContent = `Adding ${done + 1} of ${picked.size}…`;
+        list = [...list, await addPic(title.slice(0, 60), churchPicUrl(id, 900), list)];
+        done++;
+      }
+      toast(`${done} picture${done === 1 ? "" : "s"} added`);
+    } catch (err) { toast(`${done} added, then it stopped: ` + (err.code || err.message)); }
+    onDone();
   });
 }
 
