@@ -9,12 +9,12 @@
 //     listed at the foot of the page so it can be changed.
 // Shown to anyone with the Sacrament Mtg page or the Activities page. A leader with only the Activities page adds
 // and changes their own organization's; the people who run the program, anyone's.
-import { can, ctx } from "./app.js?v=1797838212";
-import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO, sessionSpan, sessionLabels } from "./ui.js?v=1797838212";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797838212";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797838212";
-import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797838212";
-import { orgColor } from "./org-colors.js?v=1797838212";
+import { can, ctx } from "./app.js?v=1797838422";
+import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO, sessionSpan, sessionLabels } from "./ui.js?v=1797838422";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797838422";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797838422";
+import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797838422";
+import { orgColor } from "./org-colors.js?v=1797838422";
 
 const ORG_SHORT = {}; // organization names are spelled out on the pills (Jordan, 2026-12-20; were RS / EQ / YW / YM)
 const WHO_CLS = { Main: "w-main", Ward: "w-ward" };
@@ -152,19 +152,23 @@ function render() {
   // The Year view (Jordan, 2026-12-21): two plain lists — the temple days and the ward's activities, this year and on —
   // without every announcement mixed in. They are the same entries as the List, so nothing is entered twice.
   const yearStart = `${today.slice(0, 4)}-01-01`, wdOf = (d) => dOf(d).toLocaleDateString("en-US", { weekday: "long" });
-  const yrRow = (a) => { const ok = mine(a.org, orgs), past = a.end < today;
+  // a row: the date, then the headline, the time and place under it, then the subtext (Jordan, 2026-12-21)
+  const yrRow = (a, tag = false) => { const ok = mine(a.org, orgs), past = a.end < today;
     const when = a.sessions.length ? sessionSpan(a.sessions) : a.until ? `${wdOf(a.date)}s` : dayOf(a.date);
-    const more = [a.until ? `${md(a.date)} – ${md(a.until)}` : "", a.sessions.length ? sessionLabels(a.sessions).join(" · ") : a.time ? fmtTime(a.time) : "", a.place, a.youthBap ? `Youth baptisms ${dayOf(a.youthBap.date)}${a.youthBap.time ? " · " + fmtTime(a.youthBap.time) : ""}` : ""].filter(Boolean).join(" · ");
-    return `<li class="an-yr-row${ok ? " act-row-ed" : ""}${past ? " an-yr-past" : ""}"${ok ? ` data-act="${esc(a.id)}" title="Click to change"` : ""}><b>${esc(when)}</b><span>${esc(a.title)}${more ? ` <i>${esc(more)}</i>` : ""}</span></li>`; };
-  const yrList = (items, empty) => { if (!items.length) return `<p class="row-sub" style="margin:.2rem 0 0">${empty}</p>`;
+    const meta = [a.until ? `${md(a.date)} – ${md(a.until)}` : "", a.sessions.length ? sessionLabels(a.sessions).join(" · ") : a.time ? fmtTime(a.time) : "", a.place, a.youthBap ? `Youth baptisms ${dayOf(a.youthBap.date)}${a.youthBap.time ? " · " + fmtTime(a.youthBap.time) : ""}` : ""].filter(Boolean).join(" · ");
+    return `<li class="an-yr-row${ok ? " act-row-ed" : ""}${past ? " an-yr-past" : ""}"${ok ? ` data-act="${esc(a.id)}" title="Click to change"` : ""}><b>${esc(when)}</b><div><div class="an-yr-t">${tag ? `${whoTag(a.org)} ` : ""}${esc(a.title)}</div>${meta ? `<div class="an-yr-m">${esc(meta)}</div>` : ""}${a.note ? `<div class="an-yr-s">${esc(a.note)}</div>` : ""}</div></li>`; };
+  const yrList = (items, empty, tag = false) => { if (!items.length) return `<p class="row-sub" style="margin:.2rem 0 0">${empty}</p>`;
     const years = [...new Set(items.map((a) => a.date.slice(0, 4)))], label = years.length > 1 || years[0] !== today.slice(0, 4);
-    return years.map((y) => `${label ? `<div class="an-yr-y">${y}</div>` : ""}<ul class="an-yr">${items.filter((a) => a.date.slice(0, 4) === y).map(yrRow).join("")}</ul>`).join(""); };
+    return years.map((y) => `${label ? `<div class="an-yr-y">${y}</div>` : ""}<ul class="an-yr">${items.filter((a) => a.date.slice(0, 4) === y).map((a) => yrRow(a, tag)).join("")}</ul>`).join(""); };
   const byDate = (x, y) => x.date.localeCompare(y.date) || (x.time || "").localeCompare(y.time || "");
   const yrTemples = acts.filter((a) => a.feature === "temple" && a.end >= yearStart).sort(byDate);
-  const yrWard = acts.filter((a) => a.feature !== "temple" && (!a.org || a.org === "Ward") && a.end >= yearStart).sort(byDate);
+  // Ward activities are the ones ticked "Ward activity" in the form — the chili cook-off, not the church cleaning
+  const yrWard = acts.filter((a) => a.wardActivity && a.feature !== "temple" && a.end >= yearStart).sort(byDate);
+  const yrOrgs = acts.filter((a) => a.org && a.org !== "Ward" && a.feature !== "temple" && a.end >= yearStart).sort(byDate);
   const yearHtml = `<div class="an-year">
       <div class="card an-yr-card an-yr-temple"><div class="an-yr-h"><h3>${TEMPLE} Temple days</h3>${canStar ? `<button type="button" class="btn btn-sm" id="an-yr-temple">+ Add</button>` : ""}</div>${yrList(yrTemples, "No temple day is on the list yet.")}</div>
-      <div class="card an-yr-card"><div class="an-yr-h"><h3>Ward activities</h3>${orgs.includes("Ward") ? `<button type="button" class="btn btn-sm" id="an-yr-ward">+ Add</button>` : ""}</div>${yrList(yrWard, "No ward activity is on the list yet.")}</div>
+      <div class="card an-yr-card"><div class="an-yr-h"><h3>Ward activities</h3>${orgs.includes("Ward") ? `<button type="button" class="btn btn-sm" id="an-yr-ward">+ Add</button>` : ""}</div>${yrList(yrWard, "None yet. Tick “Ward activity” on an activity for the whole ward and it shows here.")}</div>
+      <div class="card an-yr-card"><div class="an-yr-h"><h3>Organization activities</h3>${orgs.length ? `<button type="button" class="btn btn-sm" id="an-yr-org">+ Add</button>` : ""}</div>${yrList(yrOrgs, "No organization activity is on the list yet.", true)}</div>
     </div>
     <p class="row-sub" style="margin:.5rem 0 0">These are the same entries as the List; click one to change it. Ones already past are greyed.</p>`;
 
@@ -185,7 +189,8 @@ function render() {
   panel.querySelector("[data-sorth]")?.addEventListener("click", () => { sortBy = sortBy === "date" ? "prints" : "date"; render(); });
   panel.querySelector("#an-add")?.addEventListener("click", () => youthAnnDialog(start, "", orgs, "Ward"));
   panel.querySelector("#an-yr-temple")?.addEventListener("click", () => youthAnnDialog(first, "", orgs, "Ward", null, false, null, true, { title: "Ward Temple Day" }));
-  panel.querySelector("#an-yr-ward")?.addEventListener("click", () => youthAnnDialog(first, "", orgs, "Ward"));
+  panel.querySelector("#an-yr-ward")?.addEventListener("click", () => youthAnnDialog(first, "", orgs, "Ward", null, false, null, true, { wardActivity: true }));
+  panel.querySelector("#an-yr-org")?.addEventListener("click", () => youthAnnDialog(first, "", orgs.filter((o) => o !== "Ward").length ? orgs.filter((o) => o !== "Ward") : orgs));
   panel.querySelector("#an-came-x")?.addEventListener("click", () => { focusDate = ""; render(); });
   panel.querySelectorAll("[data-ann]").forEach((r) => r.addEventListener("click", () => youthAnnDialog(first, r.dataset.ann, orgs)));
   panel.querySelectorAll("[data-act]").forEach((r) => r.addEventListener("click", () => youthAnnDialog(first, "", orgs, "", null, false, acts.find((a) => a.id === r.dataset.act))));

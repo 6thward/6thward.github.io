@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797838212";
+import { db } from "./firebase-init.js?v=1797838422";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1797838212";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797838212";
+import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1797838422";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797838422";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -305,7 +305,7 @@ export const setBannerCounter = (fn) => { bannerCounter = fn; };
 // an organization as its coloured pill (the form's "For" drop-down)
 const orgPill = (o) => `<span class="ya-pill on${o === ANN_WARD ? " ya-pill-ward" : ""}"${ORG_PILL[o] ? ` style="--org:${ORG_PILL[o]}"` : ""}>${esc(o === ANN_WARD ? "The whole ward" : o)}</span>`;
 export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onClose = null, rerun = false, act = null, startDated = false, preset = null) {
-  // preset { title }: a new one that starts with its title filled in ("Ward Temple Day" from the Year view)
+  // preset { title, wardActivity }: a new one that starts with its title filled in ("Ward Temple Day") or the Ward activity tick on (from the Year view)
   // The form, top to bottom (Jordan, 2026-12-20): who it is for · the announcement · what day it is (or "No date") ·
   // when to start showing it and until when. Something with a day is an activity (calendar, "On the Calendar");
   // with no date it is a plain announcement. `startDated` is kept for callers; a new one always starts ready for a date.
@@ -347,6 +347,7 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
             <div class="ya-wide2 ya-more" id="ya-more"></div>
             <button type="button" class="ya-more-add ya-wide2" id="ya-more-add">+ Add another day or time</button>
             <label class="field ya-wide2"><span>Place (optional)</span><input id="ya-place" value="${esc(act?.place || "")}" autocomplete="off"></label>
+            <label class="ma-check ya-wide2 hidden" id="ya-wardact-row"><input type="checkbox" id="ya-wardact" ${act?.wardActivity || preset?.wardActivity ? "checked" : ""}> <span>Ward activity — list it in the Year view</span></label>
             <label class="ma-check ya-wide2" id="ya-repeat-row"><input type="checkbox" id="ya-repeat" ${act?.until ? "checked" : ""}> <span>It repeats every week</span></label>
             <label class="field ya-wide2${act?.until ? "" : " hidden"}" id="ya-until-row"><span>Through — its last day</span><input id="ya-until" type="date" value="${esc(act && !rerun && act.until ? act.until : "")}"></label>
             ${canMain ? `<input type="hidden" id="ya-feature" value="${esc(act?.feature || "")}">
@@ -389,6 +390,7 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
     $("#ya-act-part").classList.toggle("hidden", nodate);
     $("#ya-ann-part").classList.toggle("hidden", dated);
     $("#ya-box-row").classList.toggle("hidden", !YOUTH_ORGS.includes($("#ya-org").value));
+    $("#ya-wardact-row").classList.toggle("hidden", $("#ya-org").value !== ANN_WARD); // a ward activity is the whole ward's (Jordan, 2026-12-21: we pick which ones count)
     const m = multi(); // several sessions: each can say what it is, and "repeats every week" does not apply
     $("#ya-label0-row").classList.toggle("hidden", !m); $("#ya-repeat-row").classList.toggle("hidden", m);
     if (m) { $("#ya-repeat").checked = false; $("#ya-until-row").classList.add("hidden"); }
@@ -491,7 +493,7 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
         const ss = multi() ? cleanSessions(sessionsNow()) : []; // two or more sessions, in order
         const date = ss.length ? ss[0].date : dateEl.value, start = fromEl.value && fromEl.value <= date ? fromEl.value : date;
         const weeks = Math.max(1, Math.min(26, Math.round((dOf(sunBefore(date)) - dOf(sunBefore(start))) / 6048e5) + 1)); // Sundays it prints before the day
-        const rec = { org, title: text, date, time: ss.length ? ss[0].time : $("#ya-time").value || "", place: v("#ya-place"), note: v("#ya-note"), weeks, until: "", sessions: ss, updatedMs: Date.now() };
+        const rec = { wardActivity: org === ANN_WARD && $("#ya-wardact").checked, org, title: text, date, time: ss.length ? ss[0].time : $("#ya-time").value || "", place: v("#ya-place"), note: v("#ya-note"), weeks, until: "", sessions: ss, updatedMs: Date.now() };
         if (!ss.length && $("#ya-repeat").checked) {
           const u = $("#ya-until").value;
           if (!u || u <= date) return toast("Pick its last day — a later date than the first one");

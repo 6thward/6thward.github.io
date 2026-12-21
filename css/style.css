@@ -3404,3 +3404,12 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 .an-yr-row i { font-style: normal; font-size: .82rem; color: var(--ink-soft); } .an-yr-row i::before { content: "· "; }
 .an-yr-past { opacity: .5; }
 @media (max-width: 560px) { .an-yr-row { grid-template-columns: 1fr; gap: 0; } .an-yr-row i { display: block; } .an-yr-row i::before { content: ""; } }
+/* Year view rows: date · headline · time and place · subtext; three boxes (Jordan, 2026-12-21) */
+.an-year { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .an-year { grid-template-columns: 1fr 1fr; } } @media (max-width: 800px) { .an-year { grid-template-columns: 1fr; } }
+.an-yr-row { grid-template-columns: 6.4rem minmax(0, 1fr); padding: .42rem .3rem; }
+.an-yr-row > b { font-size: .88rem; color: var(--ink-soft); padding-top: .08rem; }
+.an-yr-t { font-weight: 700; font-size: .98rem; line-height: 1.3; } .an-yr-t .an-who-tag { vertical-align: 2px; margin-right: .15rem; font-size: .58rem; }
+.an-yr-m { font-size: .84rem; color: var(--ink); } .an-yr-s { font-size: .82rem; color: var(--ink-soft); font-style: italic; }
+.an-yr-temple .an-yr-t { color: #b3402f; }
+@media (max-width: 560px) { .an-yr-row { grid-template-columns: 1fr; gap: 0; } }
