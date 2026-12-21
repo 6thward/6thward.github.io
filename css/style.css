@@ -3047,7 +3047,7 @@ label.field.pg-foot > span { display: block; font-size: 1rem; font-weight: 400; 
 
 /* ===== Left menu (2026-12-20) — navy column with every page under five sections; replaces the tabs across the top.
    Computer: fixed on the left, « shrinks it to a strip. Phone (≤900px): hidden behind ☰ in the slim top bar. ===== */
-:root { --side-w: 14.25rem; --side-bg: #1f4e79; --side-hi: #3b82f6; }
+:root { --side-w: 14.25rem; --side-bg: #0a1a33; --side-hi: #2f6fdb; } /* deep navy (Jordan, 2026-12-20; was #1f4e79) */
 #app { padding-left: var(--side-w); }
 body.side-min #app { padding-left: 2.9rem; }
 .topbar { display: none; }

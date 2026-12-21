@@ -3,10 +3,10 @@
 // before it (1–4, set on each activity; 3 unless changed), with no one having to retype it.
 //   activities/{id}  { org, title, date: "YYYY-MM-DD", time: "HH:MM" | "", place, note, weeks: 1–4, by, updatedMs }
 // Shown to anyone given the Activities page; the Sacrament page reads it for the program.
-import { db } from "./firebase-init.js?v=1797826171";
-import { ctx, can } from "./app.js?v=1797826171";
+import { db } from "./firebase-init.js?v=1797826296";
+import { ctx, can } from "./app.js?v=1797826296";
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, todayISO } from "./ui.js?v=1797826171";
+import { openModal, closeModal, toast, esc, fmtTime, todayISO } from "./ui.js?v=1797826296";
 
 const ORGS = ["Ward", "Relief Society", "Elders Quorum", "Young Women", "Young Men", "Primary", "Sunday School", "Stake"];
 const DEFAULT_WEEKS = 3;
