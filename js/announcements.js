@@ -9,11 +9,11 @@
 //     listed at the foot of the page so it can be changed.
 // Shown to anyone with the Sacrament Mtg page or the Activities page. A leader with only the Activities page adds
 // and changes their own organization's; the people who run the program, anyone's.
-import { can, ctx } from "./app.js?v=1797832037";
-import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797832037";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor } from "./program.js?v=1797832037";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797832037";
-import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797832037";
+import { can, ctx } from "./app.js?v=1797832647";
+import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797832647";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor } from "./program.js?v=1797832647";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797832647";
+import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797832647";
 
 const ORG_SHORT = { "Relief Society": "RS", "Elders Quorum": "EQ", "Young Women": "YW", "Young Men": "YM" };
 const WHO_CLS = { Main: "w-main", Ward: "w-ward", Youth: "w-youth", "Young Women": "w-youth", "Young Men": "w-youth" };
@@ -51,39 +51,42 @@ function render() {
   const orgs = myOrgs(), first = comingSundayISO(), today = todayISO();
   const canStar = orgs.includes("Ward"); // the people who run the program pick each Sunday's main item
   const anns = orgAnnouncements(), acts = allActivities();
-  const cal = acts.filter((a) => a.date >= today);                                        // still to come, soonest first
+  const cal = acts.filter((a) => a.end >= today);                                         // still to come (a repeating one until its last day), soonest first
   const running = anns.filter((a) => a.to >= first).sort((x, y) => x.from.localeCompare(y.from) || x.to.localeCompare(y.to));
-  const archived = anns.filter((a) => a.to < first).length + acts.filter((a) => a.date < today).length;
+  const archived = anns.filter((a) => a.to < first).length + acts.filter((a) => a.end < today).length;
   const mainOn = (date) => mainsFor(date, [], acts); // that Sunday's main item(s): a star wins over the announcements' own Main ticks
   const isMain = (kind, id, date) => mainOn(date).some((m) => m.kind === kind && m.id === id);
   const strip = Array.from({ length: STRIP }, (_, i) => addDaysISO(first, 7 * i));
   const now = (on) => (on ? `<span class="an-now">On now</span>` : "");
 
-  // ---- List: every announcement once, with the coming Sundays it prints on as a strip
-  const calRow = (a) => { const ok = mine(a.org, orgs), on = a.printsFrom <= first;
-    return `<div class="an-row an-cal${ok ? " act-row-ed" : ""}"${ok ? ` data-act="${esc(a.id)}" title="Click to change"` : ""}>
-      <div class="an-date"><b>${esc(dayOf(a.date))}</b>${a.time ? `<span>${esc(fmtTime(a.time))}</span>` : ""}</div>
-      <div class="an-text"><b>${esc(a.title)}</b><div class="an-line2">${whoTag(a.org)}${a.feature === "activity" ? `<span class="act-feat">banner</span>` : a.feature === "temple" ? `<span class="act-feat">temple day</span>` : ""}${a.place || a.note ? `<span class="row-sub">${esc([a.place, a.note].filter(Boolean).join(" · "))}</span>` : ""}</div></div>
-      <div class="an-stat">${on ? now(true) : `<span class="an-later">prints from ${esc(md(a.printsFrom))}</span>`}</div>
-    </div>`; };
-  const annRow = (a) => { const ok = mine(a.org, orgs);
-    const cells = strip.map((d) => { const runs = a.from <= d && d <= a.to, star = runs && isMain("ann", a.id, d);
-      return `<span class="${star ? "star" : runs ? "on" : ""}" title="${esc(md(d))}${star ? " — main announcement" : runs ? " — prints" : ""}">${star ? "★" : runs ? "✓" : "·"}</span>`; }).join("");
-    const anyMain = strip.some((d) => a.from <= d && d <= a.to && isMain("ann", a.id, d));
-    return `<div class="an-row an-strip${ok ? " act-row-ed" : ""}"${ok ? ` data-ann="${esc(a.id)}" title="Click to change the wording or the weeks"` : ""}>
-      <div class="an-text"><b>${esc(a.text)}</b><div class="an-line2">${whoTag(a.org)}${anyMain ? `<span class="an-mainq">★ Main</span>` : ""}${a.main?.note ? `<span class="row-sub">${esc(a.main.note)}</span>` : ""}${a.from > first ? `<span class="an-later">starts ${esc(md(a.from))}</span>` : ""}</div></div>
-      <div class="an-weekcells">${cells}<em>${a.to > strip[STRIP - 1] ? `→ ${esc(md(a.to))}` : ""}</em></div>
-    </div>`; };
-  // lines typed on a single coming Sunday the old way (only people with the Sacrament Mtg page have these)
-  const legacyFor = (date) => (can("sacrament") ? sundayAnnouncements(date).lines : []);
+  // ---- List: ONE table (Jordan, 2026-12-20) — the announcement and who it is for lead each row; when it is and the
+  // coming Sundays it prints on sit in columns to the right. Activities and plain announcements share the table,
+  // in the order they first print.
+  const cellsFor = (kind, id, runs) => strip.map((d) => { const r = runs(d), star = r && isMain(kind, id, d);
+    return `<span class="${star ? "star" : r ? "on" : ""}" data-d="${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}" title="${esc(md(d))}${star ? " — the main item" : r ? " — prints" : ""}">${star ? "★" : r ? "✓" : "·"}</span>`; }).join("");
+  const rowHtml = ({ ok, attr, org, text, sub, feat, when, cells, more, anyMain }) => `<div class="an-row an-one${ok ? " act-row-ed" : ""}"${ok ? ` ${attr} title="Click to change"` : ""}>
+      <div class="an-text">${whoTag(org)} <b>${esc(text)}</b>${anyMain ? ` <span class="an-mainq">★ Main</span>` : ""}${feat ? ` <span class="act-feat">${feat}</span>` : ""}${sub ? ` <span class="row-sub">· ${esc(sub)}</span>` : ""}</div>
+      <div class="an-when">${when}</div>
+      <div class="an-weekcells">${cells}<em>${more}</em></div>
+    </div>`;
+  const legacyFor = (date) => (can("sacrament") ? sundayAnnouncements(date).lines : []); // lines typed on one Sunday the old way
   const legacy = Array.from({ length: 12 }, (_, i) => addDaysISO(first, 7 * i)).map((date) => ({ date, lines: legacyFor(date) })).filter((x) => x.lines.length);
-  const listHtml = `
-    <h3 class="an-h">On the calendar <span class="row-sub">· activities and events — they print under “On the Calendar” for the Sundays before</span></h3>
-    <div class="card">${cal.length ? cal.map(calRow).join("") : `<p class="row-sub" style="margin:0">Nothing with a date is coming up.</p>`}</div>
-    <h3 class="an-h">Announcements <span class="row-sub">· no date — the squares are the coming Sundays each one prints</span></h3>
-    <div class="card">${running.length ? `<div class="an-row an-strip an-strip-h"><span>Announcement</span><div class="an-weekcells">${strip.map((d) => `<span>${esc(md(d))}</span>`).join("")}<em></em></div></div>${running.map(annRow).join("")}` : `<p class="row-sub" style="margin:0">No announcements are running.</p>`}</div>
-    ${legacy.length ? `<h3 class="an-h">Typed on one Sunday <span class="row-sub">· the old way; these still print</span></h3>
-      <div class="card">${legacy.map((x) => x.lines.map((l) => `<div class="an-row an-cal${orgs.includes("Ward") ? " act-row-ed" : ""}"${orgs.includes("Ward") ? ` data-legacy="${x.date}" title="Click to change"` : ""}><div class="an-date"><b>${esc(md(x.date))}</b><span>1 Sunday</span></div><div class="an-text"><b>${esc(l)}</b><div class="an-line2">${whoTag("Ward")}</div></div><div></div></div>`).join("")).join("")}</div>` : ""}`;
+  const rows = [
+    ...cal.map((a) => { const runs = (d) => a.printsFrom <= d && d <= a.end;
+      const wd = dOf(a.date).toLocaleDateString("en-US", { weekday: "long" });
+      return { key: a.printsFrom < first ? first : a.printsFrom, key2: a.date, ok: mine(a.org, orgs), attr: `data-act="${esc(a.id)}"`, org: a.org, text: a.title, sub: [a.place, a.note].filter(Boolean).join(" · "),
+        feat: a.feature === "activity" ? "banner" : a.feature === "temple" ? "temple day" : "",
+        when: a.until ? `<b>${esc(wd)}s</b>${a.time ? ` · ${esc(fmtTime(a.time))}` : ""}<span class="an-rep">${esc(md(a.date))} – ${esc(md(a.until))}</span>` : `<b>${esc(dayOf(a.date))}</b>${a.time ? ` · ${esc(fmtTime(a.time))}` : ""}`,
+        cells: cellsFor("act", a.id, runs), more: a.end > addDaysISO(strip[STRIP - 1], 6) ? `→ ${esc(md(a.end))}` : "", anyMain: strip.some((d) => runs(d) && isMain("act", a.id, d)) }; }),
+    ...running.map((a) => { const runs = (d) => a.from <= d && d <= a.to;
+      return { key: a.from < first ? first : a.from, key2: a.to, ok: mine(a.org, orgs), attr: `data-ann="${esc(a.id)}"`, org: a.org, text: a.text, sub: a.main?.note || "", feat: "",
+        when: `<span class="an-nodate" title="An announcement, not an activity: it runs ${esc(md(a.from))}${a.to !== a.from ? " – " + esc(md(a.to)) : ""}">No date</span>`, cells: cellsFor("ann", a.id, runs), more: a.to > strip[STRIP - 1] ? `→ ${esc(md(a.to))}` : "", anyMain: strip.some((d) => runs(d) && isMain("ann", a.id, d)) }; }),
+    ...legacy.flatMap((x) => x.lines.map((l) => ({ key: x.date, key2: x.date, ok: orgs.includes("Ward"), attr: `data-legacy="${x.date}"`, org: "Ward", text: l, sub: "this Sunday only", feat: "", when: `<span class="an-nodate">No date</span>`,
+      cells: strip.map((d) => `<span class="${d === x.date ? "on" : ""}">${d === x.date ? "✓" : "·"}</span>`).join(""), more: "", anyMain: false }))),
+  ].sort((x, y) => x.key.localeCompare(y.key) || x.key2.localeCompare(y.key2));
+  const listHtml = `<div class="card an-table">${rows.length ? `<div class="an-row an-one an-one-h"><span>Announcement</span><span>Date</span><div class="an-weekcells">${strip.map((d) => `<span>${esc(md(d))}</span>`).join("")}<em></em></div></div>${rows.map(rowHtml).join("")}`
+    : `<p class="row-sub" style="margin:0">Nothing yet. Add the first announcement or activity with “+ Add”.</p>`}</div>
+    <p class="row-sub" style="margin:.5rem 0 0">The squares are the coming Sundays each one prints on. Something with a date is an activity and prints under “On the Calendar”; “No date” is a plain announcement.</p>`;
 
   // ---- By Sunday: one card per coming Sunday with everything its program carries; ☆ makes a line that Sunday's main item
   const week = (date) => {
@@ -93,7 +96,7 @@ function render() {
     const star = (kind, id) => { const on = mains.some((m) => m.kind === kind && m.id === id);
       return canStar ? `<button type="button" class="an-star${on ? " on" : ""}" data-star="${kind}:${esc(id)}:${date}" title="${on ? "The main item this Sunday — click to take the star off" : "Make this the main item on this Sunday"}">${on ? "★" : "☆"}</button>` : on ? `<span class="an-star on">★</span>` : ""; };
     const onAnn = running.filter((a) => a.from <= date && date <= a.to).sort((x, y) => (x.org === "Ward" ? 0 : 1) - (y.org === "Ward" ? 0 : 1));
-    const onCal = cal.filter((a) => a.date >= date && a.printsFrom <= date);
+    const onCal = cal.filter((a) => a.end >= date && a.printsFrom <= date).map((a) => ({ ...a, date: a.occ.find((d) => d >= date) || a.date })); // a repeating one at its next day
     const line = (kind, id, org, text, ok, extra = "") => { const on = mains.some((m) => m.kind === kind && m.id === id);
       return `<div class="an-wl${on ? " an-wl-main" : ""}">${star(kind, id)}<div class="an-wl-t${ok ? " an-click" : ""}"${ok ? ` data-${kind === "act" ? "act" : "ann"}="${esc(id)}" title="Click to change"` : ""}>${org && org !== "Ward" ? whoTag(org) + " " : ""}${esc(text)}${extra}</div></div>`; };
     return `<div class="an-week${date === focusDate ? " an-focus" : ""}" data-an-week="${date}">
@@ -104,7 +107,7 @@ function render() {
       ${s.lines.map((l) => `<div class="an-wl"><span class="an-star-gap"></span><div class="an-wl-t${orgs.includes("Ward") ? " an-click" : ""}"${orgs.includes("Ward") ? ` data-legacy="${date}"` : ""}>${esc(l)} <span class="row-sub">· this Sunday only</span></div></div>`).join("")}
       ${onAnn.length || s.lines.length ? "" : `<div class="row-sub an-wk-none">None.</div>`}
       <div class="an-wk-lbl">On the calendar</div>
-      ${onCal.map((a) => line("act", a.id, a.org, `${dayOf(a.date)}${a.time ? " · " + fmtTime(a.time) : ""} — ${a.title}`, mine(a.org, orgs), a.feature === "temple" ? ` <span class="act-feat">temple day</span>` : a.feature === "activity" ? ` <span class="act-feat">banner</span>` : "")).join("")}
+      ${onCal.map((a) => line("act", a.id, a.org, `${dayOf(a.date)}${a.time ? " · " + fmtTime(a.time) : ""} — ${a.title}`, mine(a.org, orgs), a.feature === "temple" ? ` <span class="act-feat">temple day</span>` : a.feature === "activity" ? ` <span class="act-feat">banner</span>` : a.until ? ` <span class="act-feat">every week</span>` : "")).join("")}
       ${onCal.length ? "" : `<div class="row-sub an-wk-none">Nothing.</div>`}
     </div>`; };
   const weekHtml = `${canStar ? `<p class="row-sub" style="margin:0 0 .6rem">☆ makes a line the main item on that Sunday: the black strip on the front and the bold first line. It wins over anything ticked “Main announcement” for that Sunday; click ★ again to take it off.</p>` : ""}
@@ -145,7 +148,7 @@ function render() {
 function archiveModal(orgs, first, today) {
   const rows = [
     ...orgAnnouncements().filter((a) => a.to < first).map((a) => ({ kind: "ann", id: a.id, org: a.org, text: a.text, when: `${md(a.from)}${a.to !== a.from ? " – " + md(a.to) : ""}, ${a.to.slice(0, 4)} · ${sundaysIn(a.from, a.to)} Sunday${sundaysIn(a.from, a.to) === 1 ? "" : "s"}`, key: a.to, main: !!a.main })),
-    ...allActivities().filter((a) => a.date < today).map((a) => ({ kind: "act", id: a.id, org: a.org, text: a.title, when: `${dayOf(a.date)}, ${a.date.slice(0, 4)}${a.place ? " · " + a.place : ""}`, key: a.date, main: false, a })),
+    ...allActivities().filter((a) => a.end < today).map((a) => ({ kind: "act", id: a.id, org: a.org, text: a.title, when: `${dayOf(a.date)}${a.until ? " – " + md(a.until) : ""}, ${a.end.slice(0, 4)}${a.place ? " · " + a.place : ""}`, key: a.end, main: false, a })),
   ].sort((x, y) => y.key.localeCompare(x.key));
   const el = openModal(`<h3 style="margin-bottom:.2rem">Archived <span class="row-sub">· ${rows.length}</span></h3>
     <p class="row-sub" style="margin:0 0 .6rem">These have passed, so they no longer print or show on the page.</p>

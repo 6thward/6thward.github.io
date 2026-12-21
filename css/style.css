@@ -3174,3 +3174,23 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 .an-star:hover { color: var(--accent); background: var(--pending-soft); } .an-star.on { color: var(--accent); } span.an-star { cursor: default; text-align: center; }
 .an-wk-none { padding-left: 1.65rem; }
 @media (max-width: 900px) { .an-row.an-strip { grid-template-columns: 1fr; } .an-weekcells { grid-template-columns: repeat(6, minmax(0, 1fr)) 4.6rem; } .an-row.an-cal { grid-template-columns: 1fr; } .an-stat { text-align: left; } }
+/* one table for announcements and activities (2026-12-20): the announcement + who it is for lead; dates in columns to the right */
+.an-row.an-one { grid-template-columns: minmax(0, 1fr) 10.5rem auto; align-items: center; gap: .9rem; padding: .5rem .4rem; }
+.an-row.an-one .an-text { line-height: 1.4; } .an-row.an-one .an-text b { font-weight: 600; } .an-row.an-one .an-who-tag { margin-right: .25rem; vertical-align: 1px; }
+.an-row.an-one .an-when { font-size: .88rem; color: var(--ink); white-space: nowrap; } .an-row.an-one .an-when b { font-weight: 600; }
+.an-one-h { border-top: none !important; border-bottom: 1px solid var(--line); padding-top: .15rem !important; padding-bottom: .3rem !important; font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-soft); }
+.an-one-h .an-weekcells span { background: none; color: var(--ink-soft); padding: 0; font-size: .68rem; } .an-one-h + .an-row { border-top: none; }
+.an-table { padding-top: .5rem; }
+@media (max-width: 900px) {
+  .an-row.an-one { grid-template-columns: 1fr; gap: .25rem; } .an-one-h { display: none !important; }
+  .an-row.an-one .an-when { color: var(--ink-soft); }
+  .an-row.an-one .an-weekcells { grid-template-columns: repeat(6, minmax(0, 1fr)) 4.6rem; }
+  .an-row.an-one .an-weekcells span { font-size: .62rem; }
+}
+.an-nodate { color: #a3abb7; font-size: .84rem; }
+.an-rep { display: block; font-size: .78rem; color: var(--ink-soft); }
+@media (max-width: 900px) { /* phone: no column headings, so each square shows its date */
+  .an-row.an-one .an-weekcells span { font-size: 0; padding: .3rem 0; } .an-row.an-one .an-weekcells span::after { content: attr(data-d); font-size: .66rem; }
+  .an-row.an-one .an-weekcells span.star::after { content: "★ " attr(data-d); }
+  .an-rep { display: inline; margin-left: .35rem; }
+}

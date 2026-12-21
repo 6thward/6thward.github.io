@@ -3,11 +3,11 @@
 // before it (1–4, set on each activity; 2 unless changed), with no one having to retype it.
 //   activities/{id}  { org, title, date: "YYYY-MM-DD", time: "HH:MM" | "", place, note, weeks: 1–4, by, updatedMs }
 // Shown to anyone given the Activities page; the Sacrament page reads it for the program.
-import { db } from "./firebase-init.js?v=1797832037";
-import { ctx, can } from "./app.js?v=1797832037";
+import { db } from "./firebase-init.js?v=1797832647";
+import { ctx, can } from "./app.js?v=1797832647";
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797832037";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797832037";
+import { openModal, closeModal, toast, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797832647";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797832647";
 
 const ORGS = ["Ward", "Relief Society", "Elders Quorum", "Young Women", "Young Men", "Primary", "Sunday School", "Stake"];
 const DEFAULT_WEEKS = 2; // most activities show about two weeks out (Jordan, 2026-12-20; was 3)
@@ -40,20 +40,29 @@ export function watchActivities() {
 // For the Calendar (2026-12-20): activities and temple days show there too, straight from this list.
 const watchers = [];
 export const onActivitiesChange = (fn) => { watchers.push(fn); };
-export const allActivities = () => list.map((a) => ({ id: a.id, date: a.date, time: a.time || "", org: a.org || "", title: a.title, place: a.place || "", note: a.note || "", feature: a.feature || "", weeks: weeksOf(a), printsFrom: firstSunday(a) }));
+export const allActivities = () => list.map((a) => ({ id: a.id, date: a.date, time: a.time || "", org: a.org || "", title: a.title, place: a.place || "", note: a.note || "", feature: a.feature || "", weeks: weeksOf(a), printsFrom: firstSunday(a),
+  until: endOf(a) > a.date ? endOf(a) : "", end: endOf(a), occ: occurrencesOf(a) })); // end = its last day (the same as date unless it repeats)
 // first Sunday whose program carries the activity: it prints on the last N Sundays up to the activity
 // (N = weeks; a Saturday activity set to 2 prints on the two Sundays before it)
 const firstSunday = (a) => addDays(addDays(a.date, -dOf(a.date).getDay()), -7 * (weeksOf(a) - 1));
+// A repeating activity (Jordan, 2026-12-20: "cleaning the church every Saturday in February") is entered once:
+// date = its first day, until = its last; it happens every week on that weekday in between.
+const endOf = (a) => (a.until && a.until > a.date ? a.until : a.date);
+export const occurrencesOf = (a) => { const out = []; for (let d = a.date, n = 0; d <= endOf(a) && n < 60; d = addDays(d, 7), n++) out.push(d); return out; };
+const nextOn = (a, fromISO) => occurrencesOf(a).find((d) => d >= fromISO) || "";
+const repeatNote = (a, next) => (endOf(a) > next ? `every ${dOf(a.date).toLocaleDateString("en-US", { weekday: "long" })} through ${dOf(endOf(a)).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : "");
 // what prints on one Sunday's program: activities from that Sunday on, whose window has opened
 export function programActivities(sundayISO) {
-  const coming = list.filter((a) => a.date >= sundayISO);
-  return coming.filter((a) => firstSunday(a) <= sundayISO) // a temple day shows for its own weeks (two months unless changed) — no longer "always, however far off"
-    .map((a) => ({ date: a.date, time: a.time || "", org: a.org || "", title: a.title, place: a.place || "", note: a.note || "", feature: FEATURES.some(([k]) => k === a.feature) ? a.feature : "", inWindow: firstSunday(a) <= sundayISO }));
+  // each activity at its next day on or after that Sunday (a repeating one moves along week by week), once its weeks have begun
+  return list.map((a) => ({ a, next: nextOn(a, sundayISO) })).filter(({ a, next }) => next && firstSunday(a) <= sundayISO)
+    .sort((x, y) => x.next.localeCompare(y.next) || (x.a.time || "").localeCompare(y.a.time || ""))
+    .map(({ a, next }) => ({ date: next, time: a.time || "", org: a.org || "", title: a.title, place: a.place || "", note: [repeatNote(a, next), a.note || ""].filter(Boolean).join(" · "),
+      feature: FEATURES.some(([k]) => k === a.feature) ? a.feature : "", inWindow: true }));
 }
 
 // every activity from that day on, whether or not its printing weeks have started (to pick one as a main announcement)
 export function comingActivities(fromISO) {
-  return list.filter((a) => a.date >= fromISO).map((a) => ({ date: a.date, time: a.time || "", org: a.org || "", title: a.title, place: a.place || "" }));
+  return list.filter((a) => endOf(a) >= fromISO).map((a) => ({ date: nextOn(a, fromISO), time: a.time || "", org: a.org || "", title: a.title, place: a.place || "" }));
 }
 
 export function initActivities() {

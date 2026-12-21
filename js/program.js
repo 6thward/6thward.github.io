@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797832037";
+import { db } from "./firebase-init.js?v=1797832647";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797832037";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797832037";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797832647";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797832647";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -263,7 +263,7 @@ export function mainsFor(dateISO, legacy = [], acts = []) {
   if (o) {
     if (o.none) return [];
     if (o.kind === "ann") { const a = orgAnnList.find((x) => x.id === o.id && x.from <= dateISO && dateISO <= x.to); if (a) return [fromAnn(a)]; }
-    if (o.kind === "act") { const a = acts.find((x) => x.id === o.id && x.date >= dateISO);
+    if (o.kind === "act") { const a0 = acts.find((x) => x.id === o.id && (x.end || x.date) >= dateISO), a = a0 && { ...a0, date: (a0.occ || [a0.date]).find((d) => d >= dateISO) || a0.date };
       if (a) return [{ id: a.id, title: a.title, note: [dOf(a.date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }), a.time ? fmtTime(a.time) : "", a.place].filter(Boolean).join(" · "), from: dateISO, to: dateISO, front: true, back: true, src: "", tagged: true, kind: "act" }]; }
     // the starred one is gone or no longer runs that Sunday: back to what the announcements say
   }
@@ -316,6 +316,8 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
         <div class="ya-act-grid">
           <label class="field"><span>Date</span><input id="ya-date" type="date" value="${esc(act && !rerun ? act.date : "")}"></label>
           <label class="field"><span>Time (optional)</span><input id="ya-time" type="time" value="${esc(act?.time || "")}"></label>
+          <label class="ma-check ya-wide2"><input type="checkbox" id="ya-repeat" ${act?.until ? "checked" : ""}> <span><b>It repeats every week</b> — enter it once and it is on the calendar each week</span></label>
+          <label class="field ya-wide2${act?.until ? "" : " hidden"}" id="ya-until-row"><span>Through — its last day</span><input id="ya-until" type="date" value="${esc(act && !rerun && act.until ? act.until : "")}"></label>
           <label class="field ya-wide2"><span>Place (optional)</span><input id="ya-place" value="${esc(act?.place || "")}" placeholder="e.g. Cultural hall" autocomplete="off"></label>
           <label class="field ya-wide2"><span>Anything else to print (optional)</span><input id="ya-note" value="${esc(act?.note || "")}" placeholder="e.g. Bring a side dish" autocomplete="off"></label>
           <label class="field ya-wide2"><span>Print it on the program for</span><select id="ya-actweeks">${[...new Set([1, 2, 3, 4, 6, 8, weeks0])].sort((x, y) => x - y).map((n) => `<option value="${n}"${weeks0 === n ? " selected" : ""}>${n === 1 ? "the Sunday before" : `the ${n} Sundays before`}</option>`).join("")}</select></label>
@@ -364,6 +366,8 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
   [fromEl, toEl].forEach((i) => i.addEventListener("input", count));
   count();
   $("#ya-main")?.addEventListener("change", (e) => $("#ya-main-box").classList.toggle("hidden", !e.target.checked));
+  $("#ya-repeat").addEventListener("change", (e) => { $("#ya-until-row").classList.toggle("hidden", !e.target.checked);
+    if (e.target.checked && !$("#ya-until").value && $("#ya-date").value) $("#ya-until").value = plus($("#ya-date").value, 21); }); // four weeks to start with
   // "Print it for" follows who it is for (and the temple day) until someone picks a length themselves
   let weeksPicked = !!act;
   const autoWeeks = () => { if (weeksPicked) return; const n = String(dfltWeeks($("#ya-org").value, $("#ya-feature")?.value)); if ([...$("#ya-actweeks").options].some((o) => o.value === n)) $("#ya-actweeks").value = n; };
@@ -391,6 +395,13 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
         const rec = { org, title: text, date: $("#ya-date").value, time: $("#ya-time").value || "", place: v("#ya-place"), note: v("#ya-note"), weeks: Number($("#ya-actweeks").value) || dfltWeeks(org, $("#ya-feature")?.value), updatedMs: Date.now() };
         if (!rec.title) return toast("Type the name of the activity");
         if (!rec.date) return toast("Pick the date");
+        rec.until = "";
+        if ($("#ya-repeat").checked) {
+          const u = $("#ya-until").value;
+          if (!u || u <= rec.date) return toast("Pick its last day — a later date than the first one");
+          if (u > plus(rec.date, 366)) return toast("That is more than a year of repeats — pick an earlier last day");
+          rec.until = u;
+        }
         if (canMain) rec.feature = $("#ya-feature").value || "";
         const ref = doc(db, "activities", act?.id || newId());
         if (act && !canMain) await updateDoc(ref, rec); // a leader: how it shows (banner / temple box) stays as the bishopric set it
