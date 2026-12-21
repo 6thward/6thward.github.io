@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797829405";
+import { db } from "./firebase-init.js?v=1797829855";
 import { doc, getDoc, setDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797829405";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797829405";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797829855";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797829855";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -599,7 +599,7 @@ function backPage({ ann, acts, weeks, council, mainBox = "", youth = [] }) {
       <div class="bk-bd">${run(w)}</div>`).join("")));
   }
   // the ward council always sits at the very bottom of the back, whatever else is above it (Jordan, 2026-12-20)
-  if (council.length) parts.push(sec("Ward Council", "", council.map((c) => `<div class="bk-c"><div class="r"><span class="l">${c.title ? `${esc(c.title)}: ` : ""}<b>${esc(c.name)}</b></span>${c.phone ? `<span class="dots"></span><span class="v">${esc(c.phone)}</span>` : ""}</div></div>`).join("") /* one line each: "Bishop: Name … phone" (Jordan, 2026-12-20) */));
+  if (council.length) parts.push(sec("Ward Council", "", council.map((c, i) => `<div class="bk-c" data-i="${i}" data-p="${Number(c.prio) || 7}"><div class="r"><span class="l">${c.title ? `${esc(c.title)}: ` : ""}<b>${esc(c.name)}</b></span>${c.phone ? `<span class="dots"></span><span class="v">${esc(c.phone)}</span>` : ""}</div></div>`).join("") /* one line each: "Bishop: Name … phone" (Jordan, 2026-12-20) */));
   return parts.length ? `<div class="prog back"><div class="bk">${parts.join("")}</div></div>` : "";
 }
 
@@ -863,9 +863,29 @@ export function buildProgramHtml(ctx, opts = {}) {
   function fitBack() {
     document.querySelectorAll(".bk").forEach((el) => {
       el.style.zoom = ""; let k = 1;
+      // the ward council: back to the whole list in its usual order first (this runs more than once)
+      const sec = el.querySelector(".bk-s-council"), rows = sec ? [...sec.querySelectorAll(".bk-c")] : [];
+      rows.sort((a, b) => a.dataset.i - b.dataset.i).forEach((r) => { r.style.display = ""; sec.appendChild(r); });
+      delete el.dataset.councilShown;
       // a ward council line that is too long for the column gets smaller type, that line only
-      el.querySelectorAll(".bk-c .r").forEach((r) => { r.style.fontSize = ""; let pt = 9.5; r.classList.remove("wrap"); while (r.scrollWidth > r.clientWidth + 1 && pt > 8) { pt -= 0.25; r.style.fontSize = pt + "pt"; } if (r.scrollWidth > r.clientWidth + 1) { r.style.fontSize = ""; r.classList.add("wrap"); } }); // still too long: back to full size on two lines
-      while (el.scrollHeight > el.clientHeight + 1 && k > 0.55) { k -= 0.03; el.style.zoom = k.toFixed(2); }
+      el.querySelectorAll(".bk-c .r").forEach((r) => { r.style.fontSize = ""; let pt = 9.5; r.classList.remove("wrap"); while (r.scrollWidth > r.clientWidth + 1 && pt > 8) { pt -= 0.25; r.style.fontSize = pt + "pt"; } if (r.scrollWidth > r.clientWidth + 1) { r.style.fontSize = ""; r.classList.add("wrap"); } }); // still too long
+      const over = () => el.scrollHeight > el.clientHeight + 1;
+      const shrinkTo = (min) => { while (over() && k > min) { k -= 0.03; el.style.zoom = k.toFixed(2); } };
+      shrinkTo(0.94); // a hair smaller is not worth dropping anyone for
+      if (over() && rows.length > 3) {
+        // Too full: shorten the ward council instead of shrinking the whole page (Jordan, 2026-12-20). The list goes
+        // into priority order — executive secretary, Elders Quorum, Relief Society, Young Women, Primary, bishopric,
+        // the rest — and people come off the end until it fits; at least three stay.
+        k = 1; el.style.zoom = "";
+        const byPrio = [...rows].sort((a, b) => a.dataset.p - b.dataset.p || a.dataset.i - b.dataset.i);
+        byPrio.forEach((r) => sec.appendChild(r));
+        let n = byPrio.length;
+        while (over() && n > 3) { n--; byPrio[n].style.display = "none"; }
+        shrinkTo(0.55); // still too much with the council cut to three: smaller type after all…
+        while (n < byPrio.length) { byPrio[n].style.display = ""; if (over()) { byPrio[n].style.display = "none"; break; } n++; } // …and whoever fits again at that size comes back
+        el.dataset.councilShown = n + " of " + byPrio.length;
+      }
+      shrinkTo(0.55);
     });
   }
   window.addEventListener("load", fitBack); fitBack();

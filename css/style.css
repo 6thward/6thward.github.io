@@ -3121,3 +3121,4 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 .an-h-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
 .an-youth-tag { background: var(--violet); }
 .mp-lead { border-left: 4px solid #111; padding: .05rem 0 .1rem .5rem; margin-bottom: .45rem; text-align: left; }
+.pp-note { background: var(--pending-soft); color: #5c4a10; border-radius: 8px; padding: .45rem .7rem; font-size: .88rem; margin: 0 0 .6rem; }

@@ -2,12 +2,12 @@
 // front and back as they will print, built from the plan, the announcements, the activities and the birthdays.
 // "Next" = the coming Sunday that has a sacrament meeting; on a Sunday it becomes the following one at 2:00 pm.
 // Rides on the Sacrament Mtg page's access.
-import { goTab, can, ctx } from "./app.js?v=1797829405";
-import { esc, comingSundayISO, closeModal } from "./ui.js?v=1797829405";
-import { programCtx, sundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797829405";
-import { buildProgramHtml, openProgramDialog, programSettings, DEFAULT_OPTS, mainAnnDialog, youthAnnDialog, annOrgsAllowed } from "./program.js?v=1797829405";
-import { editSundayAnnouncements } from "./announcements.js?v=1797829405";
-import { addActivity, comingActivities, onActivitiesChange } from "./activities.js?v=1797829405";
+import { goTab, can, ctx } from "./app.js?v=1797829855";
+import { esc, comingSundayISO, closeModal } from "./ui.js?v=1797829855";
+import { programCtx, sundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797829855";
+import { buildProgramHtml, openProgramDialog, programSettings, DEFAULT_OPTS, mainAnnDialog, youthAnnDialog, annOrgsAllowed } from "./program.js?v=1797829855";
+import { editSundayAnnouncements } from "./announcements.js?v=1797829855";
+import { addActivity, comingActivities, onActivitiesChange } from "./activities.js?v=1797829855";
 
 let started = false, offset = 0; // offset: Sundays forward or back from the next program
 const dOf = (iso) => new Date(iso + "T12:00:00");
@@ -66,7 +66,7 @@ function render() {
       </div>` : ""}
     ${info.noMeeting ? `<div class="card"><p class="row-sub" style="margin:0">${esc(info.label)} — no sacrament meeting this Sunday, so there is no program.</p></div>`
       : !ctx.m ? `<div class="card"><p style="margin:0 0 .6rem">This Sunday isn't planned yet, so there is nothing to preview.</p><button type="button" class="btn" id="pp-plan">Open the Sacrament Mtg page</button></div>`
-      : `<div class="pp-wrap"><iframe id="pp-frame" class="pp-frame" title="Program preview"></iframe></div>`}`;
+      : `<div class="pp-note hidden" id="pp-note"></div><div class="pp-wrap"><iframe id="pp-frame" class="pp-frame" title="Program preview"></iframe></div>`}`;
   panel.querySelector("#pp-prev").addEventListener("click", () => { offset--; render(); });
   panel.querySelector("#pp-next").addEventListener("click", () => { offset++; render(); });
   panel.querySelector("#pp-next0")?.addEventListener("click", () => { offset = 0; render(); });
@@ -102,5 +102,12 @@ function sizeFrame() {
   const stacked = frame.clientWidth < 2 * 4.25 * 96 * 0.62 && sheets > 1; // a phone: one above the other, full width
   const z = stacked ? Math.min(1, frame.clientWidth / (4.25 * 96 + 0.24 * 96)) : zoom;
   doc.body.style.zoom = String(z);
+  // a full week: the ward council was shortened to fit (people kept in the priority order) — say so here
+  setTimeout(() => {
+    const note = document.getElementById("pp-note"), cut = frame.contentDocument?.querySelector(".back .bk")?.dataset.councilShown;
+    if (!note) return;
+    note.classList.toggle("hidden", !cut);
+    if (cut) note.textContent = `This week's back page is full, so Ward Council is shortened to fit: ${cut} people print, in priority order (executive secretary, Elders Quorum, Relief Society, Young Women, Primary, bishopric).`;
+  }, 200);
   frame.style.height = Math.ceil(((stacked ? sheets : 1) * 11 * 96 + (stacked ? (sheets - 1) * 0.35 * 96 : 0) + 0.3 * 96) * z) + "px";
 }

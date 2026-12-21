@@ -2,17 +2,17 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1797829405";
-import { ctx, hasRole, can as canDo } from "./app.js?v=1797829405";
+import { db } from "./firebase-init.js?v=1797829855";
+import { ctx, hasRole, can as canDo } from "./app.js?v=1797829855";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1797829405";
-import { HYMNS } from "./hymns.js?v=1797829405";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797829405";
-import { watchActivities, programActivities, comingActivities } from "./activities.js?v=1797829405";
-import { fmtPhone } from "./phone.js?v=1797829405";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797829405";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1797829855";
+import { HYMNS } from "./hymns.js?v=1797829855";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797829855";
+import { watchActivities, programActivities, comingActivities } from "./activities.js?v=1797829855";
+import { fmtPhone } from "./phone.js?v=1797829855";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797829855";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -2599,12 +2599,17 @@ function councilList() {
     if (!org || /bishopric/i.test(org) || call.toLowerCase().includes(org.toLowerCase())) return call || org;
     return call ? `${org} ${call}` : org;
   };
+  // On a week when the back of the program is too full, the ward council is shortened rather than the page shrunk,
+  // keeping people in this order (Jordan, 2026-12-20): 1 executive secretary, 2 Elders Quorum, 3 Relief Society,
+  // 4 Young Women, 5 Primary, 6 bishopric, then everyone else.
+  const prio = (u) => { const org = String(u.organization || "").toLowerCase(), c = String(u.calling || "").toLowerCase(), both = org + " " + c;
+    return /exec/.test(c) ? 1 : /elder/.test(both) ? 2 : /relief/.test(both) ? 3 : /young women/.test(both) ? 4 : /primary/.test(both) ? 5 : /bishop/.test(both) || /^ward clerk$/.test(c) ? 6 : 7; };
   const rank = (u) => { const i = COUNCIL_ORDER.indexOf(String(u.organization || "").trim().toLowerCase()); return i < 0 ? COUNCIL_ORDER.length : i; };
   // within an organization: bishop / president, 1st counselor, 2nd counselor, secretary, clerk, then anyone else
   const lead = (u) => { const c = String(u.calling || "").trim().toLowerCase();
     return c === "bishop" ? 0 : /president/.test(c) && !/counselor|secretary/.test(c) ? 1 : /(1st|first)\s+counselor/.test(c) ? 2 : /(2nd|second)\s+counselor/.test(c) ? 3 : /counselor/.test(c) ? 4 : /secretary/.test(c) ? 5 : /clerk/.test(c) ? 6 : 7; };
   return [...councilPeople].sort((a, b) => rank(a) - rank(b) || lead(a) - lead(b) || (a.name || "").localeCompare(b.name || ""))
-    .map((u) => ({ name: u.name || "", title: title(u), phone: fmtPhone(u.phone) }));
+    .map((u) => ({ name: u.name || "", title: title(u), phone: fmtPhone(u.phone), prio: prio(u) }));
 }
 
 export function programCtx(date) {

@@ -4,13 +4,13 @@
 //   • Each coming Sunday's ordinary announcements — the same lines as on the Sacrament Mtg page
 //     (meetings/{date} → the "announcements" item), so a change in either place shows in both.
 // Rides on the Sacrament Mtg page's access.
-import { db } from "./firebase-init.js?v=1797829405";
-import { can, ctx } from "./app.js?v=1797829405";
+import { db } from "./firebase-init.js?v=1797829855";
+import { can, ctx } from "./app.js?v=1797829855";
 import { doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, comingSundayISO } from "./ui.js?v=1797829405";
-import { mainAnnDialog, cleanMain, youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797829405";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797829405";
-import { comingActivities } from "./activities.js?v=1797829405";
+import { openModal, closeModal, toast, esc, comingSundayISO } from "./ui.js?v=1797829855";
+import { mainAnnDialog, cleanMain, youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797829855";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797829855";
+import { comingActivities } from "./activities.js?v=1797829855";
 
 const ORG_SHORT = { "Relief Society": "RS", "Elders Quorum": "EQ" };
 const WEEKS = 8; // how many coming Sundays are listed
