@@ -1,0 +1,86 @@
+// Program page (2026-12-20): "Program" in the left menu opens a preview of the next Sunday's printed program —
+// front and back as they will print, built from the plan, the announcements, the activities and the birthdays.
+// "Next" = the coming Sunday that has a sacrament meeting; on a Sunday it becomes the following one at 2:00 pm.
+// Rides on the Sacrament Mtg page's access.
+import { goTab } from "./app.js?v=1797825988";
+import { esc, comingSundayISO } from "./ui.js?v=1797825988";
+import { programCtx, sundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797825988";
+import { buildProgramHtml, openProgramDialog, programSettings, DEFAULT_OPTS } from "./program.js?v=1797825988";
+
+let started = false, offset = 0; // offset: Sundays forward or back from the next program
+const dOf = (iso) => new Date(iso + "T12:00:00");
+const addDays = (iso, n) => { const d = dOf(iso); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+// the next Sunday that has a program (conference Sundays have none)
+function nextProgramDate() {
+  let d = comingSundayISO();
+  for (let i = 0; i < 8 && sundayAnnouncements(d).noMeeting; i++) d = addDays(d, 7);
+  return d;
+}
+const shown = () => { const p = document.getElementById("panel-program"); return p && !p.classList.contains("hidden"); };
+
+export function initProgramPage() {
+  if (started) return;
+  started = true;
+  onMeetingsChange(() => { if (shown()) render(); });
+  // the page is drawn when it is opened (so it is never stale), and again when a window over it closes
+  document.getElementById("main-tabs").addEventListener("click", (e) => { if (e.target.closest('[data-tab="program"]')) { offset = 0; setTimeout(render, 0); } });
+  new MutationObserver(() => { if (shown() && document.getElementById("modal-backdrop").classList.contains("hidden")) render(); })
+    .observe(document.getElementById("modal-backdrop"), { attributes: true, attributeFilter: ["class"] });
+  window.addEventListener("resize", () => { if (shown()) sizeFrame(); });
+  render();
+}
+
+function render() {
+  const panel = document.getElementById("panel-program");
+  if (!panel) return;
+  const next = nextProgramDate(), date = addDays(next, offset * 7);
+  const info = sundayAnnouncements(date), ctx = programCtx(date);
+  const long = dOf(date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
+  const opts = { ...DEFAULT_OPTS, ...programSettings.opts };
+  const hasBack = opts.backAnn || opts.backAct || opts.birthdays || opts.backCouncil;
+  panel.innerHTML = `
+    <div class="panel-head">
+      <div><h2>Program <span class="row-sub pp-when">· ${esc(long)}${offset === 0 ? ` <span class="pg-main-tag">Next</span>` : ""}</span></h2>
+        <p class="panel-sub">${esc(info.label || "")} — how it will print${hasBack ? ", front and back" : ""}. Updates as the plan changes.</p></div>
+      <div class="panel-actions">
+        <button type="button" class="btn" id="pp-prev" title="The Sunday before">‹</button>
+        ${offset !== 0 ? `<button type="button" class="btn" id="pp-next0">Next program</button>` : ""}
+        <button type="button" class="btn" id="pp-next" title="The Sunday after">›</button>
+        ${ctx.m && !info.noMeeting ? `<button type="button" class="btn btn-primary" id="pp-print">🖨 Print or change…</button>` : ""}
+      </div>
+    </div>
+    ${info.noMeeting ? `<div class="card"><p class="row-sub" style="margin:0">${esc(info.label)} — no sacrament meeting this Sunday, so there is no program.</p></div>`
+      : !ctx.m ? `<div class="card"><p style="margin:0 0 .6rem">This Sunday isn't planned yet, so there is nothing to preview.</p><button type="button" class="btn" id="pp-plan">Open the Sacrament Mtg page</button></div>`
+      : `<div class="pp-wrap"><iframe id="pp-frame" class="pp-frame" title="Program preview"></iframe></div>`}`;
+  panel.querySelector("#pp-prev").addEventListener("click", () => { offset--; render(); });
+  panel.querySelector("#pp-next").addEventListener("click", () => { offset++; render(); });
+  panel.querySelector("#pp-next0")?.addEventListener("click", () => { offset = 0; render(); });
+  panel.querySelector("#pp-plan")?.addEventListener("click", () => goTab("sacrament"));
+  panel.querySelector("#pp-print")?.addEventListener("click", () => openProgramDialog(programCtx(date)));
+  const frame = panel.querySelector("#pp-frame");
+  if (!frame) return;
+  // one copy of the front and one of the back, side by side (the printed sheet carries two of each)
+  const preview = `<style>
+    .bar { display: none !important; }
+    html, body { background: transparent !important; }
+    body { display: flex; flex-wrap: wrap; gap: .35in; justify-content: center; align-items: flex-start; padding: .12in; }
+    .sheet { width: 4.25in !important; grid-template-columns: 4.25in !important; margin: 0 !important; box-shadow: 0 2px 14px rgba(0,0,0,.16) !important; }
+    .sheet .prog + .prog { display: none; } .sheet .prog { border-right: none !important; }
+  </style>`;
+  frame.addEventListener("load", sizeFrame);
+  frame.srcdoc = buildProgramHtml(ctx, opts).replace("</head>", preview + "</head>");
+}
+
+// the two pages are 11in tall; shrink them to the room there is and size the frame to match
+function sizeFrame() {
+  const frame = document.getElementById("pp-frame");
+  const doc = frame?.contentDocument;
+  if (!doc?.body) return;
+  const sheets = doc.querySelectorAll(".sheet").length || 1;
+  const need = sheets * 4.25 * 96 + (sheets - 1) * 0.35 * 96 + 0.24 * 96; // both pages side by side
+  const zoom = Math.min(1, frame.clientWidth / need);
+  const stacked = frame.clientWidth < 2 * 4.25 * 96 * 0.62 && sheets > 1; // a phone: one above the other, full width
+  const z = stacked ? Math.min(1, frame.clientWidth / (4.25 * 96 + 0.24 * 96)) : zoom;
+  doc.body.style.zoom = String(z);
+  frame.style.height = Math.ceil(((stacked ? sheets : 1) * 11 * 96 + (stacked ? (sheets - 1) * 0.35 * 96 : 0) + 0.3 * 96) * z) + "px";
+}

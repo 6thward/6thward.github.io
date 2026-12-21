@@ -6,16 +6,16 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797825696";
+import { db } from "./firebase-init.js?v=1797825988";
 import { doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797825696";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797825696";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797825988";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797825988";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
 // topics and ward-business names never, announcements always at the bottom.
 // The only choice left is the optional line at the very bottom.
-const DEFAULT_OPTS = { footer: "", birthdays: true, backAnn: true, backAct: true, backCouncil: true }; // what goes on the back: birthdays (2026-12-13), announcements + activities + ward council (2026-12-20)
+export const DEFAULT_OPTS = { footer: "", birthdays: true, backAnn: true, backAct: true, backCouncil: true }; // what goes on the back: birthdays (2026-12-13), announcements + activities + ward council (2026-12-20)
 
 // ---- Pictures to choose from for the top of a program (2026-12-20) ----
 // A small library kept with the ward's settings (not in the app's code): settings/programPics { list: [{ id, name }] }

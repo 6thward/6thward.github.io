@@ -64,6 +64,16 @@ export function fmtTime(hhmm) {
   return m ? `${h12}:${String(m).padStart(2, "0")}${ampm}` : `${h12}${ampm}`;
 }
 
+// The Sunday that is "next" (2026-12-20): today on a Sunday morning, but once church is over — 2:00 pm —
+// it is the following Sunday. Used by the Sacrament Mtg page, the Program preview, Birthdays and Announcements.
+export const SUNDAY_ROLLOVER_HOUR = 14;
+export function comingSundayISO(now = new Date()) {
+  const d = new Date(now);
+  const add = d.getDay() === 0 ? (d.getHours() >= SUNDAY_ROLLOVER_HOUR ? 7 : 0) : 7 - d.getDay();
+  d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + add);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
 export function todayISO() {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;

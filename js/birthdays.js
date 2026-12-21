@@ -5,11 +5,11 @@
 // The ward "Birthday List" PDF is read in the browser; only first name, last name and day are kept — phone
 // numbers and addresses are dropped, and the PDF itself is not stored.
 // Shown to anyone with the Sacrament Mtg page; changed by anyone who can edit it.
-import { db } from "./firebase-init.js?v=1797825696";
-import { ctx, can } from "./app.js?v=1797825696";
+import { db } from "./firebase-init.js?v=1797825988";
+import { ctx, can } from "./app.js?v=1797825988";
 import { doc, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc } from "./ui.js?v=1797825696";
-import { MONTHS, parseBirthdayPages, weekBirthdays, birthdayCount, addDays } from "./birthday-core.js?v=1797825696";
+import { openModal, closeModal, toast, esc, comingSundayISO } from "./ui.js?v=1797825988";
+import { MONTHS, parseBirthdayPages, weekBirthdays, birthdayCount, addDays } from "./birthday-core.js?v=1797825988";
 
 const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs"; // loaded only when a PDF is picked
 const PDFJS_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
@@ -43,11 +43,7 @@ export function programBirthdays(sundayISO) {
 
 const dayLabel = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 const md = (iso) => new Date(iso + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
-function upcomingSunday() {
-  const d = new Date(); d.setHours(12, 0, 0, 0);
-  if (d.getDay() !== 0) d.setDate(d.getDate() + (7 - d.getDay()));
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
+const upcomingSunday = () => comingSundayISO(); // rolls to the following Sunday at 2:00 pm on a Sunday
 
 export function initBirthdays() {
   if (started) return;

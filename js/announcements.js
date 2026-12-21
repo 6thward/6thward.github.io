@@ -4,13 +4,13 @@
 //   • Each coming Sunday's ordinary announcements — the same lines as on the Sacrament Mtg page
 //     (meetings/{date} → the "announcements" item), so a change in either place shows in both.
 // Rides on the Sacrament Mtg page's access.
-import { db } from "./firebase-init.js?v=1797825696";
-import { can } from "./app.js?v=1797825696";
+import { db } from "./firebase-init.js?v=1797825988";
+import { can } from "./app.js?v=1797825988";
 import { doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, todayISO } from "./ui.js?v=1797825696";
-import { mainAnnDialog, cleanMain } from "./program.js?v=1797825696";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797825696";
-import { comingActivities } from "./activities.js?v=1797825696";
+import { openModal, closeModal, toast, esc, comingSundayISO } from "./ui.js?v=1797825988";
+import { mainAnnDialog, cleanMain } from "./program.js?v=1797825988";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797825988";
+import { comingActivities } from "./activities.js?v=1797825988";
 
 const WEEKS = 8; // how many coming Sundays are listed
 let main = [], started = false;
@@ -19,7 +19,7 @@ const dOf = (iso) => new Date(iso + "T12:00:00");
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const md = (s) => dOf(s).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 const comingSundays = () => {
-  const d = dOf(todayISO()); d.setDate(d.getDate() + ((7 - d.getDay()) % 7));
+  const d = dOf(comingSundayISO());
   return Array.from({ length: WEEKS }, (_, i) => { const x = new Date(d); x.setDate(d.getDate() + 7 * i); return iso(x); });
 };
 const where = (a) => (a.front && a.back ? "front and back" : a.front ? "front" : "with the announcements");

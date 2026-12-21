@@ -3110,3 +3110,10 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 .list-row-activity { background: var(--violet-soft); border-radius: 8px; }
 .dv-activity { background: var(--violet-soft); border-color: #cfc5ec; color: #3f3378; cursor: pointer; }
 .dv-item-activity { border-left-color: var(--violet); }
+/* Program preview page (2026-12-20) */
+.side .tab.tab-subhead { font-size: .84rem; font-weight: 600; color: rgba(255,255,255,.78); padding-top: .26rem; padding-bottom: .22rem; }
+.side .tab.tab-subhead::after { content: " ›"; opacity: .6; }
+.side .tab.tab-subhead.active { color: #fff; }
+.pp-when { font-weight: 400; font-size: .95rem; } .pp-when .pg-main-tag { vertical-align: middle; }
+.pp-wrap { background: #e9ecef; border: 1px solid var(--line); border-radius: var(--radius); padding: .6rem; }
+.pp-frame { display: block; width: 100%; height: 60vh; border: 0; background: transparent; }
