@@ -18,18 +18,19 @@
 //   plan[]     — the plan, as dated notes { id, at, text, by } (2026-10-11)
 
 // Same privacy as the rest of this page: only the bishop and people given Self-Reliance.
-import { db } from "./firebase-init.js?v=1797870608";
-import { ctx, can, goTab } from "./app.js?v=1797870608";
+import { db } from "./firebase-init.js?v=1797871314";
+import { ctx, can, goTab } from "./app.js?v=1797871314";
 import {
   collection, onSnapshot, doc, addDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { uploadAttachment, fetchAttachment, openAttachment, deleteAttachment, fmtBytes, fileIcon, MAX_ATTACH_BYTES, ATTACH_ACCEPT } from "./files.js?v=1797870608";
-import { notesHtml, toggleTodoLine, handleNoteKeys, toolbarHtml, wireToolbar, plainLine, inlineFmt } from "./notes.js?v=1797870608";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1797870608";
+import { uploadAttachment, fetchAttachment, openAttachment, deleteAttachment, fmtBytes, fileIcon, MAX_ATTACH_BYTES, ATTACH_ACCEPT } from "./files.js?v=1797871314";
+import { notesHtml, toggleTodoLine, handleNoteKeys, toolbarHtml, wireToolbar, plainLine, inlineFmt } from "./notes.js?v=1797871314";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1797871314";
 import {
   INC, EXP, QA, parseCsv, mapResponses, personKey, respTotals, fmtUsd, isBlank, writeupSections,
   parseBudgetCsv, parseMoney, budgetTotals, fmtUsdC,
-} from "./sr-import.js?v=1797870608";
+} from "./sr-import.js?v=1797871314";
+import { suggestRequest } from "./sr-suggest.js?v=1797871314";
 
 let mount = null, cases = [], started = false, openId = null, openRi = null;
 let loaded = null, markLoaded = null; // resolves once the cards have arrived (for opening one from another page)
@@ -293,11 +294,26 @@ const planDate = (p) => { const d = p.submittedAt?.toDate?.() || (p.submittedAt 
 const plansOf = (c) => { const k = personKey(c.name, c.email), kn = personKey(c.name, ""); return appPlans.filter((p) => p.complete !== false && [k, kn].includes(personKey(p.name, p.email)) || (p.complete !== false && personKey(p.name, "") === kn)); };
 const filledDates = (c) => [...new Set([...(c.responses || []).map((r) => r.at), ...plansOf(c).map(planDate)].filter(Boolean).map((d) => new Date(d)).filter((d) => !isNaN(d)).map((d) => d.toISOString()))].sort().reverse(); // newest first
 const formFilled = (c) => filledDates(c).length > 0;
+const ASSIGN = ["Relief Society", "Elders Quorum"]; // who a person is assigned to (srCases.assignedTo)
+// What they wrote the last time they filled it out — the words a request is suggested from (2026-12-21)
+const iso2 = (d) => { const x = d ? new Date(d) : null; return x && !isNaN(x) ? x.toISOString() : ""; };
+const lastWords = (c) => [...(c.responses || []).map((r) => ({ at: iso2(r.at), text: r.raw?.needs || "" })), ...plansOf(c).map((p) => ({ at: planDate(p), text: p.needsNow || "" }))]
+  .filter((x) => x.at).sort((a, b) => b.at.localeCompare(a.at))[0] || null;
+// a suggestion shows while there is no open request, nothing was logged since that form, and it has not been dismissed
+const suggestionFor = (c) => { const w = lastWords(c); if (!w || !String(w.text).trim() || openRequests(c).length || c.suggestSkip === w.at) return null;
+  if (requestsOf(c).some((q) => iso2(q.at) >= w.at)) return null;
+  return { ...w, ...suggestRequest(w.text) }; };
+const SUG_SHORT = { food: "Food", goods: "Goods", financial: "Financial" }; // short, so the Confirm button always fits beside it
+const sugLabel = (sg) => sg.types.map((t) => `${SUG_SHORT[t.type] || reqTypeLabel(t.type)}${t.amount ? " " + fmtUsd(t.amount) : ""}`).join(" · ");
+const sugHtml = (sg, id, ed) => (sg.vague
+  ? `<span class="src-vague" title="${esc(sg.text)}">Not specific</span><span class="src-sug-words">“${esc(plainLine(sg.text))}”</span>${ed && id ? `<button type="button" class="src-sugbtn" data-sugno="${id}" title="Dismiss">✕</button>` : ""}`
+  : `<span class="src-sug" title="${esc(sg.text)}">Suggested</span><span class="src-sug-lbl" title="${esc(sugLabel(sg))} — from: ${esc(sg.text)}">${esc(sugLabel(sg))}</span>${ed && id ? `<button type="button" class="src-sugbtn src-sugok" data-sugok="${id}" title="Make this their request">✓ Confirm</button><button type="button" class="src-sugbtn" data-sugno="${id}" title="Dismiss the suggestion">✕</button>` : ""}`);
 function renderTable(grid, openRows, closedRows) {
   const ed = editor(), q = filter.q.trim().toLowerCase();
   // Style C (Jordan's pick, 2026-12-21): one slim line a person; a thin bar on the left is the status — green open,
   // amber still waiting on the form, grey closed — so there are no pills and the request gets the room.
   const amt = (x) => (reqType(x.type) === "financial" && x.amount != null && x.amount !== "" ? ` · ${fmtUsd(Number(x.amount))}` : "");
+  const reqHtml = (list) => list.map((x) => `${reqTypeLabel(x.type) ? `<b class="src-rtype src-rt-${reqType(x.type)}">${esc(reqTypeLabel(x.type))}</b> ` : ""}${esc(plainLine(x.text || ""))}${esc(amt(x))}`).join(`<span class="src-rsep"> · </span>`);
   const reqText = (x) => `${reqTypeLabel(x.type) ? reqTypeLabel(x.type) + " — " : ""}${plainLine(x.text || "")}${amt(x)}`;
   const decided = (c) => requestsOf(c).filter((x) => x.status !== "open" && (x.outcome || x.decisionNote)).sort((x, y) => String(y.closedAt || y.at).localeCompare(String(x.closedAt || x.at)))[0];
   const row = (c) => { const st = statusOf(c), dates = filledDates(c), opens = openRequests(c), last = requestsOf(c)[0], dec = decided(c), files = c.files || [], wu = writeupsOf(c)[0];
@@ -307,15 +323,23 @@ function renderTable(grid, openRows, closedRows) {
       : ed ? `<button type="button" class="src-sentbtn${c.formSentAt ? " on" : ""}" data-sent="${c.id}" title="${c.formSentAt ? "Form sent " + esc(fmtDay(c.formSentAt)) + " — click to clear" : "Click when the form link has been sent"}">${c.formSentAt ? `sent ${esc(fmtShort(c.formSentAt))}` : "mark sent"}</button>`
         : `<i>${c.formSentAt ? `sent ${esc(fmtShort(c.formSentAt))}` : "not yet"}</i>`;
     const reqs = opens.length ? opens.map(reqText).join("  ·  ") : last ? reqText(last) : "";
+    const sg = suggestionFor(c);
     const decTxt = dec ? `${dec.outcome === "declined" ? "Declined" : dec.outcome === "accepted" ? "Accepted" : "Decided"}${dec.decisionNote ? " — " + plainLine(dec.decisionNote) : ""}` : "";
+    // Jordan, 2026-12-21: the kind of request first, who it is assigned to (Relief Society / Elders Quorum), a headline
+    // from the write-up, the status with what we helped with, and a paperclip when documents are attached
+    const assign = ASSIGN.includes(c.assignedTo) ? c.assignedTo : "";
+    const wuLine = wu ? wuSummary(wu) : "";
     return `<div class="src-tr src-rail-${rail}" data-id="${c.id}" tabindex="0" title="Click for everything on ${esc(displayName(c))}">
       <span class="src-tb-name">${esc(displayName(c))}</span>
       <span class="src-tb-date" data-l="Filled out">${filled}</span>
-      <span class="src-tb-req${opens.length ? "" : " src-tb-old"}" data-l="Requesting" title="${esc(reqs)}">${reqs ? esc(reqs) : `<i>No request</i>`}</span>
-      <span class="src-tb-dec" data-l="Decision" title="${esc(decTxt)}">${decTxt ? `<b class="src-dec-${dec.outcome === "declined" ? "no" : "yes"}">${esc(decTxt.split(" — ")[0])}</b>${decTxt.includes(" — ") ? esc(" — " + decTxt.split(" — ").slice(1).join(" — ")) : ""}` : ""}</span>
-      <span class="src-tb-link">${files.length ? `<button type="button" class="src-lnk" data-docs="${c.id}" title="Documents: ${esc(files.map((f) => f.name).join(", "))}">📎 ${files.length}</button>` : ""}${wu ? `<button type="button" class="src-lnk" data-wu="${c.id}" title="Read the write-up${wu.by ? " by " + esc(wu.by) : ""}${wu.at ? " · " + esc(fmtDay(wu.at)) : ""}">📝</button>` : ""}</span>
+      ${sg ? `<span class="src-tb-req src-tb-sug" data-l="Request">${sugHtml(sg, c.id, ed)}</span>`
+        : `<span class="src-tb-req${opens.length ? "" : " src-tb-old"}" data-l="Request" title="${esc(reqs)}">${reqs ? reqHtml(opens.length ? opens : [last]) : `<i>No request</i>`}</span>`}
+      <span class="src-tb-asg" data-l="Assigned">${ed ? `<select class="src-assign${assign ? " src-asg-" + (assign === "Relief Society" ? "rs" : "eq") : ""}" data-assign="${c.id}" title="Who is helping this person">${["", ...ASSIGN].map((o) => `<option value="${esc(o)}"${o === assign ? " selected" : ""}>${o || "—"}</option>`).join("")}</select>` : assign ? `<span class="src-asg-${assign === "Relief Society" ? "rs" : "eq"}">${esc(assign)}</span>` : ""}</span>
+      <span class="src-tb-wu" data-l="Write-up">${wu ? `<button type="button" class="src-lnk src-wulnk" data-wu="${c.id}" title="Read the write-up${wu.by ? " by " + esc(wu.by) : ""}${wu.at ? " · " + esc(fmtDay(wu.at)) : ""}">📝 ${esc(wuLine || "Read")}</button>` : ""}</span>
+      <span class="src-tb-dec" data-l="Status" title="${esc(decTxt)}"><b class="src-stw-${st}">${st === "closed" ? "Closed" : "Open"}</b>${decTxt ? ` · <span class="src-dec-${dec.outcome === "declined" ? "no" : "yes"}">${esc(decTxt.split(" — ")[0])}</span>${decTxt.includes(" — ") ? esc(" — " + decTxt.split(" — ").slice(1).join(" — ")) : ""}` : ""}</span>
+      <span class="src-tb-link">${files.length ? `<button type="button" class="src-lnk" data-docs="${c.id}" title="Documents: ${esc(files.map((f) => f.name).join(", "))}">📎${files.length > 1 ? " " + files.length : ""}</button>` : ""}</span>
     </div>`; };
-  const head = `<div class="src-tr src-th"><span>Name</span><span>Filled out</span><span>Requesting</span><span>Decision</span><span>Docs · write-up</span></div>`;
+  const head = `<div class="src-tr src-th"><span>Name</span><span>Filled out</span><span>Request</span><span>Assigned</span><span>Write-up</span><span>Status · what we helped with</span><span title="Documents attached">📎</span></div>`;
   const key = `<div class="src-railkey"><span><i class="k-open"></i>Open</span><span><i class="k-wait"></i>Waiting on the form</span><span><i class="k-closed"></i>Closed</span></div>`;
   const all = [...openRows, ...closedRows], done = all.filter(formFilled), waiting = all.filter((c) => !formFilled(c));
   // plans that came in through the form link and match no card yet
@@ -324,9 +348,10 @@ function renderTable(grid, openRows, closedRows) {
   const looseRow = (p) => `<div class="src-tr src-rail-open src-tr-plan" data-plan="${esc(p.id)}" tabindex="0" title="Click to read the plan they sent in">
       <span class="src-tb-name">${esc(p.name || "—")}${p.spouse ? ` & ${esc(p.spouse)}` : ""}</span>
       <span class="src-tb-date" data-l="Filled out">${esc(fmtShort(planDate(p)))}</span>
-      <span class="src-tb-req src-tb-old" data-l="Requesting"><i>No card yet — open the plan to read it</i></span>
-      <span class="src-tb-dec" data-l="Decision"></span>
-      <span class="src-tb-link">${(p.files || []).length ? `<span class="src-lnk-plain">📎 ${(p.files || []).length}</span>` : ""}</span></div>`;
+      <span class="src-tb-req src-tb-sug" data-l="Request">${String(p.needsNow || "").trim() ? sugHtml({ text: p.needsNow, ...suggestRequest(p.needsNow) }, "", false) : `<i>Open the plan to read it</i>`}</span>
+      <span class="src-tb-asg"></span><span class="src-tb-wu"></span>
+      <span class="src-tb-dec" data-l="Status"><i>No card yet</i></span>
+      <span class="src-tb-link">${(p.files || []).length ? `<span class="src-lnk-plain">📎${(p.files || []).length > 1 ? " " + (p.files || []).length : ""}</span>` : ""}</span></div>`;
   // most recent first (Jordan, 2026-12-21): by the latest day they filled it out — open and closed together, and the
   // plans with no card in among them; the ones still waiting go by the day the form was sent, else the day the card was started
   const filledRows = [...done.map((c) => ({ k: filledDates(c)[0], h: row(c) })), ...loose.map((p) => ({ k: planDate(p), h: looseRow(p) }))].sort((x, y) => String(y.k).localeCompare(String(x.k))).map((x) => x.h).join("");
@@ -343,6 +368,21 @@ function renderTable(grid, openRows, closedRows) {
     const c = cases.find((x) => x.id === b.dataset.sent); if (!c) return;
     try { await updateDoc(doc(db, "srCases", c.id), { formSentAt: c.formSentAt ? "" : new Date().toISOString(), updatedAt: serverTimestamp() }); toast(c.formSentAt ? "Marked not sent" : "Marked sent today"); }
     catch (err) { toast("Couldn't save: " + (err.code || err.message)); } }));
+  // who is helping: Relief Society or Elders Quorum
+  grid.querySelectorAll("[data-assign]").forEach((sel) => { sel.addEventListener("click", (e) => e.stopPropagation());
+    sel.addEventListener("change", async () => { try { await updateDoc(doc(db, "srCases", sel.dataset.assign), { assignedTo: sel.value, updatedAt: serverTimestamp() }); toast(sel.value ? `Assigned to the ${sel.value}` : "Not assigned"); }
+      catch (err) { toast("Couldn't save: " + (err.code || err.message)); } }); });
+  // a suggested request: ✓ makes it the person's open request (one for each kind suggested); ✕ puts the suggestion away
+  grid.querySelectorAll("[data-sugok]").forEach((b) => b.addEventListener("click", async (e) => { e.stopPropagation();
+    const c = cases.find((x) => x.id === b.dataset.sugok), sg = c && suggestionFor(c); if (!sg || !sg.types.length) return;
+    const words = plainLine(sg.text), text = words.length > 160 ? words.slice(0, 158) + "…" : words;
+    const list = [...requestsOf(c).map((q) => (q.id === "legacy" ? { ...q, id: "q" + Date.now().toString(36) + "old" } : q)),
+      ...sg.types.map((t, i) => ({ id: "q" + Date.now().toString(36) + i + Math.random().toString(36).slice(2, 5), at: sg.at, text, by: "From their form", type: t.type, amount: t.type === "financial" && t.amount ? t.amount : null, status: "open" }))];
+    try { await updateDoc(doc(db, "srCases", c.id), { requests: list, requested: text, status: "open", closedAt: "", updatedAt: serverTimestamp() }); toast(sg.types.length > 1 ? `${sg.types.length} requests added` : "Request added"); }
+    catch (err) { toast("Couldn't save: " + (err.code || err.message)); } }));
+  grid.querySelectorAll("[data-sugno]").forEach((b) => b.addEventListener("click", async (e) => { e.stopPropagation();
+    const c = cases.find((x) => x.id === b.dataset.sugno), w = c && lastWords(c); if (!w) return;
+    try { await updateDoc(doc(db, "srCases", c.id), { suggestSkip: w.at, updatedAt: serverTimestamp() }); } catch (err) { toast("Couldn't save: " + (err.code || err.message)); } }));
   // Documents: the card, at its Documents section. Write-up: the specialist's newest summary, on its own.
   grid.querySelectorAll("[data-docs]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); openCase(b.dataset.docs, undefined, { focus: "docs" }); }));
   grid.querySelectorAll("[data-wu]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); const c = cases.find((x) => x.id === b.dataset.wu); if (c) showWriteup(c); }));

@@ -1,14 +1,16 @@
 // Public Self-Reliance Plan form (2026-09-27): selfreliance.html?k=TOKEN
 // No sign-in. The link's token must be an active srLinks doc; the answers
 // are written once and can't be read back by the public.
-import { db } from "./firebase-init.js?v=1797870608";
+import { db } from "./firebase-init.js?v=1797871314";
 import {
   doc, getDoc, setDoc, updateDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {
   INCOME, EXPENSES, OTHER_EXPENSE_ROWS, REDUCE_ROWS, PLAN_ROWS, FILE_KINDS,
   MAX_FILES_PER_KIND, MAX_FILE_BYTES, ACCEPT, money, fmtMoney, fmtBytes, totals, newId, uploadFile, chunkCount,
-} from "./sr-shared.js?v=1797870608";
+} from "./sr-shared.js?v=1797871314";
+
+import { suggestRequest } from "./sr-suggest.js?v=1797871314";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const DRAFT_KEY = "sr-draft";
@@ -53,7 +55,8 @@ export async function initForm(mount, token) {
       <div class="sr-card">
         <h2><span class="sr-step">Step 1</span> What are my needs?</h2>
         <p class="sr-help">Right-now needs might be food, clothing, housing, or medical or emotional care. Longer-term needs might be education or better work.</p>
-        <label class="sr-field"><span>Needs right now</span><textarea name="needsNow" rows="4"></textarea></label>
+        <label class="sr-field"><span>What would help most right now?</span><textarea name="needsNow" rows="4"></textarea></label>
+        <p class="sr-nudge" id="sr-nudge" hidden>To help your leaders act quickly, name what you need and about how much — for example: groceries for two weeks, this month’s rent ($850), or a bed for a child.</p>
         <label class="sr-field"><span>Longer-term needs</span><textarea name="needsLater" rows="3"></textarea></label>
       </div>
 
@@ -139,6 +142,10 @@ export async function initForm(mount, token) {
     mount.querySelector("#sr-t-reduce").textContent = fmtMoney(t.reduce);
   };
   form.addEventListener("input", () => { recalc(); saveDraft(form); });
+  // a gentle prompt when the answer does not say what is needed (Jordan, 2026-12-21) — it never stops them from sending
+  const needsBox = form.querySelector('[name="needsNow"]'), nudge = form.querySelector("#sr-nudge");
+  const nudgeNow = () => { const t = needsBox.value.trim(); nudge.hidden = !(t.split(/\s+/).length >= 2 && suggestRequest(t).vague); };
+  needsBox.addEventListener("input", nudgeNow); needsBox.addEventListener("blur", nudgeNow); nudgeNow();
   recalc();
 
   // tidy money on blur: "1,200" → 1200.00

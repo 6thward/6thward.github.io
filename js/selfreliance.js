@@ -1,16 +1,16 @@
 // Self-Reliance page (2026-09-27) — who has sent in a Self-Reliance Plan, and
 // what they answered. Only the bishop and people given this page can open
 // it; the rules enforce that, not just the menu.
-import { db } from "./firebase-init.js?v=1797870608";
-import { ctx, can } from "./app.js?v=1797870608";
+import { db } from "./firebase-init.js?v=1797871314";
+import { ctx, can } from "./app.js?v=1797871314";
 import {
   collection, onSnapshot, doc, getDocs, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { initCases, setAppPlans } from "./sr-cases.js?v=1797870608";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1797870608";
+import { initCases, setAppPlans } from "./sr-cases.js?v=1797871314";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1797871314";
 import {
   INCOME, EXPENSES, FILE_KINDS, fmtMoney, fmtBytes, money, totals, newId, formLink, fetchFile,
-} from "./sr-shared.js?v=1797870608";
+} from "./sr-shared.js?v=1797871314";
 
 let plans = [];
 let links = [];
@@ -135,7 +135,7 @@ function planHtml(p) {
         </div>
       </div>
       <div class="sr-sec"><h4><span class="sr-step-tag">Step 1</span> Needs</h4>
-        <div class="sr-q">Right now</div><div class="sr-a">${para(p.needsNow)}</div>
+        <div class="sr-q">What would help most right now</div><div class="sr-a">${para(p.needsNow)}</div>
         <div class="sr-q">Longer term</div><div class="sr-a">${para(p.needsLater)}</div>
       </div>
       <div class="sr-sec"><h4><span class="sr-step-tag">Step 2</span> Income and expenses <span class="row-sub">(monthly)</span></h4>
