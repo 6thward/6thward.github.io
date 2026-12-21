@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797836464";
+import { db } from "./firebase-init.js?v=1797836899";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1797836464";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797836464";
+import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1797836899";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797836899";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -296,6 +296,11 @@ export function watchOrgAnnouncements(fn) {
 //   allowed   who this person may write for (annOrgsAllowed)     startOn   who a new one starts on ("" = choose)
 //   onClose   runs after it closes, whichever way                rerun     an archived one being used again
 //   startDated  a new one starts with "This happens on a date" ticked
+// Up to three activities can be banners on one Sunday (Jordan, 2026-12-21). activities.js tells this form which banners a
+// Sunday already has (program.js cannot import it — it imports this file).
+export const BANNER_MAX = 3;
+let bannerCounter = () => [];
+export const setBannerCounter = (fn) => { bannerCounter = fn; };
 // an organization as its coloured pill (the form's "For" drop-down)
 const orgPill = (o) => `<span class="ya-pill on${o === ANN_WARD ? " ya-pill-ward" : ""}"${ORG_PILL[o] ? ` style="--org:${ORG_PILL[o]}"` : ""}>${esc(o === ANN_WARD ? "The whole ward" : o)}</span>`;
 export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onClose = null, rerun = false, act = null, startDated = false) {
@@ -408,11 +413,17 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
   const printSundays = () => { const out = []; if (!dateEl.value || !fromEl.value) return out;
     const today0 = iso(new Date()); // Sundays already gone are not offered
     for (let d = sunBefore(fromEl.value), n = 0; d <= lastDay() && n < 26; d = plus(d, 7), n++) if (d >= today0) out.push(d); return out; };
+  const isFull = (d) => bannerCounter(d, act?.id || "").length >= BANNER_MAX; // that Sunday already has three other banners
   const drawBanner = () => { const box = $("#ya-bweeks"); if (!box) return;
     const on = $("#ya-banner").checked && !$("#ya-banner").disabled && isDated(), suns = printSundays();
     box.classList.toggle("hidden", !on || !suns.length); if (!on) return;
     const md2 = (d) => dOf(d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-    box.innerHTML = `<span class="ya-bweeks-l">Banner on</span><button type="button" class="chip${bannerAll ? " active" : ""}" data-ball>Every Sunday</button>${suns.map((d) => `<button type="button" class="chip${!bannerAll && bannerSet.has(d) ? " active" : ""}" data-bday="${d}">${esc(md2(d))}</button>`).join("")}`;
+    const fullDays = suns.filter(isFull), list2 = (l) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l[l.length - 1]}` : l[0] || "");
+    const names = [...new Set(fullDays.flatMap((d) => bannerCounter(d, act?.id || "")))];
+    box.innerHTML = `<span class="ya-bweeks-l">Banner on</span><button type="button" class="chip${bannerAll ? " active" : ""}" data-ball>Every Sunday</button>${suns.map((d) => (isFull(d)
+      ? `<button type="button" class="chip ya-bfull" disabled title="This Sunday already has ${BANNER_MAX} banners">${esc(md2(d))}</button>`
+      : `<button type="button" class="chip${!bannerAll && bannerSet.has(d) ? " active" : ""}" data-bday="${d}">${esc(md2(d))}</button>`)).join("")}${fullDays.length
+      ? `<div class="ya-bwarn"><b>${esc(list2(fullDays.map(md2)))} already ${fullDays.length > 1 ? "have" : "has"} ${BANNER_MAX} banners</b> (${esc(names.join(", "))}). This one will print as a normal calendar line ${fullDays.length === suns.length ? "every Sunday" : fullDays.length > 1 ? "on those Sundays" : "that Sunday"}.</div>` : ""}`;
     box.querySelector("[data-ball]").addEventListener("click", () => { bannerAll = true; bannerSet.clear(); drawBanner(); });
     box.querySelectorAll("[data-bday]").forEach((b) => b.addEventListener("click", () => { const d = b.dataset.bday;
       bannerAll = false; if (bannerSet.has(d)) bannerSet.delete(d); else bannerSet.add(d);
@@ -474,7 +485,10 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
           rec.until = u;
         }
         if (canMain) { rec.feature = $("#ya-feature").value || "";
-          rec.bannerOn = rec.feature === "activity" && !bannerAll ? [...bannerSet].filter((d) => printSundays().includes(d)).sort() : []; }
+          // the Sundays it is a banner: none listed = every Sunday it prints; a Sunday that already has three is left out
+          const open = printSundays().filter((d) => !isFull(d)), anyFull = open.length < printSundays().length;
+          rec.bannerOn = rec.feature !== "activity" ? [] : bannerAll ? (anyFull ? open : []) : [...bannerSet].filter((d) => open.includes(d)).sort();
+          if (rec.feature === "activity" && anyFull && !rec.bannerOn.length) rec.feature = ""; } // every Sunday is full: a normal line
         const ref = doc(db, "activities", act?.id || newId());
         if (act && !canMain) await updateDoc(ref, rec); // a leader: how it shows (banner / temple box) stays as the bishopric set it
         else await setDoc(ref, canMain ? rec : { ...rec, feature: "" });
@@ -817,10 +831,18 @@ function backPage({ ann, acts, weeks, council, mainBox = "", youth = [] }) {
   // page, and the next ward temple day in a box with a small drawing of the St. George Temple.
   const when = (a) => (a.sessions?.length ? `${sessionSpan(a.sessions, true)} · ${sessionLabels(a.sessions).join(", ")}`
     : dOf(a.date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) + (a.time ? " · " + fmtTime(a.time) : ""));
-  const banner = acts.find((a) => a.feature === "activity"), temple = acts.find((a) => a.feature === "temple");
-  acts = acts.filter((a) => (a !== banner && a !== temple) || a.inWindow); // highlighted on top, and still listed under On the Calendar for the Sundays it would normally print (Jordan, 2026-12-20)
+  // Up to three banners (Jordan, 2026-12-21; the soonest first): one is the full-width banner; two sit side by side; with
+  // three the first is the full-width one with its extra line and the second and third are squares under it without theirs.
+  const banners = acts.filter((a) => a.feature === "activity").slice(0, BANNER_MAX), banner = banners[0], temple = acts.find((a) => a.feature === "temple");
+  const whenShort = (a) => (a.sessions?.length ? sessionSpan(a.sessions, true) : dOf(a.date).toLocaleDateString("en-US", { weekday: "short", month: "long", day: "numeric" }) + (a.time ? " · " + fmtTime(a.time) : ""));
+  const kicker = (a) => (a.org && a.org !== "Ward" ? a.org : "Ward Activity");
+  const bigBan = (a) => `<div class="bk-ban"><div class="bk-ban-k">${esc(kicker(a))}</div><div class="bk-ban-t">${esc(a.title)}</div><div class="bk-ban-w">${esc(when(a))}</div>${a.place || a.note ? `<div class="bk-ban-n">${esc([a.place, a.note].filter(Boolean).join(" · "))}</div>` : ""}</div>`;
+  const square = (a, extra) => `<div class="bk-ban"><div class="bk-ban-k">${esc(kicker(a))}</div><div class="bk-ban-t">${esc(a.title)}</div><div class="bk-ban-w">${esc(whenShort(a))}</div>${extra && a.place ? `<div class="bk-ban-n">${esc(a.place)}</div>` : ""}</div>`;
+  const bannerHtml = banners.length === 1 ? bigBan(banner) : banners.length === 2 ? `<div class="bk-ban2">${banners.map((a) => square(a, true)).join("")}</div>`
+    : banners.length === 3 ? `${bigBan(banner)}<div class="bk-ban2">${banners.slice(1).map((a) => square(a, false)).join("")}</div>` : "";
+  acts = acts.filter((a) => (!banners.includes(a) && a !== temple) || a.inWindow); // highlighted on top, and still listed under On the Calendar for the Sundays it would normally print (Jordan, 2026-12-20)
   if (banner || temple) parts.push(`<div class="bk-s bk-feat">
-      ${banner ? `<div class="bk-ban"><div class="bk-ban-k">${esc(banner.org && banner.org !== "Ward" ? banner.org : "Ward Activity")}</div><div class="bk-ban-t">${esc(banner.title)}</div><div class="bk-ban-w">${esc(when(banner))}</div>${banner.place || banner.note ? `<div class="bk-ban-n">${esc([banner.place, banner.note].filter(Boolean).join(" · "))}</div>` : ""}</div>` : ""}
+      ${bannerHtml}
       ${temple ? `<div class="bk-temple">${TEMPLE_SVG}<div class="bk-temple-x"><div class="bk-temple-h">${esc(temple.title || "Ward Temple Day")}</div><div class="bk-temple-w">${esc(when(temple))}</div>${temple.place || temple.note ? `<div class="bk-temple-n">${esc([temple.place, temple.note].filter(Boolean).join(" · "))}</div>` : ""}</div></div>` : ""}
     </div>`);
   // Relief Society, Elders Quorum and Primary lines join the one Announcements list, each led by a small tag
@@ -1058,7 +1080,10 @@ export function buildProgramHtml(ctx, opts = {}) {
   .bk-ban-w { font-size: 11pt; font-weight: 700; }
   .bk-ban-n { font-size: 9.5pt; margin-top: .04in; line-height: 1.3; }
   .bk-temple { display: flex; align-items: center; gap: .14in; border: 1.5px solid #222; padding: .1in .14in; }
-  .bk-ban + .bk-temple { margin-top: .14in; }
+  .bk-ban + .bk-temple, .bk-ban2 + .bk-temple { margin-top: .14in; }
+  .bk-ban2 { display: grid; grid-template-columns: 1fr 1fr; gap: .09in; } .bk-ban + .bk-ban2 { margin-top: .09in; }
+  .bk-ban2 .bk-ban { padding: .1in .08in .11in; } .bk-ban2 .bk-ban-k { font-size: 8pt; letter-spacing: .1em; }
+  .bk-ban2 .bk-ban-t { font-size: 13pt; margin: .03in 0 .04in; } .bk-ban2 .bk-ban-w { font-size: 9pt; } .bk-ban2 .bk-ban-n { font-size: 8.5pt; margin-top: .03in; }
   .bk-temple-i { flex: none; width: .74in; height: .87in; }
   .bk-temple-h { font-variant: small-caps; letter-spacing: .09em; font-weight: 700; font-size: 13pt; line-height: 1.15; }
   .bk-temple-w { font-size: 10.5pt; font-weight: 700; margin-top: .02in; }

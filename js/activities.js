@@ -3,11 +3,11 @@
 // before it (1–4, set on each activity; 2 unless changed), with no one having to retype it.
 //   activities/{id}  { org, title, date: "YYYY-MM-DD", time: "HH:MM" | "", place, note, weeks: 1–4, by, updatedMs }
 // Shown to anyone given the Activities page; the Sacrament page reads it for the program.
-import { db } from "./firebase-init.js?v=1797836464";
-import { ctx, can } from "./app.js?v=1797836464";
+import { db } from "./firebase-init.js?v=1797836899";
+import { ctx, can } from "./app.js?v=1797836899";
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, todayISO, comingSundayISO, cleanSessions } from "./ui.js?v=1797836464";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797836464";
+import { openModal, closeModal, toast, esc, fmtTime, todayISO, comingSundayISO, cleanSessions } from "./ui.js?v=1797836899";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, setBannerCounter, BANNER_MAX } from "./program.js?v=1797836899";
 
 const ORGS = ["Ward", "Relief Society", "Elders Quorum", "Young Women", "Young Men", "Primary", "Sunday School", "Stake"];
 const DEFAULT_WEEKS = 2; // most activities show about two weeks out (Jordan, 2026-12-20; was 3)
@@ -62,8 +62,14 @@ export function programActivities(sundayISO) {
     .sort((x, y) => x.next.localeCompare(y.next) || (x.a.time || "").localeCompare(y.a.time || ""))
     .map(({ a, next }) => ({ date: next, time: a.time || "", org: a.org || "", title: a.title, place: a.place || "", note: [repeatNote(a, next), a.note || ""].filter(Boolean).join(" · "),
       feature: !FEATURES.some(([k]) => k === a.feature) ? "" : a.feature === "activity" && bannerDays(a).length && !bannerDays(a).includes(sundayISO) ? "" : a.feature, inWindow: true, // a banner only on its picked Sundays
-      sessions: sess(a).filter((x) => x.date >= sundayISO) })); // the sessions still to come that Sunday
+      sessions: sess(a).filter((x) => x.date >= sundayISO) })) // the sessions still to come that Sunday
+    // at most three banners a Sunday (Jordan, 2026-12-21): the soonest are the banners, any beyond that print as a normal line
+    .map(((n) => (x) => (x.feature === "activity" && ++n > BANNER_MAX ? { ...x, feature: "" } : x))(0));
 }
+// the banner activities already set for one Sunday (their names), leaving one out — the form uses it to warn when a week is full
+export const bannersOn = (sundayISO, exceptId = "") => list.filter((a) => a.id !== exceptId && a.feature === "activity" && firstSunday(a) <= sundayISO && nextOn(a, sundayISO)
+  && (!bannerDays(a).length || bannerDays(a).includes(sundayISO))).map((a) => a.title);
+setBannerCounter(bannersOn);
 
 // every activity from that day on, whether or not its printing weeks have started (to pick one as a main announcement)
 export function comingActivities(fromISO) {
