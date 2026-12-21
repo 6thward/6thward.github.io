@@ -3291,3 +3291,12 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 /* no column headings below 900px, and each square carries its own date: skip the blank places so the squares start at the left */
 @media (max-width: 900px) { .an-row.an-one .an-weekcells span.gone { display: none; } }
 @media (max-width: 560px) { .an-row.an-one.an-plain .an-weekcells em { display: none; } } /* "until Feb 28" already says it */
+/* two date columns on a desktop (Jordan, 2026-12-20): the activity's own date, then the dates it prints on the program.
+   The headings may wrap to two lines; "→ Feb 28" after the squares is no longer needed there. */
+.an-row.an-one .an-dash { display: none; }
+@media (min-width: 901px) {
+  .an-row.an-one { grid-template-columns: 8.2rem minmax(0, 1fr) 8.8rem 7.6rem auto; }
+  .an-row.an-one .an-until { display: none; } .an-row.an-one .an-dash { display: inline; }
+  .an-row.an-one.an-one-h { align-items: end; } .an-row.an-one.an-one-h > span { white-space: normal; line-height: 1.25; }
+  .an-row.an-one .an-weekcells { grid-template-columns: repeat(6, 2.65rem); } .an-row.an-one .an-weekcells em { display: none; }
+}
