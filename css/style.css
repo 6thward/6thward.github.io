@@ -3262,3 +3262,4 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 #ya-to:disabled { background: #f3f5f7; color: var(--ink-soft); }
 .an-one-h .an-weekcells span { white-space: nowrap; text-transform: none; letter-spacing: 0; font-size: .7rem; }
 @media (max-width: 900px) { .an-row.an-one .an-weekcells span.star::after { content: attr(data-d); } } /* on a phone the gold square is the star */
+.an-row.an-one .an-weekcells span.gone { visibility: hidden; } /* Sundays after it has expired: blank */

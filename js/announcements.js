@@ -9,12 +9,12 @@
 //     listed at the foot of the page so it can be changed.
 // Shown to anyone with the Sacrament Mtg page or the Activities page. A leader with only the Activities page adds
 // and changes their own organization's; the people who run the program, anyone's.
-import { can, ctx } from "./app.js?v=1797833538";
-import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797833538";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797833538";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797833538";
-import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797833538";
-import { orgColor } from "./org-colors.js?v=1797833538";
+import { can, ctx } from "./app.js?v=1797833660";
+import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797833660";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797833660";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797833660";
+import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797833660";
+import { orgColor } from "./org-colors.js?v=1797833660";
 
 const ORG_SHORT = {}; // organization names are spelled out on the pills (Jordan, 2026-12-20; were RS / EQ / YW / YM)
 const WHO_CLS = { Main: "w-main", Ward: "w-ward" };
@@ -71,10 +71,13 @@ function render() {
   // in the order they first print.
   // a little temple for the ward temple days (purple, so they stand apart)
   const TEMPLE = `<svg class="an-temple" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0.6v2.2M7 1.6h2M8 2.8l1.7 2.6H6.3L8 2.8zM6.7 5.4h2.6v3H6.7zM3 8.4h10v6.4H3zM1.8 14.8h12.4M5.2 14.8v-3h1.6v3M9.2 14.8v-3h1.6v3" fill="none" stroke="currentColor" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round"/></svg>`;
-  const cellsFor = (kind, id, runs, temple = false) => strip.map((d) => { const r = runs(d), star = r && isMain(kind, id, d);
+  // Sundays after an item's last one are left blank, not greyed (Jordan, 2026-12-20): once it has expired there is nothing to show
+  const GONE = `<span class="gone" aria-hidden="true"></span>`;
+  const cellsFor = (kind, id, runs, temple = false) => { const last = strip.reduce((n, d, i) => (runs(d) ? i : n), -1); return strip.map((d, i) => { if (last >= 0 && i > last) return GONE;
+    const r = runs(d), star = r && isMain(kind, id, d);
     const tip = `${md(d)}${star ? " — the main item this Sunday" : r ? " — prints" : ""}${r && canStar ? (star ? " · click to take the star off" : " · click to make it the main item") : ""}`;
     const cls = `${star ? "star" : r ? "on" : ""}${r && temple && !star ? " tmp" : ""}${r && canStar ? " pick" : ""}`;
-    return `<span class="${cls}" data-d="${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}"${r && canStar ? ` data-star="${kind}:${esc(id)}:${d}" role="button"` : ""} title="${esc(tip)}">${star ? "★" : r ? (temple ? TEMPLE : "✓") : "·"}</span>`; }).join("");
+    return `<span class="${cls}" data-d="${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}"${r && canStar ? ` data-star="${kind}:${esc(id)}:${d}" role="button"` : ""} title="${esc(tip)}">${star ? "★" : r ? (temple ? TEMPLE : "✓") : "·"}</span>`; }).join(""); };
   const rowHtml = ({ ok, attr, org, text, sub, feat, when, cells, more, anyMain, temple, plain }) => `<div class="an-row an-one${ok ? " act-row-ed" : ""}${temple ? " an-is-temple" : ""}${plain ? " an-plain" : ""}"${ok ? ` ${attr} title="Click to change"` : ""}>
       <div class="an-for">${temple ? `<span class="an-temple-tag">${TEMPLE} Temple</span>` : whoTag(org)}</div>
       <div class="an-text"><b>${esc(text)}</b>${anyMain ? ` <span class="an-mainq">★ Main</span>` : ""}${feat ? ` <span class="act-feat">${feat}</span>` : ""}${sub ? ` <span class="row-sub an-sub">${esc(sub)}</span>` : ""}</div>
@@ -94,7 +97,7 @@ function render() {
       return { plain: true, dkey: a.to, key: a.from < first ? first : a.from, key2: a.to, ok: mine(a.org, orgs), attr: `data-ann="${esc(a.id)}"`, org: a.org, text: a.text, sub: a.main?.note || "", feat: "",
         when: `<span class="an-nodate" title="An announcement, not an activity: it shows from ${esc(md(a.from))} until ${esc(md(a.to))}">until ${esc(md(a.to))}</span>`, cells: cellsFor("ann", a.id, runs), more: a.to > strip[STRIP - 1] ? `→ ${esc(md(a.to))}` : "", anyMain: strip.some((d) => runs(d) && isMain("ann", a.id, d)) }; }),
     ...legacy.flatMap((x) => x.lines.map((l) => ({ plain: true, dkey: x.date, key: x.date, key2: x.date, ok: orgs.includes("Ward"), attr: `data-legacy="${x.date}"`, org: "Ward", text: l, sub: "this Sunday only", feat: "", when: `<span class="an-nodate">until ${esc(md(x.date))}</span>`,
-      cells: strip.map((d) => `<span class="${d === x.date ? "on" : ""}">${d === x.date ? "✓" : "·"}</span>`).join(""), more: "", anyMain: false }))),
+      cells: strip.map((d) => (d > x.date ? GONE : `<span class="${d === x.date ? "on" : ""}">${d === x.date ? "✓" : "·"}</span>`)).join(""), more: "", anyMain: false }))),
   ];
   // filter by organization, sort by when it prints or by date (Jordan, 2026-12-20)
   const orgsHere = [...new Set([...cal.map((a) => a.org || "Ward"), ...running.map((a) => a.org || "Ward")])];
