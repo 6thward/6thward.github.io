@@ -272,8 +272,25 @@ service cloud.firestore {
     match /settings/{id} {
       allow read: if hasAccess();
       allow write: if canEdit('sacrament') || (id == 'homebound' && canEdit('homesac'))
-        || (id == 'youthAnnouncements' && canEdit('activities')) // youth leaders add their own from the Activities page (2026-12-20)
         || (id == 'bishopCal' && (canEdit('calendar') || canEdit('council'))); // standing meetings on the bishop's calendar (2026-10-11); council time from the Ward Council page (2026-10-18)
+    }
+
+    // ---- Organization announcements (2026-12-20): Relief Society, Elders Quorum, Primary, Youth ----
+    // One doc per announcement: { org, text, from, to }. Whoever runs the program (Sacrament Mtg edit) may write
+    // any of them; someone with Activities edit may write only their own organization's — the organization on
+    // their Users row ("Young Women" / "Young Men" count as Youth).
+    function myAnnOrg(org) {
+      return hasProfile() && ('organization' in profile()) && (
+           (org == 'Relief Society' && profile().organization.lower().matches('.*relief.*'))
+        || (org == 'Elders Quorum' && profile().organization.lower().matches('.*elder.*'))
+        || (org == 'Primary' && profile().organization.lower().matches('.*primary.*'))
+        || (org == 'Youth' && profile().organization.lower().matches('.*(young|youth).*')));
+    }
+    match /orgAnnouncements/{id} {
+      allow read: if hasAccess();
+      allow create: if canEdit('sacrament') || (canEdit('activities') && myAnnOrg(request.resource.data.org));
+      allow update: if canEdit('sacrament') || (canEdit('activities') && myAnnOrg(resource.data.org) && myAnnOrg(request.resource.data.org));
+      allow delete: if canEdit('sacrament') || (canEdit('activities') && myAnnOrg(resource.data.org));
     }
 
     // ---- Member Board (cards per person in custom sections) ----

@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797827192";
-import { doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797827192";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797827192";
+import { db } from "./firebase-init.js?v=1797827606";
+import { doc, getDoc, setDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797827606";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797827606";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -191,50 +191,65 @@ export function openProgramDialog(ctx) {
   });
 }
 
-// ---- Youth announcements (2026-12-20) ----
-// For the youth organizations: coming events, FSY and camp sign-ups. Like the ordinary announcements, but each one
-// is entered once with the Sundays it runs, and they print together under "Youth" on the back of the program.
-//   settings/youthAnnouncements { list: [{ id, text, from, to }] }   (from / to = "YYYY-MM-DD", inclusive)
-// Since later the same day the Relief Society, Elders Quorum and Primary have theirs too: each entry names its
-// organization (org; "Youth" when missing), and each organization with something to say gets its own small box.
-const youthDoc = () => doc(db, "settings", "youthAnnouncements");
+// ---- Organization announcements (2026-12-20) ----
+// A message from the Relief Society, Elders Quorum, Primary or the youth: a coming event, FSY or camp sign-ups.
+// Each is entered once with the Sundays it runs, and every organization with something to say gets its own small
+// box on the back of the program.
+//   orgAnnouncements/{id} { org, text, from, to, by, updatedMs }   (from / to = "YYYY-MM-DD", inclusive)
+// Each person is locked to their own organization (Jordan, 2026-12-20) — the one on their Users row; the people
+// who run the program (Sacrament Mtg edit) can add or change any of them. The rules enforce the same thing.
 export const ANN_ORGS = ["Relief Society", "Elders Quorum", "Primary", "Youth"];
 // which of those a person belongs to, from the organization on their Users row ("Young Women" → Youth)
 export const annOrgFor = (organization) => { const o = String(organization || "").toLowerCase(); return /relief/.test(o) ? "Relief Society" : /elder/.test(o) ? "Elders Quorum" : /primary/.test(o) ? "Primary" : /young|youth/.test(o) ? "Youth" : ""; };
+// the organizations someone may write for
+export const annOrgsAllowed = (sacEdit, actEdit, organization) => (sacEdit ? [...ANN_ORGS] : actEdit && annOrgFor(organization) ? [annOrgFor(organization)] : []);
 export const cleanYouth = (raw) => (Array.isArray(raw) ? raw : []).filter((a) => a && a.text && /^\d{4}-\d{2}-\d{2}$/.test(a.from || "") && /^\d{4}-\d{2}-\d{2}$/.test(a.to || ""))
   .map((a) => ({ id: a.id || "", org: ANN_ORGS.includes(a.org) ? a.org : "Youth", text: String(a.text), from: a.from, to: a.to }));
 export const activeYouth = (list, dateISO) => cleanYouth(list).filter((a) => a.from <= dateISO && dateISO <= a.to);
-// add one (id = "") or change / remove one; dateISO = the Sunday it starts on unless changed
-// org = the organization to start on for a new one ("" = make them choose)
-export async function youthAnnDialog(dateISO, id = "", onDone = () => {}, org = "") {
-  let list = [];
-  try { const snap = await getDoc(youthDoc()); list = cleanYouth(snap.exists() ? snap.data().list : []); } catch { /* start empty */ }
-  const a = list.find((x) => x.id === id) || null;
+// one live copy of the list for every page that shows it
+let orgAnnList = [], orgAnnWatching = false;
+const orgAnnWatchers = [];
+export const orgAnnouncements = () => orgAnnList;
+export function watchOrgAnnouncements(fn) {
+  if (fn) orgAnnWatchers.push(fn);
+  if (orgAnnWatching) return;
+  orgAnnWatching = true;
+  onSnapshot(collection(db, "orgAnnouncements"), (qs) => {
+    orgAnnList = cleanYouth(qs.docs.map((d) => ({ ...d.data(), id: d.id })));
+    orgAnnWatchers.forEach((w) => { try { w(); } catch (e) { console.warn("[orgAnnouncements] watcher", e); } });
+  }, () => {});
+}
+// add one (id = "") or change / remove one. dateISO = the Sunday it starts on unless changed;
+// allowed = the organizations this person may write for (annOrgsAllowed)
+export function youthAnnDialog(dateISO, id = "", allowed = []) {
+  const a = orgAnnList.find((x) => x.id === id) || null;
+  if (!allowed.length || (a && !allowed.includes(a.org))) return toast("That one belongs to another organization");
   const plus = (iso, days) => { const d = dOf(iso); d.setDate(d.getDate() + days); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-  const startOrg = a?.org || (ANN_ORGS.includes(org) ? org : "");
-  const el = openModal(`<h3 style="margin-bottom:.2rem">${a ? "Change an organization's announcement" : "Add an organization's announcement"}</h3>
-    <p class="row-sub" style="margin:0 0 .6rem">A message from the Relief Society, Elders Quorum, Primary or the youth. It prints in that organization's own box on the back of the program, every Sunday from the first one through the last.</p>
+  const startOrg = a?.org || (allowed.length === 1 ? allowed[0] : "");
+  const el = openModal(`<h3 style="margin-bottom:.2rem">${a ? "Change an announcement" : "Add an announcement"} <span class="row-sub">· ${esc(allowed.length === 1 ? allowed[0] : "an organization")}</span></h3>
+    <p class="row-sub" style="margin:0 0 .6rem">It prints in ${allowed.length === 1 ? `the ${esc(allowed[0])} box` : "that organization's own box"} on the back of the program, every Sunday from the first one through the last.</p>
     <div class="ma-form" style="margin-top:0">
-      <label class="field ma-wide"><span>Organization</span><select id="ya-org"><option value="">Choose…</option>${ANN_ORGS.map((o) => `<option${o === startOrg ? " selected" : ""}>${o}</option>`).join("")}</select></label>
+      ${allowed.length === 1 ? `<input type="hidden" id="ya-org" value="${esc(allowed[0])}">`
+        : `<label class="field ma-wide"><span>Organization</span><select id="ya-org"><option value="">Choose…</option>${allowed.map((o) => `<option${o === startOrg ? " selected" : ""}>${o}</option>`).join("")}</select></label>`}
       <label class="field ma-wide"><span>Message or announcement</span><textarea id="ya-text" rows="2" placeholder="e.g. FSY registration is open — sign up by March 1">${esc(a?.text || "")}</textarea></label>
       <label class="field"><span>First Sunday it prints</span><input id="ya-from" type="date" value="${esc(a?.from || dateISO)}"></label>
       <label class="field"><span>Last Sunday it prints</span><input id="ya-to" type="date" value="${esc(a?.to || plus(dateISO, 14))}"></label>
     </div>
     <div class="modal-actions">${a ? `<button class="btn btn-danger" id="ya-del" type="button">Remove</button>` : "<span></span>"}
       <div class="right"><button class="btn" id="ya-cancel" type="button">Cancel</button><button class="btn btn-primary" id="ya-save" type="button">Save</button></div></div>`);
-  const put = async (next, msg) => {
-    try { await setDoc(youthDoc(), { list: next }); toast(msg); closeModal(); onDone(); } catch (err) { toast("Couldn't save: " + (err.code || err.message)); }
-  };
+  const fail = (err) => toast(err.code === "permission-denied" ? "You can only add announcements for your own organization" : "Couldn't save: " + (err.code || err.message));
   el.querySelector(startOrg ? "#ya-text" : "#ya-org").focus();
   el.querySelector("#ya-cancel").addEventListener("click", closeModal);
-  el.querySelector("#ya-del")?.addEventListener("click", () => put(list.filter((x) => x.id !== a.id), "Removed"));
-  el.querySelector("#ya-save").addEventListener("click", () => {
-    const rec = { id: a?.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6), org: el.querySelector("#ya-org").value, text: el.querySelector("#ya-text").value.replace(/\s+/g, " ").trim(), from: el.querySelector("#ya-from").value, to: el.querySelector("#ya-to").value };
+  el.querySelector("#ya-del")?.addEventListener("click", async () => {
+    try { await deleteDoc(doc(db, "orgAnnouncements", a.id)); toast("Removed"); closeModal(); } catch (err) { fail(err); }
+  });
+  el.querySelector("#ya-save").addEventListener("click", async () => {
+    const rec = { org: el.querySelector("#ya-org").value, text: el.querySelector("#ya-text").value.replace(/\s+/g, " ").trim(), from: el.querySelector("#ya-from").value, to: el.querySelector("#ya-to").value, updatedMs: Date.now() };
     if (!rec.org) return toast("Pick the organization");
     if (!rec.text) return toast("Type the announcement");
     if (!rec.from || !rec.to) return toast("Pick the first and last Sunday");
     if (rec.to < rec.from) return toast("The last Sunday is before the first one");
-    put(a ? list.map((x) => (x.id === a.id ? rec : x)) : [...list, rec], "Saved");
+    try { await setDoc(doc(db, "orgAnnouncements", a?.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6)), rec); toast("Saved"); closeModal(); } catch (err) { fail(err); }
   });
 }
 

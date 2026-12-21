@@ -4,13 +4,13 @@
 //   • Each coming Sunday's ordinary announcements — the same lines as on the Sacrament Mtg page
 //     (meetings/{date} → the "announcements" item), so a change in either place shows in both.
 // Rides on the Sacrament Mtg page's access.
-import { db } from "./firebase-init.js?v=1797827192";
-import { can, ctx } from "./app.js?v=1797827192";
+import { db } from "./firebase-init.js?v=1797827606";
+import { can, ctx } from "./app.js?v=1797827606";
 import { doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, comingSundayISO } from "./ui.js?v=1797827192";
-import { mainAnnDialog, cleanMain, cleanYouth, youthAnnDialog, annOrgFor } from "./program.js?v=1797827192";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797827192";
-import { comingActivities } from "./activities.js?v=1797827192";
+import { openModal, closeModal, toast, esc, comingSundayISO } from "./ui.js?v=1797827606";
+import { mainAnnDialog, cleanMain, youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797827606";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797827606";
+import { comingActivities } from "./activities.js?v=1797827606";
 
 const ORG_SHORT = { "Relief Society": "RS", "Elders Quorum": "EQ" };
 const WEEKS = 8; // how many coming Sundays are listed
@@ -29,7 +29,7 @@ export function initAnnouncements() {
   if (started) return;
   started = true;
   onSnapshot(doc(db, "settings", "mainAnnouncements"), (snap) => { main = cleanMain(snap.exists() ? snap.data().list : []); render(); }, () => {});
-  onSnapshot(doc(db, "settings", "youthAnnouncements"), (snap) => { youth = cleanYouth(snap.exists() ? snap.data().list : []); render(); }, () => {});
+  watchOrgAnnouncements(() => { youth = orgAnnouncements(); render(); });
   onMeetingsChange(render);
   render();
 }
@@ -45,8 +45,9 @@ function render() {
       <div class="act-print row-sub">${where(a)}</div>
     </div>`;
   const youthRunning = youth.filter((a) => a.to >= first).sort((a, b) => a.from.localeCompare(b.from));
-  const edYouth = ed || can("activities", "edit"); // youth leaders (people who can edit Activities) add their own
-  const youthRow = (a) => `<div class="act-row${edYouth ? " act-row-ed" : ""}"${edYouth ? ` data-youth="${esc(a.id)}" title="Click to change"` : ""}>
+  const myOrgs = annOrgsAllowed(ed, can("activities", "edit"), ctx.profile?.organization); // each person: their own organization only
+  const edYouth = myOrgs.length > 0;
+  const youthRow = (a) => `<div class="act-row${myOrgs.includes(a.org) ? " act-row-ed" : ""}"${myOrgs.includes(a.org) ? ` data-youth="${esc(a.id)}" title="Click to change"` : ""}>
       <div class="act-when"><b>${esc(md(a.from))}${a.to !== a.from ? " – " + esc(md(a.to)) : ""}</b></div>
       <div class="act-what"><div><span class="act-org">${esc(a.org)}</span> ${esc(a.text)} ${a.from <= first ? `<span class="pg-main-tag an-youth-tag">On now</span>` : `<span class="act-feat">starts ${esc(md(a.from))}</span>`}</div></div>
     </div>`;
@@ -76,8 +77,8 @@ function render() {
   const sources = () => ({ ann: sundayAnnouncements(first).lines, acts: comingActivities(first) });
   panel.querySelector("#an-main-add")?.addEventListener("click", () => mainAnnDialog(first, closeModal, "new", sources()));
   panel.querySelectorAll("[data-main]").forEach((r) => r.addEventListener("click", () => mainAnnDialog(first, closeModal, r.dataset.main, sources())));
-  panel.querySelector("#an-youth-add")?.addEventListener("click", () => youthAnnDialog(first, "", () => {}, annOrgFor(ctx.profile?.organization)));
-  panel.querySelectorAll("[data-youth]").forEach((r) => r.addEventListener("click", () => youthAnnDialog(first, r.dataset.youth)));
+  panel.querySelector("#an-youth-add")?.addEventListener("click", () => youthAnnDialog(first, "", myOrgs));
+  panel.querySelectorAll("[data-youth]").forEach((r) => r.addEventListener("click", () => youthAnnDialog(first, r.dataset.youth, myOrgs)));
   panel.querySelectorAll("[data-week]").forEach((b) => b.addEventListener("click", () => weekModal(b.dataset.week)));
 }
 
