@@ -256,7 +256,12 @@ service cloud.firestore {
     // them for the back of the printed program
     match /activities/{id} {
       allow read: if canView('activities') || canView('sacrament') || canView('calendar'); // the Calendar shows them too (2026-12-20)
-      allow write: if canEdit('activities') || canEdit('sacrament');
+      // the people who run the program write any; a leader with the Activities page only their own organization's,
+      // and how one shows on the program (banner / temple-day box) is not theirs to set (2026-12-20)
+      allow create: if canEdit('sacrament') || (canEdit('activities') && myAnnOrg(request.resource.data.org) && request.resource.data.get('feature', '') == '');
+      allow update: if canEdit('sacrament') || (canEdit('activities') && myAnnOrg(resource.data.org) && myAnnOrg(request.resource.data.org)
+        && request.resource.data.get('feature', '') == resource.data.get('feature', ''));
+      allow delete: if canEdit('sacrament') || (canEdit('activities') && myAnnOrg(resource.data.org));
     }
 
     // ---- Published programs (2026-09-20): one Sunday's program-only snapshot

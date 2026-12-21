@@ -3144,3 +3144,10 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 .an-arch { max-height: 60vh; overflow: auto; }
 .an-arch-row { display: grid; grid-template-columns: 5.2rem minmax(0, 1fr) auto; gap: .8rem; align-items: center; padding: .5rem .2rem; border-top: 1px solid var(--line); }
 .an-arch-row:first-child { border-top: none; } .an-arch-row .an-who { display: flex; gap: .25rem; flex-wrap: wrap; } .an-arch-row .an-text b { font-weight: 600; }
+/* one form for announcements and activities (2026-12-20) */
+.ya-part { display: flex; flex-direction: column; gap: .55rem; } .ya-part.hidden { display: none; }
+.ya-act-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem .8rem; } .ya-act-grid .ya-wide2 { grid-column: 1 / -1; }
+.an-row.an-cal { grid-template-columns: 7.2rem 5.2rem minmax(0, 1fr) 11rem; }
+.an-row .an-date b { display: block; font-weight: 600; } .an-row .an-date span { font-size: .85rem; color: var(--ink-soft); }
+.an-came { background: var(--brand-soft); border-radius: 8px; padding: .4rem .7rem; font-size: .88rem; margin: 0 0 .6rem; display: flex; gap: .6rem; align-items: center; justify-content: space-between; }
+@media (max-width: 760px) { .an-row.an-cal { grid-template-columns: 1fr; } }

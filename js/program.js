@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797830641";
+import { db } from "./firebase-init.js?v=1797830970";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797830641";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797830641";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797830970";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797830970";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -239,70 +239,128 @@ export function watchOrgAnnouncements(fn) {
     orgAnnWatchers.forEach((w) => { try { w(); } catch (e) { console.warn("[orgAnnouncements] watcher", e); } });
   }, () => {});
 }
-// add one (id = "") or change / remove one. dateISO = the Sunday it starts on unless changed;
-// allowed = who this person may write for (annOrgsAllowed); startOn = who a new one starts on ("" = make them choose)
-// onClose (optional) runs after it closes, whichever way (the Program window reopens itself with it)
-// rerun = an archived one being run again: its Sundays start over at dateISO, for as many Sundays as it ran before
-export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onClose = null, rerun = false) {
-  const canMain = allowed.includes(ANN_WARD); // only the people who run the program make something the main announcement
+// One form for announcements AND activities (Jordan, 2026-12-20): tick "This happens on a date" and it is an
+// activity — date, time, place; it goes on the calendar and prints under "On the Calendar" — otherwise it is a
+// plain announcement with the Sundays it runs. The two are still stored where they always were
+// (activities/{id} and orgAnnouncements/{id}); ticking or unticking the box on an existing one moves it across.
+//   dateISO   the Sunday a new announcement starts on unless changed
+//   id        the announcement to change ("" = a new one)        act   the activity to change (instead of id)
+//   allowed   who this person may write for (annOrgsAllowed)     startOn   who a new one starts on ("" = choose)
+//   onClose   runs after it closes, whichever way                rerun     an archived one being used again
+//   startDated  a new one starts with "This happens on a date" ticked
+export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onClose = null, rerun = false, act = null, startDated = false) {
+  const canMain = allowed.includes(ANN_WARD); // the people who run the program: the Main tag, and how an activity shows
   const done = () => { closeModal(); if (onClose) onClose(); };
-  const a = orgAnnList.find((x) => x.id === id) || null;
-  if (!allowed.length || (a && !allowed.includes(a.org))) return toast("That one belongs to another organization");
+  const a = act ? null : orgAnnList.find((x) => x.id === id) || null;
+  const was = a || act; // what is being changed, if anything
+  const orgs = act && act.org && !allowed.includes(act.org) && canMain ? [...allowed, act.org] : allowed; // an activity kept for another group (Young Women, Stake…) keeps it
+  if (!allowed.length || (was && !orgs.includes(was.org))) return toast("That one belongs to another organization");
   const plus = (iso, days) => { const d = dOf(iso); d.setDate(d.getDate() + days); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-  const startOrg = a?.org || (allowed.length === 1 ? allowed[0] : allowed.includes(startOn) ? startOn : "");
+  const startOrg = was?.org || (orgs.length === 1 ? orgs[0] : orgs.includes(startOn) ? startOn : "");
   const orgName = (o) => (o === ANN_WARD ? "The whole ward" : o);
-  const el = openModal(`<h3 style="margin-bottom:.2rem">${a ? (rerun ? "Run an announcement again" : "Change an announcement") : "Add an announcement"}${allowed.length === 1 ? ` <span class="row-sub">· ${esc(allowed[0])}</span>` : ""}</h3>
-    <p class="row-sub" style="margin:0 0 .6rem">It prints with the Announcements every Sunday from the first one through the last. Change it here once and it changes on every one of those Sundays.</p>
+  const dated0 = !!act || (!a && startDated);
+  const weeks0 = Number(act?.weeks) >= 1 && Number(act?.weeks) <= 4 ? Number(act.weeks) : 3;
+  const el = openModal(`<h3 style="margin-bottom:.2rem" id="ya-h"></h3>
+    <p class="row-sub" style="margin:0 0 .6rem">Tick “This happens on a date” for an activity or event. Leave it off for a plain announcement.</p>
     <div class="ma-form" style="margin-top:0">
-      ${allowed.length === 1 ? `<input type="hidden" id="ya-org" value="${esc(allowed[0])}">`
-        : `<label class="field ma-wide"><span>For</span><select id="ya-org"><option value="">Choose…</option>${allowed.map((o) => `<option value="${esc(o)}"${o === startOrg ? " selected" : ""}>${esc(orgName(o))}</option>`).join("")}</select></label>`}
-      <label class="field ma-wide"><span>Announcement</span><textarea id="ya-text" rows="2" placeholder="e.g. Building cleaning this Saturday at 8:00 am">${esc(a?.text || "")}</textarea></label>
-      <label class="field"><span>First Sunday it prints</span><input id="ya-from" type="date" value="${esc(a && !rerun ? a.from : dateISO)}"></label>
-      <label class="field"><span>Last Sunday it prints</span><input id="ya-to" type="date" value="${esc(a ? (rerun ? plus(dateISO, Math.round((dOf(a.to) - dOf(a.from)) / 864e5)) : a.to) : (startOrg === ANN_WARD ? dateISO : plus(dateISO, 14)))}"></label>
-      <div class="ma-wide ya-weeks"><span class="row-sub">How long:</span>${[1, 2, 3, 4, 6, 8].map((n) => `<button type="button" class="chip" data-weeks="${n}">${n} Sunday${n === 1 ? "" : "s"}</button>`).join("")}<span class="row-sub" id="ya-count"></span></div>
-      ${canMain ? `<label class="ma-check ma-wide ya-main-tick"><input type="checkbox" id="ya-main" ${a?.main ? "checked" : ""}> <span><b>Main announcement</b> — make it stand out on the program</span></label>
-      <div class="ma-wide ya-main${a?.main ? "" : " hidden"}" id="ya-main-box">
-        <div class="ya-main-dates"><label class="field"><span>Main from</span><input id="ya-mfrom" type="date" value="${esc(a?.main && !a.main.whole ? a.main.from : "")}"></label>
-          <label class="field"><span>Main through</span><input id="ya-mto" type="date" value="${esc(a?.main && !a.main.whole ? a.main.to : "")}"></label></div>
-        <p class="row-sub" style="margin:.1rem 0 .4rem">Leave both empty to make it the main announcement every Sunday it runs. Set them to make it main for some of those Sundays only; on the others it prints as an ordinary line.</p>
-        <label class="field"><span>Second line under it (optional)</span><input id="ya-mnote" value="${esc(a?.main?.note || "")}" placeholder="e.g. Starting Sunday, January 3" autocomplete="off"></label>
-        <label class="ma-check" style="margin-top:.4rem"><input type="checkbox" id="ya-mfront" ${a?.main && !a.main.front ? "" : "checked"}> <span>On the front, in a black strip above “Sacrament Meeting”</span></label>
-        <label class="ma-check"><input type="checkbox" id="ya-mback" ${a?.main && !a.main.back ? "" : "checked"}> <span>As the first line of the Announcements, in bold</span></label>
-      </div>` : ""}
+      ${orgs.length === 1 ? `<input type="hidden" id="ya-org" value="${esc(orgs[0])}">`
+        : `<label class="field ma-wide"><span>For</span><select id="ya-org"><option value="">Choose…</option>${orgs.map((o) => `<option value="${esc(o)}"${o === startOrg ? " selected" : ""}>${esc(orgName(o))}</option>`).join("")}</select></label>`}
+      <label class="ma-check ma-wide"><input type="checkbox" id="ya-dated" ${dated0 ? "checked" : ""}> <span><b>This happens on a date</b> — an activity or event; it goes on the calendar too</span></label>
+      <label class="field ma-wide"><span id="ya-text-l"></span><textarea id="ya-text" rows="2">${esc(a?.text || act?.title || "")}</textarea></label>
+
+      <div class="ma-wide ya-part" id="ya-act-part">
+        <div class="ya-act-grid">
+          <label class="field"><span>Date</span><input id="ya-date" type="date" value="${esc(act && !rerun ? act.date : "")}"></label>
+          <label class="field"><span>Time (optional)</span><input id="ya-time" type="time" value="${esc(act?.time || "")}"></label>
+          <label class="field ya-wide2"><span>Place (optional)</span><input id="ya-place" value="${esc(act?.place || "")}" placeholder="e.g. Cultural hall" autocomplete="off"></label>
+          <label class="field ya-wide2"><span>Anything else to print (optional)</span><input id="ya-note" value="${esc(act?.note || "")}" placeholder="e.g. Bring a side dish" autocomplete="off"></label>
+          <label class="field ya-wide2"><span>Print it on the program for</span><select id="ya-actweeks">${[1, 2, 3, 4].map((n) => `<option value="${n}"${weeks0 === n ? " selected" : ""}>${n === 1 ? "the Sunday before" : `the ${n} Sundays before`}</option>`).join("")}</select></label>
+          ${canMain ? `<label class="field ya-wide2"><span>How it shows on the program</span><select id="ya-feature"><option value="">A line under “On the Calendar”</option><option value="activity"${act?.feature === "activity" ? " selected" : ""}>A big banner — a ward activity to advertise</option><option value="temple"${act?.feature === "temple" ? " selected" : ""}>The Ward Temple Day box</option></select></label>` : ""}
+        </div>
+      </div>
+
+      <div class="ma-wide ya-part" id="ya-ann-part">
+        <div class="ya-act-grid">
+          <label class="field"><span>First Sunday it prints</span><input id="ya-from" type="date" value="${esc(a && !rerun ? a.from : dateISO)}"></label>
+          <label class="field"><span>Last Sunday it prints</span><input id="ya-to" type="date" value="${esc(a ? (rerun ? plus(dateISO, Math.round((dOf(a.to) - dOf(a.from)) / 864e5)) : a.to) : (startOrg === ANN_WARD ? dateISO : plus(dateISO, 14)))}"></label>
+        </div>
+        <div class="ya-weeks"><span class="row-sub">How long:</span>${[1, 2, 3, 4, 6, 8].map((n) => `<button type="button" class="chip" data-weeks="${n}">${n} Sunday${n === 1 ? "" : "s"}</button>`).join("")}<span class="row-sub" id="ya-count"></span></div>
+        ${canMain ? `<label class="ma-check ya-main-tick"><input type="checkbox" id="ya-main" ${a?.main ? "checked" : ""}> <span><b>Main announcement</b> — make it stand out on the program</span></label>
+        <div class="ya-main${a?.main ? "" : " hidden"}" id="ya-main-box">
+          <div class="ya-main-dates"><label class="field"><span>Main from</span><input id="ya-mfrom" type="date" value="${esc(a?.main && !a.main.whole ? a.main.from : "")}"></label>
+            <label class="field"><span>Main through</span><input id="ya-mto" type="date" value="${esc(a?.main && !a.main.whole ? a.main.to : "")}"></label></div>
+          <p class="row-sub" style="margin:.1rem 0 .4rem">Leave both empty to make it the main announcement every Sunday it runs. Set them to make it main for some of those Sundays only; on the others it prints as an ordinary line.</p>
+          <label class="field"><span>Second line under it (optional)</span><input id="ya-mnote" value="${esc(a?.main?.note || "")}" placeholder="e.g. Starting Sunday, January 3" autocomplete="off"></label>
+          <label class="ma-check" style="margin-top:.4rem"><input type="checkbox" id="ya-mfront" ${a?.main && !a.main.front ? "" : "checked"}> <span>On the front, in a black strip above “Sacrament Meeting”</span></label>
+          <label class="ma-check"><input type="checkbox" id="ya-mback" ${a?.main && !a.main.back ? "" : "checked"}> <span>As the first line of the Announcements, in bold</span></label>
+        </div>` : ""}
+      </div>
     </div>
-    <div class="modal-actions">${a ? `<button class="btn btn-danger" id="ya-del" type="button">Remove</button>` : "<span></span>"}
+    <div class="modal-actions">${was ? `<button class="btn btn-danger" id="ya-del" type="button">Remove</button>` : "<span></span>"}
       <div class="right"><button class="btn" id="ya-cancel" type="button">Cancel</button><button class="btn btn-primary" id="ya-save" type="button">Save</button></div></div>`);
+  const $ = (sel) => el.querySelector(sel);
+  // the two halves of the form follow the tick box
+  const datedEl = $("#ya-dated");
+  const showType = () => { const d = datedEl.checked;
+    $("#ya-act-part").classList.toggle("hidden", !d); $("#ya-ann-part").classList.toggle("hidden", d);
+    $("#ya-text-l").textContent = d ? "Activity or event" : "Announcement";
+    $("#ya-text").placeholder = d ? "e.g. Ward Christmas dinner" : "e.g. Building cleaning this Saturday at 8:00 am";
+    $("#ya-h").innerHTML = `${was ? (rerun ? "Use it again" : d ? "Change an activity" : "Change an announcement") : d ? "Add an activity" : "Add an announcement"}${orgs.length === 1 ? ` <span class="row-sub">· ${esc(orgs[0])}</span>` : ""}`; };
+  datedEl.addEventListener("change", showType); showType();
   // the quick lengths set the last Sunday; the count follows whatever the two dates say
-  const fromEl = el.querySelector("#ya-from"), toEl = el.querySelector("#ya-to");
+  const fromEl = $("#ya-from"), toEl = $("#ya-to");
   const count = () => { const f = fromEl.value, t = toEl.value; const n = f && t && t >= f ? Math.floor((dOf(t) - dOf(f)) / 6048e5) + 1 : 0;
-    el.querySelector("#ya-count").textContent = n ? `· prints on ${n} Sunday${n === 1 ? "" : "s"}` : "";
+    $("#ya-count").textContent = n ? `· prints on ${n} Sunday${n === 1 ? "" : "s"}` : "";
     el.querySelectorAll("[data-weeks]").forEach((c) => c.classList.toggle("active", Number(c.dataset.weeks) === n)); };
   el.querySelectorAll("[data-weeks]").forEach((c) => c.addEventListener("click", () => { if (fromEl.value) { toEl.value = plus(fromEl.value, 7 * (Number(c.dataset.weeks) - 1)); count(); } }));
   [fromEl, toEl].forEach((i) => i.addEventListener("input", count));
   count();
-  el.querySelector("#ya-main")?.addEventListener("change", (e) => el.querySelector("#ya-main-box").classList.toggle("hidden", !e.target.checked));
-  const fail = (err) => toast(err.code === "permission-denied" ? "You can only add announcements for your own organization" : "Couldn't save: " + (err.code || err.message));
-  el.querySelector(startOrg ? "#ya-text" : "#ya-org").focus();
-  el.querySelector("#ya-cancel").addEventListener("click", done);
-  el.querySelector("#ya-del")?.addEventListener("click", async () => {
-    try { await deleteDoc(doc(db, "orgAnnouncements", a.id)); toast("Removed"); done(); } catch (err) { fail(err); }
+  $("#ya-main")?.addEventListener("change", (e) => $("#ya-main-box").classList.toggle("hidden", !e.target.checked));
+  $("#ya-feature")?.addEventListener("change", (e) => { // the temple day fills in its usual name and place
+    if (e.target.value !== "temple") return;
+    if (!$("#ya-text").value.trim()) $("#ya-text").value = "Ward Temple Day";
+    if (!$("#ya-place").value.trim()) $("#ya-place").value = "St. George Temple";
   });
-  el.querySelector("#ya-save").addEventListener("click", async () => {
-    const rec = { org: el.querySelector("#ya-org").value, text: el.querySelector("#ya-text").value.replace(/\s+/g, " ").trim(), from: el.querySelector("#ya-from").value, to: el.querySelector("#ya-to").value, updatedMs: Date.now() };
-    if (!rec.org) return toast("Pick who it is for");
-    if (!rec.text) return toast("Type the announcement");
-    if (!rec.from || !rec.to) return toast("Pick the first and last Sunday");
-    if (rec.to < rec.from) return toast("The last Sunday is before the first one");
-    if (canMain && el.querySelector("#ya-main").checked) {
-      const m = { on: true, from: el.querySelector("#ya-mfrom").value || "", to: el.querySelector("#ya-mto").value || "", front: el.querySelector("#ya-mfront").checked, back: el.querySelector("#ya-mback").checked, note: el.querySelector("#ya-mnote").value.replace(/\s+/g, " ").trim() };
-      if (m.from && m.to && m.to < m.from) return toast("“Main through” is before “Main from”");
-      if (!m.front && !m.back) return toast("Tick where the main announcement should show");
-      rec.main = m;
-    }
+  const fail = (err) => toast(err.code === "permission-denied" ? "You can only add things for your own organization" : "Couldn't save: " + (err.code || err.message));
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  $(startOrg ? "#ya-text" : "#ya-org").focus();
+  $("#ya-cancel").addEventListener("click", done);
+  $("#ya-del")?.addEventListener("click", async () => {
+    try { await deleteDoc(doc(db, act ? "activities" : "orgAnnouncements", was.id)); toast("Removed"); done(); } catch (err) { fail(err); }
+  });
+  $("#ya-save").addEventListener("click", async () => {
+    const v = (sel) => $(sel).value.replace(/\s+/g, " ").trim();
+    const org = $("#ya-org").value, text = v("#ya-text");
+    if (!org) return toast("Pick who it is for");
     try {
-      const ref = doc(db, "orgAnnouncements", a?.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
-      if (a && !canMain) await updateDoc(ref, rec); // an organization's leader: the wording and weeks only — a Main tag set by the bishopric stays as it is
-      else await setDoc(ref, rec);
+      if (datedEl.checked) {
+        // an activity
+        const rec = { org, title: text, date: $("#ya-date").value, time: $("#ya-time").value || "", place: v("#ya-place"), note: v("#ya-note"), weeks: Number($("#ya-actweeks").value) || 3, updatedMs: Date.now() };
+        if (!rec.title) return toast("Type the name of the activity");
+        if (!rec.date) return toast("Pick the date");
+        if (canMain) rec.feature = $("#ya-feature").value || "";
+        const ref = doc(db, "activities", act?.id || newId());
+        if (act && !canMain) await updateDoc(ref, rec); // a leader: how it shows (banner / temple box) stays as the bishopric set it
+        else await setDoc(ref, canMain ? rec : { ...rec, feature: "" });
+        if (a) await deleteDoc(doc(db, "orgAnnouncements", a.id)); // it was a plain announcement: it has moved
+      } else {
+        // a plain announcement
+        const rec = { org, text, from: fromEl.value, to: toEl.value, updatedMs: Date.now() };
+        if (!ANN_ORGS.includes(org) && org !== ANN_WARD) return toast("A plain announcement is for the ward, Relief Society, Elders Quorum, Primary or Youth");
+        if (!rec.text) return toast("Type the announcement");
+        if (!rec.from || !rec.to) return toast("Pick the first and last Sunday");
+        if (rec.to < rec.from) return toast("The last Sunday is before the first one");
+        if (canMain && $("#ya-main").checked) {
+          const m = { on: true, from: $("#ya-mfrom").value || "", to: $("#ya-mto").value || "", front: $("#ya-mfront").checked, back: $("#ya-mback").checked, note: v("#ya-mnote") };
+          if (m.from && m.to && m.to < m.from) return toast("“Main through” is before “Main from”");
+          if (!m.front && !m.back) return toast("Tick where the main announcement should show");
+          rec.main = m;
+        }
+        const ref = doc(db, "orgAnnouncements", a?.id || newId());
+        if (a && !canMain) await updateDoc(ref, rec); // a leader: the wording and weeks only — a Main tag set by the bishopric stays as it is
+        else await setDoc(ref, rec);
+        if (act) await deleteDoc(doc(db, "activities", act.id)); // it was an activity: it has moved
+      }
       toast("Saved"); done();
     } catch (err) { fail(err); }
   });
@@ -637,7 +695,7 @@ function backPage({ ann, acts, weeks, council, mainBox = "", youth = [] }) {
   const taggedLines = ANN_ORGS.filter((o) => tagOf[o]).flatMap((o) => youth.filter((y) => y.org === o).map((y) => `<div><span class="bk-tag">${tagOf[o]}</span>${esc(y.text)}</div>`)).join("");
   // Two headings (wireframe 1, Jordan 2026-12-20): "Announcements" — the plain ones, as bullets — then
   // "On the Calendar" — the things with a date, the date in a column on the left (was "Coming Up").
-  const actTag = (o) => tagOf[o] || (/young women/i.test(o) ? "YW" : /young men/i.test(o) ? "YM" : "");
+  const actTag = (o) => tagOf[o] || (o === "Youth" ? "Youth" : /young women/i.test(o) ? "YW" : /young men/i.test(o) ? "YM" : "");
   const calRows = acts.map((a) => { const t = actTag(a.org || ""), org = !t && a.org && a.org !== "Ward" ? a.org : "";
     return `<div class="bk-cal"><div class="bk-cal-d">${esc(day(a.date))}${a.time ? `<span>${esc(fmtTime(a.time))}</span>` : ""}</div><div class="bk-cal-w">${t ? `<span class="bk-tag">${t}</span>` : ""}<b>${esc(a.title)}</b>${org || a.place || a.note ? `<span>${esc([org, a.place, a.note].filter(Boolean).join(" · "))}</span>` : ""}</div></div>`; }).join("");
   const notices = `${ann.length ? `<div class="bk-ann">${ann.map((l) => `<div>${esc(l)}</div>`).join("")}</div>` : ""}${taggedLines ? `<div class="bk-ann bk-tagged">${taggedLines}</div>` : ""}`;

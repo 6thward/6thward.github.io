@@ -1,30 +1,30 @@
 // App shell: auth flow (Google + PIN), permission gating, tab routing.
-import { auth, db, googleProvider, BISHOP_EMAIL, pinEmail, isPinEmail, PIN_LENGTH } from "./firebase-init.js?v=1797830641";
+import { auth, db, googleProvider, BISHOP_EMAIL, pinEmail, isPinEmail, PIN_LENGTH } from "./firebase-init.js?v=1797830970";
 import {
   signInWithPopup, signInWithEmailAndPassword, signOut, onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast } from "./ui.js?v=1797830641";
-import { initTasks } from "./tasks.js?v=1797830641";
-import { initSacrament, openMeetingLink } from "./sacrament.js?v=1797830641";
-import { initCalendar, initBishopSchedule } from "./calendar.js?v=1797830641";
-import { initCallings } from "./callings.js?v=1797830641";
-import { initConfidential } from "./confidential.js?v=1797830641";
-import { initAdmin } from "./admin.js?v=1797830641";
-import { initBoard } from "./board.js?v=1797830641";
-import { initHomeSacrament } from "./home-sacrament.js?v=1797830641";
-import { initCouncil, initBishopric, initCounsel } from "./council.js?v=1797830641";
-import { initMessage } from "./message.js?v=1797830641";
-import { initTithingPage } from "./tithing.js?v=1797830641";
-import { initSelfReliance } from "./selfreliance.js?v=1797830641";
-import { initDocuments } from "./documents.js?v=1797830641";
-import { initBirthdays } from "./birthdays.js?v=1797830641";
-import { initActivities } from "./activities.js?v=1797830641";
-import { initAnnouncements } from "./announcements.js?v=1797830641";
-import { initProgramPage } from "./program-page.js?v=1797830641";
-import { QUICK_PIN_LENGTH, validQuickPin, derive, devicePins, rememberDevice, forgetDevice, createQuickAccount, changeQuickPin, deleteQuickAccount } from "./quick-pin.js?v=1797830641";
+import { openModal, closeModal, toast } from "./ui.js?v=1797830970";
+import { initTasks } from "./tasks.js?v=1797830970";
+import { initSacrament, openMeetingLink } from "./sacrament.js?v=1797830970";
+import { initCalendar, initBishopSchedule } from "./calendar.js?v=1797830970";
+import { initCallings } from "./callings.js?v=1797830970";
+import { initConfidential } from "./confidential.js?v=1797830970";
+import { initAdmin } from "./admin.js?v=1797830970";
+import { initBoard } from "./board.js?v=1797830970";
+import { initHomeSacrament } from "./home-sacrament.js?v=1797830970";
+import { initCouncil, initBishopric, initCounsel } from "./council.js?v=1797830970";
+import { initMessage } from "./message.js?v=1797830970";
+import { initTithingPage } from "./tithing.js?v=1797830970";
+import { initSelfReliance } from "./selfreliance.js?v=1797830970";
+import { initDocuments } from "./documents.js?v=1797830970";
+import { initBirthdays } from "./birthdays.js?v=1797830970";
+import { initActivities } from "./activities.js?v=1797830970";
+import { initAnnouncements } from "./announcements.js?v=1797830970";
+import { initProgramPage } from "./program-page.js?v=1797830970";
+import { QUICK_PIN_LENGTH, validQuickPin, derive, devicePins, rememberDevice, forgetDevice, createQuickAccount, changeQuickPin, deleteQuickAccount } from "./quick-pin.js?v=1797830970";
 
 const ROLE_RANK = { pending: 0, member: 1, bishopric: 2, bishop: 3 };
 
@@ -454,8 +454,8 @@ onAuthStateChanged(auth, async (user) => {
 
   // show only the tabs this person may see
   document.querySelectorAll("#main-tabs .tab").forEach((t) => {
-    const area = t.dataset.area;
-    t.classList.toggle("hidden", !!area && !can(area));
+    const area = t.dataset.area; // "a|b" = shown to anyone with either page
+    t.classList.toggle("hidden", !!area && !area.split("|").some((x) => can(x)));
   });
   layoutTabs();
 
@@ -475,7 +475,7 @@ onAuthStateChanged(auth, async (user) => {
   if (can("sacrament")) initBirthdays(); // rides on the Sacrament Mtg page's access (the list is for its program)
   if (can("activities")) initActivities();
   if (can("sacrament")) initProgramPage(); // "Program" in the menu: a preview of the next Sunday's program
-  if (can("sacrament")) initAnnouncements(); // rides on the Sacrament Mtg page's access, like Birthdays
+  if (can("sacrament") || can("activities")) initAnnouncements(); // Announcements & Activities: one page for both (2026-12-20)
   if (can("message")) initMessage();
   if (can("users")) initAdmin();
 
