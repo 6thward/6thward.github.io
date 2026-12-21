@@ -3,11 +3,11 @@
 // before it (1–4, set on each activity; 3 unless changed), with no one having to retype it.
 //   activities/{id}  { org, title, date: "YYYY-MM-DD", time: "HH:MM" | "", place, note, weeks: 1–4, by, updatedMs }
 // Shown to anyone given the Activities page; the Sacrament page reads it for the program.
-import { db } from "./firebase-init.js?v=1797827606";
-import { ctx, can } from "./app.js?v=1797827606";
+import { db } from "./firebase-init.js?v=1797828407";
+import { ctx, can } from "./app.js?v=1797828407";
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797827606";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797827606";
+import { openModal, closeModal, toast, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797828407";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797828407";
 
 const ORGS = ["Ward", "Relief Society", "Elders Quorum", "Young Women", "Young Men", "Primary", "Sunday School", "Stake"];
 const DEFAULT_WEEKS = 3;
@@ -119,7 +119,7 @@ function render() {
     <div class="card">
       ${coming.length ? coming.map(row).join("") : `<p class="row-sub" style="margin:0">${ed ? "Nothing coming up yet. Add the first activity with the button above." : "Nothing coming up yet."}</p>`}
     </div>
-    <h3 class="an-h an-h-row"><span>Organization announcements <span class="row-sub">· a message from the Relief Society, Elders Quorum, Primary or the youth — each gets its own box on the back of the program</span></span>${myOrgs.length ? `<button type="button" class="btn btn-sm" id="act-youth-add">+ Add ${myOrgs.length === 1 ? `a ${esc(myOrgs[0])} Announcement` : "an Organization's Announcement"}</button>` : ""}</h3>
+    <h3 class="an-h an-h-row"><span>Organization announcements <span class="row-sub">· a message from the Relief Society, Elders Quorum, Primary or the youth — printed with the Announcements on the back, tagged by organization (the Youth in their own box)</span></span>${myOrgs.length ? `<button type="button" class="btn btn-sm" id="act-youth-add">+ Add ${myOrgs.length === 1 ? `a ${esc(myOrgs[0])} Announcement` : "an Organization's Announcement"}</button>` : ""}</h3>
     ${ed && !myOrgs.length ? `<p class="row-sub" style="margin:-.2rem 0 .5rem">To add one, your row on the Users page needs your organization (Relief Society, Elders Quorum, Primary, Young Men or Young Women). Ask the bishop to set it.</p>` : ""}
     <div class="card">${youthNow.length ? youthNow.map((a) => `<div class="act-row${myOrgs.includes(a.org) ? " act-row-ed" : ""}"${myOrgs.includes(a.org) ? ` data-youth="${esc(a.id)}" title="Click to change"` : ""}>
         <div class="act-when"><b>${esc(mdShort(a.from))}${a.to !== a.from ? " – " + esc(mdShort(a.to)) : ""}</b></div>

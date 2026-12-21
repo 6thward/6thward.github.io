@@ -4,13 +4,13 @@
 //   • Each coming Sunday's ordinary announcements — the same lines as on the Sacrament Mtg page
 //     (meetings/{date} → the "announcements" item), so a change in either place shows in both.
 // Rides on the Sacrament Mtg page's access.
-import { db } from "./firebase-init.js?v=1797827606";
-import { can, ctx } from "./app.js?v=1797827606";
+import { db } from "./firebase-init.js?v=1797828407";
+import { can, ctx } from "./app.js?v=1797828407";
 import { doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, comingSundayISO } from "./ui.js?v=1797827606";
-import { mainAnnDialog, cleanMain, youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797827606";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797827606";
-import { comingActivities } from "./activities.js?v=1797827606";
+import { openModal, closeModal, toast, esc, comingSundayISO } from "./ui.js?v=1797828407";
+import { mainAnnDialog, cleanMain, youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797828407";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797828407";
+import { comingActivities } from "./activities.js?v=1797828407";
 
 const ORG_SHORT = { "Relief Society": "RS", "Elders Quorum": "EQ" };
 const WEEKS = 8; // how many coming Sundays are listed
@@ -70,7 +70,7 @@ function render() {
     </div>
     <h3 class="an-h">Main announcements <span class="row-sub">· the one thing nobody should miss — printed big, every Sunday between its two dates</span></h3>
     <div class="card">${running.length ? running.map(mainRow).join("") : `<p class="row-sub" style="margin:0">None right now.</p>`}</div>
-    <h3 class="an-h an-h-row"><span>Organization announcements <span class="row-sub">· Relief Society, Elders Quorum, Primary and youth — each gets its own box on the back</span></span>${edYouth ? `<button type="button" class="btn btn-sm" id="an-youth-add">+ Add an Organization's Announcement</button>` : ""}</h3>
+    <h3 class="an-h an-h-row"><span>Organization announcements <span class="row-sub">· Relief Society, Elders Quorum and Primary print with the Announcements, tagged; the Youth get their own box</span></span>${edYouth ? `<button type="button" class="btn btn-sm" id="an-youth-add">+ Add an Organization's Announcement</button>` : ""}</h3>
     <div class="card">${youthRunning.length ? youthRunning.map(youthRow).join("") : `<p class="row-sub" style="margin:0">None right now.</p>`}</div>
     <h3 class="an-h">By Sunday <span class="row-sub">· the ordinary announcements, one line each</span></h3>
     <div class="an-weeks">${sundays.map(week).join("")}</div>`;

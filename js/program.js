@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797827606";
+import { db } from "./firebase-init.js?v=1797828407";
 import { doc, getDoc, setDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797827606";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797827606";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797828407";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797828407";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -193,8 +193,8 @@ export function openProgramDialog(ctx) {
 
 // ---- Organization announcements (2026-12-20) ----
 // A message from the Relief Society, Elders Quorum, Primary or the youth: a coming event, FSY or camp sign-ups.
-// Each is entered once with the Sundays it runs, and every organization with something to say gets its own small
-// box on the back of the program.
+// Each is entered once with the Sundays it runs. Relief Society, Elders Quorum and Primary lines print in the
+// Announcements list with a small tag; the Youth have their own box.
 //   orgAnnouncements/{id} { org, text, from, to, by, updatedMs }   (from / to = "YYYY-MM-DD", inclusive)
 // Each person is locked to their own organization (Jordan, 2026-12-20) — the one on their Users row; the people
 // who run the program (Sacrament Mtg edit) can add or change any of them. The rules enforce the same thing.
@@ -227,7 +227,7 @@ export function youthAnnDialog(dateISO, id = "", allowed = []) {
   const plus = (iso, days) => { const d = dOf(iso); d.setDate(d.getDate() + days); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   const startOrg = a?.org || (allowed.length === 1 ? allowed[0] : "");
   const el = openModal(`<h3 style="margin-bottom:.2rem">${a ? "Change an announcement" : "Add an announcement"} <span class="row-sub">· ${esc(allowed.length === 1 ? allowed[0] : "an organization")}</span></h3>
-    <p class="row-sub" style="margin:0 0 .6rem">It prints in ${allowed.length === 1 ? `the ${esc(allowed[0])} box` : "that organization's own box"} on the back of the program, every Sunday from the first one through the last.</p>
+    <p class="row-sub" style="margin:0 0 .6rem">It prints on the back of the program every Sunday from the first one through the last — Relief Society, Elders Quorum and Primary in the Announcements list with their tag, the Youth in their own box.</p>
     <div class="ma-form" style="margin-top:0">
       ${allowed.length === 1 ? `<input type="hidden" id="ya-org" value="${esc(allowed[0])}">`
         : `<label class="field ma-wide"><span>Organization</span><select id="ya-org"><option value="">Choose…</option>${allowed.map((o) => `<option${o === startOrg ? " selected" : ""}>${o}</option>`).join("")}</select></label>`}
@@ -575,11 +575,13 @@ function backPage({ ann, acts, weeks, council, mainBox = "", youth = [] }) {
       ${banner ? `<div class="bk-ban"><div class="bk-ban-k">${esc(banner.org && banner.org !== "Ward" ? banner.org : "Ward Activity")}</div><div class="bk-ban-t">${esc(banner.title)}</div><div class="bk-ban-w">${esc(when(banner))}</div>${banner.place || banner.note ? `<div class="bk-ban-n">${esc([banner.place, banner.note].filter(Boolean).join(" · "))}</div>` : ""}</div>` : ""}
       ${temple ? `<div class="bk-temple">${TEMPLE_SVG}<div class="bk-temple-x"><div class="bk-temple-h">${esc(temple.title || "Ward Temple Day")}</div><div class="bk-temple-w">${esc(when(temple))}</div>${temple.place || temple.note ? `<div class="bk-temple-n">${esc([temple.place, temple.note].filter(Boolean).join(" · "))}</div>` : ""}</div></div>` : ""}
     </div>`);
-  if (ann.length || mainBox) parts.push(sec("Announcements", "", `${mainBox}<div class="bk-ann">${ann.map((l) => `<div>${esc(l)}</div>`).join("")}</div>`));
-  // each organization with something to say gets its own small box (Relief Society, Elders Quorum, Primary, Youth)
-  const orgBoxes = ANN_ORGS.map((o) => [o, youth.filter((y) => y.org === o)]).filter(([, l]) => l.length)
-    .map(([o, l]) => `<div class="bk-org"><div class="bk-org-h">${esc(o)}</div><div class="bk-ann">${l.map((y) => `<div>${esc(y.text)}</div>`).join("")}</div></div>`).join("");
-  if (orgBoxes) parts.push(`<div class="bk-s bk-orgs">${orgBoxes}</div>`);
+  // Relief Society, Elders Quorum and Primary lines join the one Announcements list, each led by a small tag
+  // (Jordan picked the combined, tagged layout 2026-12-20). The Youth keep their own box — more will go in it.
+  const tagOf = { "Relief Society": "RS", "Elders Quorum": "EQ", "Primary": "Primary" };
+  const taggedLines = ANN_ORGS.filter((o) => tagOf[o]).flatMap((o) => youth.filter((y) => y.org === o).map((y) => `<div><span class="bk-tag">${tagOf[o]}</span>${esc(y.text)}</div>`)).join("");
+  if (ann.length || mainBox || taggedLines) parts.push(sec("Announcements", "", `${mainBox}${ann.length ? `<div class="bk-ann">${ann.map((l) => `<div>${esc(l)}</div>`).join("")}</div>` : ""}${taggedLines ? `<div class="bk-ann bk-tagged">${taggedLines}</div>` : ""}`));
+  const youthLines = youth.filter((y) => y.org === "Youth");
+  if (youthLines.length) parts.push(`<div class="bk-s bk-orgs"><div class="bk-org"><div class="bk-org-h">Youth</div><div class="bk-ann">${youthLines.map((y) => `<div>${esc(y.text)}</div>`).join("")}</div></div></div>`);
   if (acts.length) parts.push(sec("Coming Up", "", acts.map((a) => `<div class="bk-act"><div class="bk-act-d">${esc(day(a.date))}${a.time ? `<span>${esc(fmtTime(a.time))}</span>` : ""}</div>
       <div class="bk-act-w"><b>${esc(a.title)}</b><span>${esc([a.org, a.place, a.note].filter(Boolean).join(" · "))}</span></div></div>`).join("")));
   const withDays = weeks.filter((w) => w.days.length);
@@ -807,6 +809,8 @@ export function buildProgramHtml(ctx, opts = {}) {
   .bk-h::before, .bk-h::after { content: ""; flex: 1; height: 1px; background: #b5b5b5; }
   .bk-ann div { font-size: 10pt; line-height: 1.35; padding: 0 0 .05in .14in; text-indent: -.14in; }
   .bk-ann div::before { content: "•  "; }
+  .bk-tagged div { padding-left: 0; text-indent: 0; } .bk-tagged div::before { content: ""; }
+  .bk-tag { font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 7.5pt; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; border: 1px solid #111; border-radius: 3px; padding: 0 .04in; margin-right: .045in; display: inline-block; line-height: 1.35; vertical-align: 1px; }
   .bk-org { border: 1px solid #111; padding: .055in .1in .02in; margin-bottom: .07in; }
   .bk-org:last-child { margin-bottom: 0; }
   .bk-org-h { font-variant: small-caps; font-weight: 700; font-size: 10.5pt; letter-spacing: .06em; margin-bottom: .025in; }
