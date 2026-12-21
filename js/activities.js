@@ -3,11 +3,11 @@
 // before it (1–4, set on each activity; 2 unless changed), with no one having to retype it.
 //   activities/{id}  { org, title, date: "YYYY-MM-DD", time: "HH:MM" | "", place, note, weeks: 1–4, by, updatedMs }
 // Shown to anyone given the Activities page; the Sacrament page reads it for the program.
-import { db } from "./firebase-init.js?v=1797871314";
-import { ctx, can } from "./app.js?v=1797871314";
+import { db } from "./firebase-init.js?v=1797871998";
+import { ctx, can } from "./app.js?v=1797871998";
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, todayISO, comingSundayISO, cleanSessions } from "./ui.js?v=1797871314";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, setBannerCounter, BANNER_MAX } from "./program.js?v=1797871314";
+import { openModal, closeModal, toast, esc, fmtTime, todayISO, comingSundayISO, cleanSessions } from "./ui.js?v=1797871998";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, setBannerCounter, BANNER_MAX } from "./program.js?v=1797871998";
 
 const ORGS = ["Ward", "Relief Society", "Elders Quorum", "Young Women", "Young Men", "Primary", "Sunday School", "Stake"];
 const DEFAULT_WEEKS = 2; // most activities show about two weeks out (Jordan, 2026-12-20; was 3)

@@ -3516,3 +3516,11 @@ button.src-yn { cursor: pointer; } button.src-yn:hover { border-color: currentCo
 .src-sug-lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 2rem; color: var(--ink); }
 .src-tr { grid-template-columns: minmax(8rem, 12rem) 4.6rem minmax(0, 1.7fr) 6.6rem minmax(0, 1fr) minmax(0, 1fr) 2.4rem; }
 @media (max-width: 760px) { .src-tr { grid-template-columns: minmax(0, 1fr) auto; } }
+/* Self-Reliance card: start the budget from their form, what-if from their cuts, compare a newer form (Jordan, 2026-12-21) */
+.src-fromform { margin-top: .6rem; border: 1px dashed #b9c6d8; background: #f5f8fc; border-radius: 10px; padding: .6rem .7rem; } .src-fromform p { margin: 0 0 .5rem; font-size: .86rem; line-height: 1.4; }
+.src-fromnote { display: inline-block; margin: .2rem 0 .5rem; font-size: .76rem; color: #5c4a10; background: #fbf1d6; border-radius: 6px; padding: .15rem .5rem; }
+.src-budline { margin: .45rem 0 .1rem; font-size: .86rem; line-height: 1.4; color: var(--ink-soft); } .src-budline b { color: var(--ink); } .src-budline b.neg { color: #b3402f; } .src-budline b.pos { color: #23683a; }
+.src-newform { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; margin: 0 0 .5rem; padding: .4rem .6rem; border-radius: 8px; background: #e8eef7; font-size: .84rem; }
+.src-cmp { display: grid; gap: 0; font-size: .9rem; } .src-cmp-h, .src-cmp-r { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) 6.5rem 7.5rem; gap: .6rem; align-items: center; padding: .4rem .2rem; border-top: 1px solid var(--line); }
+.src-cmp-h { border-top: 0; font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-soft); } .src-cmp-r { cursor: pointer; } .src-cmp-r input { width: auto; margin: 0; }
+.src-cmp-r i { font-style: normal; font-size: .74rem; color: var(--ink-soft); margin-left: .3rem; } .src-cmp-r b { font-weight: 600; }

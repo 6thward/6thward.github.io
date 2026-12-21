@@ -18,19 +18,19 @@
 //   plan[]     — the plan, as dated notes { id, at, text, by } (2026-10-11)
 
 // Same privacy as the rest of this page: only the bishop and people given Self-Reliance.
-import { db } from "./firebase-init.js?v=1797871314";
-import { ctx, can, goTab } from "./app.js?v=1797871314";
+import { db } from "./firebase-init.js?v=1797871998";
+import { ctx, can, goTab } from "./app.js?v=1797871998";
 import {
   collection, onSnapshot, doc, addDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { uploadAttachment, fetchAttachment, openAttachment, deleteAttachment, fmtBytes, fileIcon, MAX_ATTACH_BYTES, ATTACH_ACCEPT } from "./files.js?v=1797871314";
-import { notesHtml, toggleTodoLine, handleNoteKeys, toolbarHtml, wireToolbar, plainLine, inlineFmt } from "./notes.js?v=1797871314";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1797871314";
+import { uploadAttachment, fetchAttachment, openAttachment, deleteAttachment, fmtBytes, fileIcon, MAX_ATTACH_BYTES, ATTACH_ACCEPT } from "./files.js?v=1797871998";
+import { notesHtml, toggleTodoLine, handleNoteKeys, toolbarHtml, wireToolbar, plainLine, inlineFmt } from "./notes.js?v=1797871998";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1797871998";
 import {
   INC, EXP, QA, parseCsv, mapResponses, personKey, respTotals, fmtUsd, isBlank, writeupSections,
   parseBudgetCsv, parseMoney, budgetTotals, fmtUsdC,
-} from "./sr-import.js?v=1797871314";
-import { suggestRequest } from "./sr-suggest.js?v=1797871314";
+} from "./sr-import.js?v=1797871998";
+import { suggestRequest } from "./sr-suggest.js?v=1797871998";
 
 let mount = null, cases = [], started = false, openId = null, openRi = null;
 let loaded = null, markLoaded = null; // resolves once the cards have arrived (for opening one from another page)
@@ -185,7 +185,7 @@ function tiles(t, small) {
   return `<div class="src-tiles${small ? " src-tiles-sm" : ""}">
     <div><span>Income</span><b>${fmtUsd(t.income)}</b></div>
     <div><span>Expenses</span><b>${fmtUsd(t.expenses)}</b></div>
-    <div class="${t.net == null ? "" : t.net < 0 ? "neg" : "pos"}"><span>Left over</span><b>${fmtUsd(t.net)}</b></div>
+    <div class="${t.net == null ? "" : t.net < 0 ? "neg" : "pos"}"><span>${t.net != null && t.net < 0 ? "Short each month" : "Left over each month"}</span><b>${fmtUsd(t.net)}</b></div>
   </div>`;
 }
 function renderGrid() {
@@ -299,6 +299,33 @@ const ASSIGN = ["Relief Society", "Elders Quorum"]; // who a person is assigned 
 const iso2 = (d) => { const x = d ? new Date(d) : null; return x && !isNaN(x) ? x.toISOString() : ""; };
 const lastWords = (c) => [...(c.responses || []).map((r) => ({ at: iso2(r.at), text: r.raw?.needs || "" })), ...plansOf(c).map((p) => ({ at: planDate(p), text: p.needsNow || "" }))]
   .filter((x) => x.at).sort((a, b) => b.at.localeCompare(a.at))[0] || null;
+// ---- Their own numbers, as a starting budget (Jordan, 2026-12-21: "Start the budget from their form") ----
+// The newest form they filled out — this app's own form, or a response imported from the specialist's Google Form — read
+// as budget lines { label, amount, note }, plus what they said they could reduce or drop (the in-app form asks for amounts).
+const APP_INC = [["household", "Household members"], ["other", "Other sources (family, others)"], ["government", "Government assistance"]];
+const APP_EXP = [["tithes", "Tithes, offerings"], ["food", "Food"], ["housing", "Housing"], ["water", "Water"], ["medical", "Medical"], ["transportation", "Transportation"], ["education", "Education"], ["debt", "Debt payments"], ["clothing", "Clothing"], ["power", "Electricity, fuel"]];
+const num = (v) => { const n = Number(v); return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null; };
+function formBudget(c) {
+  const mk = (label, amount) => ({ label, amount, note: "", orig: amount });
+  const fromPlan = (p) => ({ at: planDate(p),
+    income: APP_INC.map(([k, l]) => [l, num(p.income?.[k])]).filter(([, a]) => a != null).map(([l, a]) => mk(l, a)),
+    expenses: [...APP_EXP.map(([k, l]) => [l, num(p.expenses?.[k])]), ...(p.otherExpenses || []).map((x) => [String(x.label || "Other").trim() || "Other", num(x.amount)])].filter(([, a]) => a != null).map(([l, a]) => mk(l, a)),
+    reduce: (p.reduce || []).map((x) => ({ label: String(x.label || "").trim(), amount: num(x.amount) })).filter((x) => x.label && x.amount != null) });
+  const fromResp = (r) => ({ at: iso2(r.at),
+    income: INC.map(([k, l]) => [l, num(r.amounts?.[k])]).filter(([, a]) => a != null).map(([l, a]) => mk(l, a)),
+    expenses: EXP.map(([k, l]) => [l, num(r.amounts?.[k])]).filter(([, a]) => a != null).map(([l, a]) => mk(l, a)), reduce: [] });
+  const all = [...plansOf(c).map(fromPlan), ...(c.responses || []).map(fromResp)].filter((x) => x.at && (x.income.length || x.expenses.length)).sort((a, b) => b.at.localeCompare(a.at));
+  return all[0] || null;
+}
+const CUT_TITLE = "What they said they could cut";
+// the money in one plain sentence: short or left over each month, and the biggest thing they spend on — arithmetic, not advice
+function budgetLine(b) {
+  const t = budgetTotals(b), pos = (b.expenses || []).filter((l) => Number(l.amount) > 0), big = [...pos].sort((x, y) => Number(y.amount) - Number(x.amount))[0];
+  if (!t.income && !t.expenses) return "";
+  const head = t.net < 0 ? `<b class="neg">${fmtUsdC(Math.abs(t.net))} short each month.</b>` : t.net > 0 ? `<b class="pos">${fmtUsdC(t.net)} left over each month.</b>` : `<b>Income and expenses are even.</b>`;
+  const share = big && t.expenses > 0 ? ` ${esc(big.label)} is the biggest expense, ${Math.round((Number(big.amount) / pos.reduce((n, l) => n + Number(l.amount), 0)) * 100)}% of what they spend.` : "";
+  return `<p class="src-budline">${head}${share}</p>`;
+}
 // a suggestion shows while there is no open request, nothing was logged since that form, and it has not been dismissed
 const suggestionFor = (c) => { const w = lastWords(c); if (!w || !String(w.text).trim() || openRequests(c).length || c.suggestSkip === w.at) return null;
   if (requestsOf(c).some((q) => iso2(q.at) >= w.at)) return null;
@@ -391,6 +418,35 @@ function renderTable(grid, openRows, closedRows) {
   grid.querySelectorAll(".src-tr[data-plan]").forEach((el) => { const go = () => { const p = appPlans.find((x) => x.id === el.dataset.plan); if (p && openAppPlan) openAppPlan(p); };
     el.addEventListener("click", go); el.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); }); });
 }
+// A newer form against the Current budget: every line that differs, with a tick to bring the new amount in. A line the
+// specialist changed himself starts unticked — his number is not replaced unless he says so.
+function compareForm(c) {
+  const fb = formBudget(c), cur = (c.budgets || [])[0]; if (!fb || !cur) return;
+  const key = (l) => String(l.label || "").trim().toLowerCase();
+  const rowsFor = (kind) => { const mine = new Map((cur[kind] || []).map((l) => [key(l), l])), theirs = new Map(fb[kind].map((l) => [key(l), l]));
+    return [...new Set([...mine.keys(), ...theirs.keys()])].map((k) => ({ kind, k, label: (theirs.get(k) || mine.get(k)).label, now: mine.get(k)?.amount ?? null, form: theirs.get(k)?.amount ?? null,
+      edited: !!mine.get(k) && (mine.get(k).orig === undefined || (mine.get(k).orig ?? null) !== (mine.get(k).amount ?? null)) })).filter((x) => (x.now ?? null) !== (x.form ?? null)); };
+  const rows = [...rowsFor("income"), ...rowsFor("expenses")];
+  const el = openModal(`<h3 style="margin-bottom:.1rem">${esc(displayName(c))}</h3>
+    <p class="row-sub" style="margin:0 0 .7rem">Their new form, ${esc(fmtDay(fb.at))}, against the budget. Tick what to bring in.</p>
+    ${rows.length ? `<div class="src-cmp"><div class="src-cmp-h"><span></span><span>Line</span><span>Budget now</span><span>New form</span></div>${rows.map((x, i) => `<label class="src-cmp-r"><input type="checkbox" data-i="${i}" ${x.edited ? "" : "checked"}><span>${esc(x.label)} <i>${x.kind === "income" ? "income" : "expense"}${x.edited ? " · you changed this" : ""}</i></span><span>${x.now == null ? "—" : fmtUsdC(x.now)}</span><b>${x.form == null ? "not on the form" : fmtUsdC(x.form)}</b></label>`).join("")}</div>`
+      : `<p class="row-sub">Nothing differs: the new form has the same numbers as the budget.</p>`}
+    <div class="modal-actions"><span></span><div class="right"><button class="btn" id="cmp-cancel" type="button">Cancel</button><button class="btn btn-primary" id="cmp-ok" type="button">${rows.length ? "Bring in the ticked lines" : "Mark as seen"}</button></div></div>`);
+  const back = () => { closeModal(); openCase(c.id); };
+  el.querySelector("#cmp-cancel").addEventListener("click", back);
+  el.querySelector("#cmp-ok").addEventListener("click", async () => {
+    const take = new Set([...el.querySelectorAll("[data-i]:checked")].map((b) => rows[Number(b.dataset.i)]).map((x) => x.kind + "|" + x.k));
+    const apply = (kind) => { const theirs = new Map(fb[kind].map((l) => [key(l), l])), seen = new Set();
+      const out = (cur[kind] || []).map((l) => { const k = key(l); seen.add(k); if (!take.has(kind + "|" + k)) return l;
+        const f = theirs.get(k); return f ? { ...l, amount: f.amount, orig: f.amount } : null; }).filter(Boolean); // not on the new form and ticked: the line goes
+      theirs.forEach((f, k) => { if (!seen.has(k) && take.has(kind + "|" + k)) out.push({ label: f.label, amount: f.amount, note: "", orig: f.amount }); });
+      return out; };
+    const next = (c.budgets || []).map((b, i) => (i === 0 ? { ...b, income: apply("income"), expenses: apply("expenses"), fromForm: fb.at } : b));
+    try { await updateDoc(doc(db, "srCases", c.id), { budgets: next, updatedAt: serverTimestamp() }); toast(take.size ? `${take.size} line${take.size === 1 ? "" : "s"} updated` : "Marked as seen"); }
+    catch (err) { toast("Couldn't save: " + (err.code || err.message)); }
+    back();
+  });
+}
 // the newest write-up on its own, to read without opening the whole card
 function showWriteup(c) {
   const all = writeupsOf(c), w = all[0]; if (!w) return;
@@ -445,6 +501,10 @@ function budgetHtml(c) {
   const bi = Math.min(openBi, bs.length - 1), b = bs[bi], base = bs[0];
   if (budgetEditing && ed) return budgetEditHtml(b);
   const t = budgetTotals(b);
+  const fbNow = formBudget(c), cur0 = bs[0];
+  const changed = bi === 0 && b.fromForm ? [...(b.income || []), ...(b.expenses || [])].filter((l) => l.orig === undefined || (l.orig ?? null) !== (l.amount ?? null)).length : 0;
+  const newer = bi === 0 && fbNow && cur0.fromForm && fbNow.at > cur0.fromForm; // a newer form than the one this budget was copied from
+  const canCut = ed && bi === 0 && fbNow && fbNow.reduce.length && !bs.some((x) => x.title === CUT_TITLE);
   const chips = bs.length > 1 ? `<div class="src-scens">${bs.map((x, i) => { const n = budgetTotals(x).net; return `<button type="button" class="src-scen${i === bi ? " on" : ""}" data-bi="${i}"><span>${esc(x.title || "Budget " + (i + 1))}</span><b class="${n < 0 ? "neg" : "pos"}">${fmtUsdC(n)}</b></button>`; }).join("")}</div>` : "";
   const lines = (kind) => {
     const baseMap = new Map(lineKeys(base[kind])), mine = lineKeys(b[kind]);
@@ -454,8 +514,11 @@ function budgetHtml(c) {
       if (bi > 0) {
         if (!baseMap.has(k)) tag = `<i class="src-chg src-chg-new">new</i>`;
         else if ((baseMap.get(k).amount ?? null) !== (l.amount ?? null)) tag = `<i class="src-chg">was ${fmtUsdC(baseMap.get(k).amount)}</i>`;
+      } else if (b.fromForm) { // the Current budget copied from their form: a line the specialist changed says what they had put
+        if (l.orig === undefined) tag = `<i class="src-chg src-chg-new">added</i>`;
+        else if ((l.orig ?? null) !== (l.amount ?? null)) tag = `<i class="src-chg">was ${fmtUsdC(l.orig)}</i>`;
       }
-      return `<div class="src-line${l.amount == null ? " src-line-cut" : ""}"><div class="src-line-top"><span>${esc(l.label)}${l.note ? ` <em class="src-lnote">${esc(l.note)}</em>` : ""}</span><span class="src-amt">${tag}${l.amount == null ? "cut" : fmtUsdC(l.amount)}</span></div>${kind === "expenses" ? `<div class="src-bar-track"><div class="src-bar-fill" style="width:${Math.round(((Number(l.amount) || 0) / max) * 100)}%"></div></div>` : ""}</div>`;
+      return `<div class="src-line${l.amount == null ? " src-line-cut" : ""}"><div class="src-line-top"><span>${esc(l.label)}${l.note ? ` <em class="src-lnote">${esc(l.note)}</em>` : ""}</span><span class="src-amt">${tag}${l.amount == null ? "cut" : fmtUsdC(l.amount)}</span></div>${kind === "expenses" ? `<div class="src-bar-track"><div class="src-bar-fill" style="width:${Math.max(0, Math.round(((Number(l.amount) || 0) / max) * 100))}%"></div></div>` : ""}</div>`;
     }).join("");
     const have = new Set(mine.map(([k]) => k));
     const gone = bi > 0 ? lineKeys(base[kind]).filter(([k]) => !have.has(k)).map(([, l]) => `${esc(l.label)} (${fmtUsdC(l.amount)})`) : [];
@@ -465,8 +528,12 @@ function budgetHtml(c) {
     <h4>Budget <span class="row-sub">from the specialist</span>${actions}</h4>
     ${chips}
     <div class="src-budget-title"><b>${esc(b.title || "Budget")}</b>${bi > 0 ? `<span class="row-sub">changes shown against “${esc(base.title || "Current")}”</span>` : ""}${ed ? `<button class="btn btn-sm btn-ghost" id="srb-edit" type="button">✎ Edit</button>` : ""}</div>
+    ${b.fromForm ? `<p class="src-fromnote">${bi === 0 ? `Copied from their form, ${esc(fmtDay(b.fromForm))}${changed ? ` · ${changed} line${changed === 1 ? "" : "s"} changed since` : ""}` : `From “Expenses I could reduce or drop” on their form, ${esc(fmtDay(b.fromForm))}`}</p>` : ""}
+    ${newer ? `<div class="src-newform"><span>They filled the form out again on <b>${esc(fmtDay(fbNow.at))}</b>.</span>${ed ? `<button type="button" class="btn btn-sm" id="srb-compare">Compare with this budget</button>` : ""}</div>` : ""}
     ${tiles(t)}
+    ${budgetLine(b)}
     <div class="src-money"><div><h5>Income</h5>${lines("income")}</div><div><h5>Expenses</h5>${lines("expenses")}</div></div>
+    ${canCut ? `<p style="margin:.5rem 0 0"><button type="button" class="btn btn-sm" id="srb-cut" title="${esc(fbNow.reduce.map((x) => `${x.label} ${fmtUsdC(x.amount)}`).join(" · "))}">+ What-if from what they said they could cut (${esc(fmtUsdC(fbNow.reduce.reduce((n, x) => n + x.amount, 0)))})</button></p>` : ""}
     ${b.note ? `<p class="src-hint">${esc(b.note)}</p>` : ""}
   </div>`;
 }
@@ -526,7 +593,8 @@ function detailHtml(c, ri) {
   };
   const chips = [["all", "All"], ["bishop", "Bishop meeting"], ["eq", "EQ visit"], ["rs", "RS visit"], ["req", "Requests"], ["sp", "Specialist notes"], ["other", "Other"]];
   // ---- finances ----
-  const bud = (c.budgets || [])[0], t = bud ? budgetTotals(bud) : r ? respTotals(r) : null;
+  const fb = formBudget(c); // what they reported on their newest form (either kind)
+  const bud = (c.budgets || [])[0], t = bud ? budgetTotals(bud) : fb ? budgetTotals(fb) : r ? respTotals(r) : null;
   return `
     <div class="src-d-head">
       <div id="srd-who"><h3${ed ? ` class="src-name-ed" data-nameedit title="Click to edit the names"` : ""}>${esc(displayName(c))}${ed ? `<span class="src-name-pen">✎</span>` : ""}</h3>
@@ -572,7 +640,8 @@ function detailHtml(c, ri) {
           ${ed ? `<input type="file" id="srd-file" accept="${ATTACH_ACCEPT}" multiple hidden>` : ""}</div>
         <div class="src-sec src-box"><h4>Financial summary ${ed ? `<span class="src-h-actions"><button class="btn btn-sm btn-ghost" id="srd-attach-fin" type="button" title="Bank or credit card statements, the financial summary form">⬆ Upload</button></span>` : ""}</h4>
           ${t ? tiles(t, true) : `<p class="row-sub" style="margin:0 0 .4rem">No numbers yet${ed ? " — import the specialist's budget or the form answers below." : "."}</p>`}
-          ${bud ? `<p class="src-hint" style="margin:.25rem 0 0">From the specialist's budget “${esc(bud.title || "Current")}”</p>` : r ? `<p class="src-hint" style="margin:.25rem 0 0">As they reported it on the form, ${esc(fmtDay(r.at))}</p>` : ""}
+          ${bud ? `<p class="src-hint" style="margin:.25rem 0 0">From the specialist's budget “${esc(bud.title || "Current")}”</p>` : fb ? `<p class="src-hint" style="margin:.25rem 0 0">As they reported it on the form, ${esc(fmtDay(fb.at))}</p>` : r ? `<p class="src-hint" style="margin:.25rem 0 0">As they reported it on the form, ${esc(fmtDay(r.at))}</p>` : ""}
+          ${!bud && fb && ed ? `<div class="src-fromform"><p>No budget yet. Copy their ${fb.income.length} income line${fb.income.length === 1 ? "" : "s"} and ${fb.expenses.length} expense line${fb.expenses.length === 1 ? "" : "s"} in as the starting budget?</p><button type="button" class="btn btn-primary btn-sm" id="srd-bud-from-form">Start the budget from their form</button></div>` : ""}
           <div class="src-files" style="margin-top:.5rem">
             ${rs.length ? rs.map((x, i) => `<div class="src-file src-file-form${i === ri && formOpen ? " on" : ""}" data-form="${i}" title="Their answers on the financial summary form"><span class="src-file-ic">📊</span><span class="src-file-name">Financial summary form · ${esc(fmtDay(x.at))}</span><span class="row-sub">${i === ri && formOpen ? "▾ hide" : "▸ answers"}</span></div>`).join("") : ""}
             ${finFiles.map((f) => fileRow(c, f, ed)).join("")}
@@ -676,6 +745,23 @@ function drawOpen() {
   box.querySelector("#srd-status")?.addEventListener("click", async () => { await toggleCardStatus(c); drawOpen(); });
   // --- budgets: import the specialist's sheet, add a what-if, edit lines ---
   const budgets = c.budgets || [];
+  // Start the budget from their form: their lines become "Current"
+  box.querySelector("#srd-bud-from-form")?.addEventListener("click", async () => {
+    const fb = formBudget(c); if (!fb || budgets.length) return;
+    await save({ budgets: [{ title: "Current", income: fb.income, expenses: fb.expenses, note: "", fromForm: fb.at }], budgetAt: new Date().toISOString() }, "Budget started from their form");
+    openBi = 0; finOpen = true; drawOpen();
+  });
+  // a what-if from what they said they could reduce or drop: each one a line that takes its amount off
+  box.querySelector("#srb-cut")?.addEventListener("click", async () => {
+    const fb = formBudget(c), cur = budgets[0]; if (!fb || !cur || !fb.reduce.length) return;
+    const clean = (l) => ({ label: l.label, amount: l.amount, note: l.note || "" });
+    const fresh = { title: CUT_TITLE, fromForm: fb.at, income: (cur.income || []).map(clean), note: "",
+      expenses: [...(cur.expenses || []).map(clean), ...fb.reduce.map((x) => ({ label: `Cut: ${x.label}`, amount: -x.amount, note: "" }))] };
+    await save({ budgets: [...budgets, fresh] }, "What-if added");
+    openBi = budgets.length; drawOpen();
+  });
+  // they filled the form out again: line by line, what their new form says against this budget
+  box.querySelector("#srb-compare")?.addEventListener("click", () => compareForm(c));
   box.querySelector("#srb-edit")?.addEventListener("click", () => { budgetEditing = true; drawOpen(); });
   box.querySelector("#srb-add")?.addEventListener("click", async () => {
     const cur = budgets[Math.min(openBi, budgets.length - 1)];
@@ -703,10 +789,14 @@ function drawOpen() {
     const wireX = (root) => root.querySelectorAll(".srb-x").forEach((x) => { x.onclick = () => x.closest(".srb-row").remove(); });
     wireX(box);
     box.querySelectorAll("[data-addline]").forEach((b) => b.addEventListener("click", () => { const r = blank(); box.querySelector("#srb-" + b.dataset.addline).appendChild(r); wireX(r.parentElement); r.querySelector(".srb-l").focus(); }));
-    const read = (id) => [...box.querySelectorAll(`#${id} .srb-row`)].map((r) => ({ label: r.querySelector(".srb-l").value.trim(), amount: parseMoney(r.querySelector(".srb-a").value), note: r.querySelector(".srb-n").value.trim() })).filter((l) => l.label || l.amount != null);
+    // a line keeps the amount their form had (orig), matched by its label, so the view can say "was $310"
+    const origOf = (kind) => new Map((budgets[bi]?.[kind] || []).filter((l) => l.orig !== undefined).map((l) => [String(l.label || "").trim().toLowerCase(), l.orig]));
+    const read = (id, kind) => { const o = kind ? origOf(kind) : new Map();
+      return [...box.querySelectorAll(`#${id} .srb-row`)].map((r) => { const label = r.querySelector(".srb-l").value.trim(), key = label.toLowerCase();
+        return { label, amount: parseMoney(r.querySelector(".srb-a").value), note: r.querySelector(".srb-n").value.trim(), ...(o.has(key) ? { orig: o.get(key) } : {}) }; }).filter((l) => l.label || l.amount != null); };
     box.querySelector("#srb-cancel").addEventListener("click", () => { budgetEditing = false; drawOpen(); });
     box.querySelector("#srb-save").addEventListener("click", async () => {
-      const next = budgets.map((b, i) => (i === bi ? { title: box.querySelector("#srb-title").value.trim() || (i === 0 ? "Current" : "What if?"), income: read("srb-income"), expenses: read("srb-expenses"), note: box.querySelector("#srb-note").value.trim() } : b));
+      const next = budgets.map((b, i) => (i === bi ? { ...(b.fromForm ? { fromForm: b.fromForm } : {}), title: box.querySelector("#srb-title").value.trim() || (i === 0 ? "Current" : "What if?"), income: read("srb-income", "income"), expenses: read("srb-expenses", "expenses"), note: box.querySelector("#srb-note").value.trim() } : b));
       budgetEditing = false;
       await save({ budgets: next }, "Budget saved");
       drawOpen();
