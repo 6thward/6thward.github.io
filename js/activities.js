@@ -3,10 +3,10 @@
 // before it (1–4, set on each activity; 3 unless changed), with no one having to retype it.
 //   activities/{id}  { org, title, date: "YYYY-MM-DD", time: "HH:MM" | "", place, note, weeks: 1–4, by, updatedMs }
 // Shown to anyone given the Activities page; the Sacrament page reads it for the program.
-import { db } from "./firebase-init.js?v=1797824355";
-import { ctx, can } from "./app.js?v=1797824355";
+import { db } from "./firebase-init.js?v=1797824990";
+import { ctx, can } from "./app.js?v=1797824990";
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, todayISO } from "./ui.js?v=1797824355";
+import { openModal, closeModal, toast, esc, fmtTime, todayISO } from "./ui.js?v=1797824990";
 
 const ORGS = ["Ward", "Relief Society", "Elders Quorum", "Young Women", "Young Men", "Primary", "Sunday School", "Stake"];
 const DEFAULT_WEEKS = 3;
@@ -53,7 +53,35 @@ export function initActivities() {
   render();
 }
 
+// Temple Days page (2026-12-20): the ward temple days on their own — the same records as the Activities page,
+// the ones that show as the Ward Temple Day box on the back of the program.
+function renderTemple() {
+  const panel = document.getElementById("panel-templedays");
+  if (!panel) return;
+  const ed = canEdit(), today = todayISO();
+  const days = list.filter((a) => a.feature === "temple");
+  const coming = days.filter((a) => a.date >= today), past = days.filter((a) => a.date < today).reverse();
+  const row = (a, i, next) => `<div class="act-row${ed ? " act-row-ed" : ""}"${ed ? ` data-edit="${esc(a.id)}" title="Click to change"` : ""}>
+      <div class="act-when"><b>${esc(longDay(a.date))}</b>${a.time ? `<span>${esc(fmtTime(a.time))}</span>` : ""}</div>
+      <div class="act-what"><div><b>${esc(a.title)}</b>${next ? ` <span class="pg-main-tag">Next</span>` : ""}</div>
+        ${a.place || a.note ? `<div class="row-sub">${esc([a.place, a.note].filter(Boolean).join(" · "))}</div>` : ""}</div>
+      <div class="act-print row-sub">${next ? "on the program now" : ""}</div>
+    </div>`;
+  panel.innerHTML = `
+    <div class="panel-head">
+      <div><h2>Temple Days</h2><p class="panel-sub">Ward temple days. The next one is highlighted in a box on the back of every Sunday program until it happens.</p></div>
+      <div class="panel-actions">${ed ? `<button type="button" class="btn btn-primary" id="td-add">+ Add a temple day</button>` : ""}</div>
+    </div>
+    <div class="card">
+      ${coming.length ? coming.map((a, i) => row(a, i, i === 0)).join("") : `<p class="row-sub" style="margin:0">${ed ? "No temple day is scheduled. Add the next one with the button above." : "No temple day is scheduled."}</p>`}
+    </div>
+    ${past.length ? `<h3 class="tdy-h">Past temple days</h3><div class="card act-past">${past.slice(0, 12).map((a, i) => row(a, i, false)).join("")}</div>` : ""}`;
+  panel.querySelector("#td-add")?.addEventListener("click", () => editModal(null, true));
+  panel.querySelectorAll("[data-edit]").forEach((r) => r.addEventListener("click", () => editModal(list.find((a) => a.id === r.dataset.edit))));
+}
+
 function render() {
+  renderTemple();
   const panel = document.getElementById("panel-activities");
   if (!panel) return;
   const ed = canEdit();
@@ -86,11 +114,17 @@ function render() {
   panel.querySelectorAll("[data-edit]").forEach((r) => r.addEventListener("click", () => editModal(list.find((a) => a.id === r.dataset.edit))));
 }
 
-function editModal(a) {
+// temple = a new ward temple day: starts with the name, place and the temple-day box already chosen
+function editModal(a, temple = false) {
+  if (!a && temple) return editModalFor({ org: "Ward", title: "Ward Temple Day", place: "St. George Temple", feature: "temple", weeks: DEFAULT_WEEKS }, true);
+  return editModalFor(a, false);
+}
+function editModalFor(a, fresh) {
+  const id = fresh ? "" : a?.id || "";
   const org = a?.org || "";
   const known = !org || ORGS.includes(org);
   const el = openModal(`
-    <h3>${a ? "Change an activity" : "Add an activity"}</h3>
+    <h3>${fresh ? "Add a temple day" : a ? (a.feature === "temple" ? "Change a temple day" : "Change an activity") : "Add an activity"}</h3>
     <div class="act-form">
       <label class="field"><span>Organization</span><select id="act-org">${ORGS.map((o) => `<option${org === o ? " selected" : ""}>${o}</option>`).join("")}<option value="__other__"${known ? "" : " selected"}>Other…</option></select></label>
       <label class="field${known ? " hidden" : ""}" id="act-org-other-wrap"><span>Organization name</span><input id="act-org-other" value="${known ? "" : esc(org)}" autocomplete="off"></label>
@@ -103,7 +137,7 @@ function editModal(a) {
       <label class="field act-wide"><span>Print it on the program for</span><select id="act-weeks">${[1, 2, 3, 4].map((n) => `<option value="${n}"${(a ? weeksOf(a) : DEFAULT_WEEKS) === n ? " selected" : ""}>${n === 1 ? "the Sunday before" : `the ${n} Sundays before`}</option>`).join("")}</select></label>
     </div>
     <div class="modal-actions">
-      ${a ? `<button class="btn btn-danger" id="act-del" type="button">Remove</button>` : "<span></span>"}
+      ${id ? `<button class="btn btn-danger" id="act-del" type="button">Remove</button>` : "<span></span>"}
       <div class="right"><button class="btn" id="act-cancel" type="button">Cancel</button><button class="btn btn-primary" id="act-save" type="button">Save</button></div>
     </div>`);
   const orgSel = el.querySelector("#act-org");
@@ -115,10 +149,10 @@ function editModal(a) {
     if (!pl.value.trim()) pl.value = "St. George Temple";
     orgSel.value = "Ward"; el.querySelector("#act-org-other-wrap").classList.add("hidden");
   });
-  el.querySelector("#act-title").focus();
+  el.querySelector(fresh ? "#act-date" : "#act-title").focus();
   el.querySelector("#act-cancel").addEventListener("click", closeModal);
   el.querySelector("#act-del")?.addEventListener("click", async () => {
-    try { await deleteDoc(doc(db, "activities", a.id)); closeModal(); toast("Removed"); } catch (err) { toast("Couldn't remove: " + (err.code || err.message)); }
+    try { await deleteDoc(doc(db, "activities", id)); closeModal(); toast("Removed"); } catch (err) { toast("Couldn't remove: " + (err.code || err.message)); }
   });
   el.querySelector("#act-save").addEventListener("click", async () => {
     const v = (id) => el.querySelector(id).value.replace(/\s+/g, " ").trim();
@@ -131,7 +165,7 @@ function editModal(a) {
     if (!rec.title) return toast("Type the name of the activity");
     if (!rec.date) return toast("Pick the date");
     if (!rec.org) return toast("Type the organization");
-    try { await setDoc(doc(db, "activities", a?.id || newId()), rec); closeModal(); toast("Saved"); }
+    try { await setDoc(doc(db, "activities", id || newId()), rec); closeModal(); toast("Saved"); }
     catch (err) { toast("Couldn't save: " + (err.code || err.message)); }
   });
 }

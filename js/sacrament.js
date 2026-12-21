@@ -2,17 +2,17 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1797824355";
-import { ctx, hasRole, can as canDo } from "./app.js?v=1797824355";
+import { db } from "./firebase-init.js?v=1797824990";
+import { ctx, hasRole, can as canDo } from "./app.js?v=1797824990";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797824355";
-import { HYMNS } from "./hymns.js?v=1797824355";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797824355";
-import { watchActivities, programActivities, comingActivities } from "./activities.js?v=1797824355";
-import { fmtPhone } from "./phone.js?v=1797824355";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain } from "./program.js?v=1797824355";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797824990";
+import { HYMNS } from "./hymns.js?v=1797824990";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797824990";
+import { watchActivities, programActivities, comingActivities } from "./activities.js?v=1797824990";
+import { fmtPhone } from "./phone.js?v=1797824990";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain } from "./program.js?v=1797824990";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -567,9 +567,24 @@ export function initSacrament() {
     meetings = {};
     qs.docs.forEach((d) => (meetings[d.id] = d.data()));
     render();
+    meetingWatchers.forEach((fn) => { try { fn(); } catch (e) { console.warn("[sacrament] watcher", e); } });
     if (pendingLink) { const d = pendingLink; pendingLink = null; if (meetings[d]) viewMeeting(d); else toast("That Sunday isn't planned yet"); }
   });
 }
+// For the Announcements page (2026-12-20): one Sunday's announcement lines, and saving them from there.
+const meetingWatchers = [];
+export const onMeetingsChange = (fn) => { meetingWatchers.push(fn); };
+export function sundayAnnouncements(date) {
+  const m = meetings[date], type = m?.type || defaultTypeFor(date);
+  return { planned: !!m, noMeeting: NO_MEETING(type), label: typeLabel(m, date),
+    lines: ((m?.items || []).find((i) => i.kind === "announcements")?.text || "").split("\n").map((x) => x.trim()).filter(Boolean) };
+}
+export const setSundayAnnouncements = (date, lines) => patchMeeting(date, (m) => {
+  let it = m.items.find((i) => i.kind === "announcements");
+  if (!it) { it = blankItem("announcements"); insertCanonical(m.items, it); }
+  it.text = lines.map((x) => x.trim()).filter(Boolean).join("\n");
+});
+
 // A shared link (#sacrament/2026-09-20) opens that Sunday's readout after
 // sign-in — as soon as the plans have arrived. (2026-09-19)
 let pendingLink = null;

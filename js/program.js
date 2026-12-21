@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797824355";
+import { db } from "./firebase-init.js?v=1797824990";
 import { doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797824355";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797824355";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797824990";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797824990";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -202,7 +202,7 @@ const mainWhere = (a) => (a.front && a.back ? "front and back" : a.front ? "fron
 const mdShort = (iso) => dOf(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 // open = "new" to start on a blank form, or the id of the one to change
 // sources = { ann: this Sunday's announcement lines, acts: coming activities } — pick one to fill the form (2026-12-20)
-async function mainAnnDialog(dateISO, onDone, open = "", sources = {}) {
+export async function mainAnnDialog(dateISO, onDone, open = "", sources = {}) {
   const srcAnn = sources.ann || [], srcActs = sources.acts || [];
   const actDay = (a) => dOf(a.date).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
   const actLong = (a) => [dOf(a.date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }), a.time ? fmtTime(a.time) : "", a.place].filter(Boolean).join(" · ");

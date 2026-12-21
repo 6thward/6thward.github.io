@@ -1,28 +1,29 @@
 // App shell: auth flow (Google + PIN), permission gating, tab routing.
-import { auth, db, googleProvider, BISHOP_EMAIL, pinEmail, isPinEmail, PIN_LENGTH } from "./firebase-init.js?v=1797824355";
+import { auth, db, googleProvider, BISHOP_EMAIL, pinEmail, isPinEmail, PIN_LENGTH } from "./firebase-init.js?v=1797824990";
 import {
   signInWithPopup, signInWithEmailAndPassword, signOut, onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast } from "./ui.js?v=1797824355";
-import { initTasks } from "./tasks.js?v=1797824355";
-import { initSacrament, openMeetingLink } from "./sacrament.js?v=1797824355";
-import { initCalendar, initBishopSchedule } from "./calendar.js?v=1797824355";
-import { initCallings } from "./callings.js?v=1797824355";
-import { initConfidential } from "./confidential.js?v=1797824355";
-import { initAdmin } from "./admin.js?v=1797824355";
-import { initBoard } from "./board.js?v=1797824355";
-import { initHomeSacrament } from "./home-sacrament.js?v=1797824355";
-import { initCouncil, initBishopric, initCounsel } from "./council.js?v=1797824355";
-import { initMessage } from "./message.js?v=1797824355";
-import { initTithingPage } from "./tithing.js?v=1797824355";
-import { initSelfReliance } from "./selfreliance.js?v=1797824355";
-import { initDocuments } from "./documents.js?v=1797824355";
-import { initBirthdays } from "./birthdays.js?v=1797824355";
-import { initActivities } from "./activities.js?v=1797824355";
-import { QUICK_PIN_LENGTH, validQuickPin, derive, devicePins, rememberDevice, forgetDevice, createQuickAccount, changeQuickPin, deleteQuickAccount } from "./quick-pin.js?v=1797824355";
+import { openModal, closeModal, toast } from "./ui.js?v=1797824990";
+import { initTasks } from "./tasks.js?v=1797824990";
+import { initSacrament, openMeetingLink } from "./sacrament.js?v=1797824990";
+import { initCalendar, initBishopSchedule } from "./calendar.js?v=1797824990";
+import { initCallings } from "./callings.js?v=1797824990";
+import { initConfidential } from "./confidential.js?v=1797824990";
+import { initAdmin } from "./admin.js?v=1797824990";
+import { initBoard } from "./board.js?v=1797824990";
+import { initHomeSacrament } from "./home-sacrament.js?v=1797824990";
+import { initCouncil, initBishopric, initCounsel } from "./council.js?v=1797824990";
+import { initMessage } from "./message.js?v=1797824990";
+import { initTithingPage } from "./tithing.js?v=1797824990";
+import { initSelfReliance } from "./selfreliance.js?v=1797824990";
+import { initDocuments } from "./documents.js?v=1797824990";
+import { initBirthdays } from "./birthdays.js?v=1797824990";
+import { initActivities } from "./activities.js?v=1797824990";
+import { initAnnouncements } from "./announcements.js?v=1797824990";
+import { QUICK_PIN_LENGTH, validQuickPin, derive, devicePins, rememberDevice, forgetDevice, createQuickAccount, changeQuickPin, deleteQuickAccount } from "./quick-pin.js?v=1797824990";
 
 const ROLE_RANK = { pending: 0, member: 1, bishopric: 2, bishop: 3 };
 
@@ -151,7 +152,6 @@ renderQuickLogin();
 // the name in the top bar opens a small account menu (Sign out lives there)
 $("user-btn").addEventListener("click", (e) => {
   e.stopPropagation();
-  $("tabs-menu").classList.add("hidden");
   const open = $("user-menu").classList.toggle("hidden") === false;
   e.currentTarget.setAttribute("aria-expanded", String(open));
 });
@@ -472,6 +472,7 @@ onAuthStateChanged(auth, async (user) => {
   if (can("documents")) initDocuments();
   if (can("sacrament")) initBirthdays(); // rides on the Sacrament Mtg page's access (the list is for its program)
   if (can("activities")) initActivities();
+  if (can("sacrament")) initAnnouncements(); // rides on the Sacrament Mtg page's access, like Birthdays
   if (can("message")) initMessage();
   if (can("users")) initAdmin();
 
@@ -501,44 +502,29 @@ document.getElementById("main-tabs").addEventListener("click", (e) => {
   if (tab) selectTab(tab.dataset.tab);
 });
 
-// Tabs that don't fit on the bar move into a "☰ More" menu (2026-10-04)
-const TAB_ORDER = [...document.querySelectorAll("#main-tabs .tab")];
-function closeTabsMenu() {
-  document.getElementById("tabs-menu").classList.add("hidden");
-  document.getElementById("tabs-more-btn").setAttribute("aria-expanded", "false");
-}
-// when the open page lives in the menu, the button carries its name
-function labelMore() {
-  const act = document.querySelector("#tabs-menu .tab.active");
-  document.getElementById("tabs-more-label").textContent = act ? act.textContent.trim() : "More";
-  document.getElementById("tabs-more-btn").classList.toggle("active", !!act);
-}
+// Left menu (2026-12-20; the tabs used to run across the top, with the overflow in a "☰ More" menu).
+// A section whose pages are all hidden from this person is hidden too.
 function layoutTabs() {
-  const nav = document.getElementById("main-tabs"), more = document.getElementById("tabs-more"), menu = document.getElementById("tabs-menu");
-  closeTabsMenu();
-  TAB_ORDER.forEach((t) => nav.insertBefore(t, more));
-  more.classList.add("hidden");
-  const fits = () => nav.scrollWidth <= nav.clientWidth + 1;
-  if (!fits()) {
-    more.classList.remove("hidden");
-    const shown = TAB_ORDER.filter((t) => !t.classList.contains("hidden"));
-    // re-label as we go: the button widens when it carries the open page's name
-    for (let i = shown.length - 1; i >= 0; i--) { labelMore(); if (fits()) break; menu.insertBefore(shown[i], menu.firstChild); }
-  }
-  labelMore();
+  document.querySelectorAll("#main-tabs .side-group, #main-tabs .side-subgroup").forEach((g) =>
+    g.classList.toggle("hidden", !g.querySelector(".tab:not(.hidden)")));
+  const act = document.querySelector("#main-tabs .tab.active");
+  document.getElementById("topbar-page").textContent = act ? act.textContent.trim() : "6th Ward"; // the phone's slim bar names the open page
 }
-document.getElementById("tabs-more-btn").addEventListener("click", (e) => {
-  e.stopPropagation();
-  document.getElementById("user-menu").classList.add("hidden");
-  const open = document.getElementById("tabs-menu").classList.toggle("hidden") === false;
-  e.currentTarget.setAttribute("aria-expanded", String(open));
-});
-document.addEventListener("click", (e) => { if (!e.target.closest("#tabs-more")) closeTabsMenu(); });
-document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeTabsMenu(); });
 {
-  let lastW = -1;
-  const refit = () => { const w = document.getElementById("main-tabs").clientWidth; if (w !== lastW) { lastW = w; layoutTabs(); } };
-  new ResizeObserver(refit).observe(document.getElementById("main-tabs"));
-  window.addEventListener("resize", refit);
-  document.fonts?.ready.then(layoutTabs);
+  const body = document.body, toggle = document.getElementById("side-toggle");
+  const setMin = (min) => { // « shrinks the menu to a strip (computer only); remembered on this device
+    body.classList.toggle("side-min", min);
+    toggle.textContent = min ? "»" : "«";
+    toggle.title = min ? "Show the menu" : "Shrink the menu";
+    toggle.setAttribute("aria-label", toggle.title);
+    localStorage.setItem("sw-side-min", min ? "1" : "");
+  };
+  setMin(localStorage.getItem("sw-side-min") === "1");
+  const phone = () => window.matchMedia("(max-width: 900px)").matches;
+  const closeDrawer = () => body.classList.remove("side-open");
+  toggle.addEventListener("click", () => (phone() ? closeDrawer() : setMin(!body.classList.contains("side-min"))));
+  document.getElementById("side-open").addEventListener("click", () => body.classList.add("side-open"));
+  document.getElementById("side-shade").addEventListener("click", closeDrawer);
+  document.getElementById("main-tabs").addEventListener("click", (e) => { if (e.target.closest(".tab")) closeDrawer(); }); // phone: picking a page closes the menu
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeDrawer(); });
 }
