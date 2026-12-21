@@ -3037,12 +3037,12 @@ table.sheet2 td.grp-p .cell-in { color: #5c4300; } table.sheet2 td.grp-ym .cell-
 .ma-paper { background: #fff; color: #111; border: 1px solid #cfd5dd; box-shadow: 0 1px 4px rgba(0,0,0,.08); width: min(100%, 19rem); margin: 0 auto; padding: .7rem 1.1rem .8rem; font-family: Georgia, "Times New Roman", serif; text-align: center; overflow: hidden; }
 .mp-ward { font-weight: 700; font-size: .95rem; } .mp-sm { font-variant: small-caps; font-size: .9rem; letter-spacing: .03em; } .mp-date { font-size: .68rem; color: #444; }
 .mp-strip { background: #111; color: #fff; margin: .4rem -1.1rem .45rem; padding: .35rem .8rem .4rem; } .mp-date { margin-bottom: .35rem; }
-.mp-strip b, .mp-box b { display: block; font-size: .92rem; line-height: 1.2; } .mp-strip span, .mp-box span { display: block; font-size: .7rem; margin-top: .05rem; }
+.mp-strip b, .mp-box b, .mp-lead b { display: block; font-size: .92rem; line-height: 1.2; } .mp-strip span, .mp-box span, .mp-lead span { display: block; font-size: .7rem; margin-top: .05rem; }
 .mp-h { display: flex; align-items: center; gap: .5rem; font-variant: small-caps; font-weight: 700; font-size: .8rem; letter-spacing: .05em; margin-bottom: .4rem; }
 .mp-h::before, .mp-h::after { content: ""; flex: 1; border-top: 1px solid #999; }
 .mp-box { border: 2px solid #111; display: flex; gap: .55rem; align-items: center; text-align: left; padding: .35rem .5rem .4rem; margin-bottom: .45rem; }
 .mp-box i { flex: none; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: #111; color: #fff; font-style: normal; font-weight: 700; line-height: 1.5rem; text-align: center; }
-.mp-ghost { height: .32rem; border-radius: 2px; background: #e3e6ea; margin: .32rem auto 0; } .mp-box ~ .mp-ghost { margin-left: 0; }
+.mp-ghost { height: .32rem; border-radius: 2px; background: #e3e6ea; margin: .32rem auto 0; } .mp-box ~ .mp-ghost, .mp-lead ~ .mp-ghost { margin-left: 0; }
 label.field.pg-foot > span { display: block; font-size: 1rem; font-weight: 400; color: var(--ink); margin-bottom: .1rem; } label.field.pg-foot > span b { font-weight: 700; }
 
 /* ===== Left menu (2026-12-20) — navy column with every page under five sections; replaces the tabs across the top.
@@ -3120,3 +3120,4 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 .pp-tools { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; margin: -.3rem 0 .7rem; }
 .an-h-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
 .an-youth-tag { background: var(--violet); }
+.mp-lead { border-left: 4px solid #111; padding: .05rem 0 .1rem .5rem; margin-bottom: .45rem; text-align: left; }

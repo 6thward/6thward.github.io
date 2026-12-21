@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797829030";
+import { db } from "./firebase-init.js?v=1797829405";
 import { doc, getDoc, setDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797829030";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797829030";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797829405";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797829405";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -256,7 +256,7 @@ export function youthAnnDialog(dateISO, id = "", allowed = []) {
 // ---- Main announcements (2026-12-20) ----
 // One thing to make sure nobody misses — "Church begins at 11:00 am in 2027", "Stake conference January 10".
 // Entered once with the Sundays it runs from and through, so it repeats on every program in between.
-// It can print as a black strip on the FRONT above the "Sacrament Meeting" heading, as a bold box leading the Announcements, or both.
+// It can print as a black strip on the FRONT above the "Sacrament Meeting" heading, as the bold lead line of the Announcements list, or both.
 //   settings/mainAnnouncements { list: [{ id, title, note, from, to, front, back }] }   (from / to = "YYYY-MM-DD", inclusive)
 const mainDoc = () => doc(db, "settings", "mainAnnouncements");
 export const cleanMain = (raw) => (Array.isArray(raw) ? raw : []).filter((a) => a && a.title && /^\d{4}-\d{2}-\d{2}$/.test(a.from || "") && /^\d{4}-\d{2}-\d{2}$/.test(a.to || ""))
@@ -304,7 +304,7 @@ export async function mainAnnDialog(dateISO, onDone, open = "", sources = {}) {
         <label class="field"><span>Last Sunday it prints</span><input id="ma-to" type="date" value="${esc(a?.to || dateISO)}"></label>
         <div class="ma-where ma-wide"><label class="ma-check"><input type="checkbox" id="ma-front" ${a && !a.front ? "" : "checked"}> <span>On the front, in a black strip above “Sacrament Meeting”</span></label><button class="btn btn-sm" type="button" data-ma-prev="front">Preview</button></div>
         <div class="ma-prev ma-wide hidden" id="ma-prev-front"></div>
-        <div class="ma-where ma-wide"><label class="ma-check"><input type="checkbox" id="ma-back" ${a && !a.back ? "" : "checked"}> <span>In a bold box at the top of the Announcements</span></label><button class="btn btn-sm" type="button" data-ma-prev="back">Preview</button></div>
+        <div class="ma-where ma-wide"><label class="ma-check"><input type="checkbox" id="ma-back" ${a && !a.back ? "" : "checked"}> <span>As the first line of the Announcements, in bold</span></label><button class="btn btn-sm" type="button" data-ma-prev="back">Preview</button></div>
         <div class="ma-prev ma-wide hidden" id="ma-prev-back"></div>
         <div class="ma-wide" style="display:flex;gap:.5rem;justify-content:flex-end"><button class="btn btn-sm" type="button" id="ma-cancel">Cancel</button><button class="btn btn-sm btn-primary" type="button" id="ma-save">Save</button></div>
       </div>`;
@@ -316,7 +316,7 @@ export async function mainAnnDialog(dateISO, onDone, open = "", sources = {}) {
       box.querySelector("#ma-prev-front").innerHTML = `<div class="ma-paper"><div class="mp-ward">${esc(programSettings.wardName || "Ward")}</div>
           <div class="mp-strip"><b>${t}</b>${n ? `<span>${n}</span>` : ""}</div><div class="mp-sm">Sacrament Meeting</div><div class="mp-date">${esc(dOf(box.querySelector("#ma-from").value || dateISO).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }))}</div>${ghost(86)}${ghost(60)}${ghost(86)}</div><div class="row-sub">Front of the program, just above “Sacrament Meeting”</div>`;
       box.querySelector("#ma-prev-back").innerHTML = `<div class="ma-paper"><div class="mp-h"><span>Announcements</span></div>
-          <div class="mp-box"><i>!</i><div><b>${t}</b>${n ? `<span>${n}</span>` : ""}</div></div>${ghost(92)}${ghost(74)}</div><div class="row-sub">Leads the Announcements — on the back when they print there, otherwise at the bottom of the front</div>`;
+          <div class="mp-lead"><b>${t}</b>${n ? `<span>${n}</span>` : ""}</div>${ghost(92)}${ghost(74)}</div><div class="row-sub">Leads the Announcements — on the back when they print there, otherwise at the bottom of the front</div>`;
     };
     box.querySelectorAll("[data-ma-prev]").forEach((b) => b.addEventListener("click", () => {
       const pv = box.querySelector("#ma-prev-" + b.dataset.maPrev);
@@ -629,7 +629,7 @@ export function buildProgramHtml(ctx, opts = {}) {
   let announcements = "";
   // main announcements for this Sunday: a strip on the front, a box leading the announcements, or both
   const main = cleanMain(ctx.mainAnn || m.mainAnn);
-  const boxed = new Set(main.filter((a) => a.back && a.src).map((a) => a.src)); // lines already in a bold box: not repeated in the list under it
+  const boxed = new Set(main.filter((a) => a.back && a.src).map((a) => a.src)); // lines already printed as the lead line: not repeated in the list under it
 
   (m.items || []).forEach((it) => {
     const k = it.kind;
@@ -693,7 +693,7 @@ export function buildProgramHtml(ctx, opts = {}) {
         .filter(Boolean).map(([l, v]) => leader(l, esc(v))).join("");
 
   const mainStrip = main.filter((a) => a.front).map((a) => `<div class="main-d"><div class="main-d-t">${esc(a.title)}</div>${a.note ? `<div class="main-d-n">${esc(a.note)}</div>` : ""}</div>`).join("");
-  const mainBox = main.filter((a) => a.back).map((a) => `<div class="main-c"><div class="main-c-m">!</div><div><div class="main-c-t">${esc(a.title)}</div>${a.note ? `<div class="main-c-n">${esc(a.note)}</div>` : ""}</div></div>`).join("");
+  const mainBox = main.filter((a) => a.back).map((a) => `<div class="main-l"><div class="main-l-t">${esc(a.title)}</div>${a.note ? `<div class="main-l-n">${esc(a.note)}</div>` : ""}</div>`).join(""); // the lead line of the Announcements list (wireframe 1, Jordan 2026-12-20; was a heavy box with "!")
   const back = backPage({
     mainBox: o.backAnn === true ? mainBox : "",
     ann: o.backAnn === true ? annLines(m).filter((l) => !boxed.has(l)) : [],
@@ -787,17 +787,17 @@ export function buildProgramHtml(ctx, opts = {}) {
   .bk { height: 100%; display: flex; flex-direction: column; }
   .bk-s { flex: none; }
   .bk-s + .bk-s { margin-top: .26in; }
-  /* main announcement: D = black strip across the front above the meeting heading; C = bold box leading the announcements */
+  /* main announcement: D = black strip across the front above the meeting heading; C = the bold lead line of the announcements list (a black bar down its left edge) */
   .main-d { background: #111; color: #fff; margin: calc(.16in * var(--head)) -.4in 0; padding: .075in .3in .085in; text-align: center; }
   .title.title-after-main { margin-top: calc(.13in * var(--head)); }
   .main-d + .main-d { margin-top: .03in; }
   .main-d-t { font-size: 12.5pt; font-weight: 700; line-height: 1.2; }
   .main-d-n { font-size: 9.5pt; margin-top: .015in; }
-  .main-c { border: 2px solid #111; padding: .08in .11in .09in; margin-bottom: .09in; display: flex; gap: .11in; align-items: center; text-align: left; }
-  .main-c-m { flex: none; width: .32in; height: .32in; border-radius: 50%; background: #111; color: #fff; font-weight: 700; font-size: 15pt; line-height: .32in; text-align: center; }
-  .main-c-t { font-size: 12pt; font-weight: 700; line-height: 1.2; }
-  .main-c-n { font-size: 9.5pt; margin-top: .015in; }
-  .ann .main-c { margin: .04in 0 .07in; padding-left: .11in; } .ann .main-c div { padding-left: 0; }
+  .main-l { border-left: 4px solid #111; padding: .01in 0 .02in .1in; margin: 0 0 .07in; text-align: left; }
+  .main-l + .main-l { margin-top: .08in; }
+  .main-l-t { font-size: 11.5pt; font-weight: 700; line-height: 1.2; }
+  .main-l-n { font-size: 9.5pt; margin-top: .01in; }
+  .ann .main-l { margin: .04in 0 .06in; padding-left: .1in; } .ann .main-l div { padding-left: 0; }
   .bk-ban { background: #e6e6e6; padding: .15in .14in .16in; text-align: center; }
   .bk-ban-k { font-variant: small-caps; letter-spacing: .14em; font-size: 9.5pt; }
   .bk-ban-t { font-size: 19pt; font-weight: 700; line-height: 1.1; margin: .04in 0 .06in; }
