@@ -3318,3 +3318,21 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 /* the organization filter is a drop-down, beside Sort by (Jordan, 2026-12-20) */
 .an-filters .an-fltsel { margin-left: 0; } .an-filters { gap: .9rem; }
 @media (max-width: 560px) { .an-filters { gap: .6rem; } .an-filters .an-sort select { font-size: .9rem; padding: .3rem .4rem; } }
+/* phone and narrow windows (Jordan, 2026-12-20): a plain announcement no longer says "until Jan 24" — its squares already do;
+   an activity's own date stands out as a chip with a calendar */
+.an-row.an-one .an-cal { display: none; }
+@media (max-width: 900px) {
+  .an-row.an-one .an-until { display: none; }
+  .an-row.an-one:not(.an-plain) .an-when { display: inline-flex; align-items: center; gap: .3rem; justify-self: start; align-self: center; white-space: nowrap;
+    background: var(--brand-soft); color: var(--brand); border-radius: 8px; padding: .2rem .6rem .2rem .45rem; font-size: .9rem; margin-top: .15rem; }
+  .an-row.an-one:not(.an-plain) .an-when b { font-weight: 700; color: inherit; }
+  .an-row.an-one .an-cal { display: block; width: .95rem; height: .95rem; flex: none; }
+  .an-row.an-one .an-time, .an-row.an-one .an-rep { color: inherit; opacity: .85; font-size: inherit; }
+  .an-row.an-one.an-is-temple .an-when { background: #f8e4e0; color: #b3402f; }
+}
+@media (max-width: 560px) {
+  .an-row.an-one.an-plain .an-when { display: none; }
+  .an-row.an-one.an-plain .an-weekcells { padding-left: 0; }
+  .an-row.an-one.an-plain .an-weekcells em { display: inline; } /* past the six Sundays shown: "→ Feb 28" */
+  .an-row.an-one .an-weekcells { margin-top: .55rem; }
+}

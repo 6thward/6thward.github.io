@@ -9,12 +9,12 @@
 //     listed at the foot of the page so it can be changed.
 // Shown to anyone with the Sacrament Mtg page or the Activities page. A leader with only the Activities page adds
 // and changes their own organization's; the people who run the program, anyone's.
-import { can, ctx } from "./app.js?v=1797835203";
-import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797835203";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797835203";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797835203";
-import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797835203";
-import { orgColor } from "./org-colors.js?v=1797835203";
+import { can, ctx } from "./app.js?v=1797835321";
+import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797835321";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797835321";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797835321";
+import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797835321";
+import { orgColor } from "./org-colors.js?v=1797835321";
 
 const ORG_SHORT = {}; // organization names are spelled out on the pills (Jordan, 2026-12-20; were RS / EQ / YW / YM)
 const WHO_CLS = { Main: "w-main", Ward: "w-ward" };
@@ -78,6 +78,8 @@ function render() {
     const tip = `${md(d)}${star ? " — the main item this Sunday" : r ? " — prints" : ""}${r && canStar ? (star ? " · click to take the star off" : " · click to make it the main item") : ""}`;
     const cls = `${star ? "star" : r ? "on" : ""}${r && temple && !star ? " tmp" : ""}${r && canStar ? " pick" : ""}`;
     return `<span class="${cls}" data-d="${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}"${r && canStar ? ` data-star="${kind}:${esc(id)}:${d}" role="button"` : ""} title="${esc(tip)}">${star ? "★" : r ? (temple ? TEMPLE : "✓") : "·"}</span>`; }).join(""); };
+  // a small calendar beside an activity's date on a phone, where there is no "Activity date" heading (Jordan, 2026-12-20)
+  const CAL = `<svg class="an-cal" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="3" width="12.5" height="11.25" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M1.75 6.6h12.5M5 1.4v3M11 1.4v3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
   const timeHtml = (t) => (t ? `<span class="an-time"><i> · </i>${esc(fmtTime(t))}</span>` : ""); // under the date on a desktop, beside it on a phone
   const rowHtml = ({ ok, attr, org, text, sub, feat, when, cells, more, temple, plain, starts, ends, subtext }) => `<div class="an-row an-one${ok ? " act-row-ed" : ""}${temple ? " an-is-temple" : ""}${plain ? " an-plain" : ""}"${ok ? ` ${attr} title="Click to change"` : ""}>
       <div class="an-for">${temple ? `<span class="an-temple-tag">${TEMPLE} Temple</span>` : whoTag(org)}</div>
@@ -93,7 +95,7 @@ function render() {
       const wd = dOf(a.date).toLocaleDateString("en-US", { weekday: "long" });
       return { starts: a.printsFrom, ends: a.end, dkey: a.occ.find((d) => d >= today) || a.date, key: a.printsFrom < first ? first : a.printsFrom, key2: a.date, ok: mine(a.org, orgs), attr: `data-act="${esc(a.id)}"`, org: a.org, text: a.title, sub: a.place || "", subtext: a.note || "",
         feat: a.feature === "activity" ? "banner" : "",
-        when: a.until ? `<b>${esc(wd)}s</b>${timeHtml(a.time)}<span class="an-rep">${esc(md(a.date))} – ${esc(md(a.until))}</span>` : `<b>${esc(dayOf(a.date))}</b>${timeHtml(a.time)}`,
+        when: a.until ? `${CAL}<b>${esc(wd)}s</b>${timeHtml(a.time)}<span class="an-rep">${esc(md(a.date))} – ${esc(md(a.until))}</span>` : `${CAL}<b>${esc(dayOf(a.date))}</b>${timeHtml(a.time)}`,
         temple: a.feature === "temple", cells: cellsFor("act", a.id, runs, a.feature === "temple"), more: a.end > addDaysISO(strip[STRIP - 1], 6) ? `→ ${esc(md(a.end))}` : "", anyMain: strip.some((d) => runs(d) && isMain("act", a.id, d)) }; }),
     ...running.map((a) => { const runs = (d) => a.from <= d && d <= a.to;
       return { plain: true, starts: a.from, ends: a.to, dkey: a.to, key: a.from < first ? first : a.from, key2: a.to, ok: mine(a.org, orgs), attr: `data-ann="${esc(a.id)}"`, org: a.org, text: a.text, sub: "", subtext: a.sub || "", feat: "",
