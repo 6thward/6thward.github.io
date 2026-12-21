@@ -289,6 +289,8 @@ service cloud.firestore {
            (org == 'Relief Society' && profile().organization.lower().matches('.*relief.*'))
         || (org == 'Elders Quorum' && profile().organization.lower().matches('.*elder.*'))
         || (org == 'Primary' && profile().organization.lower().matches('.*primary.*'))
+        || (org == 'Young Women' && profile().organization.lower().matches('.*young women.*'))
+        || (org == 'Young Men' && profile().organization.lower().matches('.*young men.*'))
         || (org == 'Youth' && profile().organization.lower().matches('.*(young|youth).*')));
     }
     match /orgAnnouncements/{id} {

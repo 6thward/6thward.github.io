@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797830970";
+import { db } from "./firebase-init.js?v=1797831195";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797830970";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797830970";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797831195";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797831195";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -200,15 +200,19 @@ export function openProgramDialog(ctx) {
 //   orgAnnouncements/{id} { org, text, from, to, by, updatedMs }   (from / to = "YYYY-MM-DD", inclusive)
 // Each person is locked to their own organization (Jordan, 2026-12-20) — the one on their Users row; the people
 // who run the program (Sacrament Mtg edit) can add or change any of them. The rules enforce the same thing.
-export const ANN_ORGS = ["Relief Society", "Elders Quorum", "Primary", "Youth"];
-// which of those a person belongs to, from the organization on their Users row ("Young Women" → Youth)
-export const annOrgFor = (organization) => { const o = String(organization || "").toLowerCase(); return /relief/.test(o) ? "Relief Society" : /elder/.test(o) ? "Elders Quorum" : /primary/.test(o) ? "Primary" : /young|youth/.test(o) ? "Youth" : ""; };
+export const ANN_ORGS = ["Relief Society", "Elders Quorum", "Primary", "Young Women", "Young Men", "Youth"]; // Young Women / Young Men back as their own choices (Jordan, 2026-12-20)
+// which of those a person may write for, from the organization on their Users row: their own, and — for the two
+// youth organizations — "Youth" as well
+export const annOrgsFor = (organization) => { const o = String(organization || "").toLowerCase();
+  return /relief/.test(o) ? ["Relief Society"] : /elder/.test(o) ? ["Elders Quorum"] : /primary/.test(o) ? ["Primary"]
+    : /young women/.test(o) ? ["Young Women", "Youth"] : /young men/.test(o) ? ["Young Men", "Youth"] : /young|youth/.test(o) ? ["Youth"] : []; };
 // the organizations someone may write for
 // "Ward" = the ward's own, ordinary announcements (no tag on the program); only the people who run the program add those
 export const ANN_WARD = "Ward";
-export const annOrgsAllowed = (sacEdit, actEdit, organization) => (sacEdit ? [ANN_WARD, ...ANN_ORGS] : actEdit && annOrgFor(organization) ? [annOrgFor(organization)] : []);
+export const YOUTH_ORGS = ["Young Women", "Young Men", "Youth"]; // these can print in the Youth box
+export const annOrgsAllowed = (sacEdit, actEdit, organization) => (sacEdit ? [ANN_WARD, ...ANN_ORGS] : actEdit ? annOrgsFor(organization) : []);
 export const cleanYouth = (raw) => (Array.isArray(raw) ? raw : []).filter((a) => a && a.text && /^\d{4}-\d{2}-\d{2}$/.test(a.from || "") && /^\d{4}-\d{2}-\d{2}$/.test(a.to || ""))
-  .map((a) => ({ id: a.id || "", org: a.org === ANN_WARD || ANN_ORGS.includes(a.org) ? a.org : "Youth", text: String(a.text), from: a.from, to: a.to, main: cleanTag(a) }));
+  .map((a) => ({ id: a.id || "", org: a.org === ANN_WARD || ANN_ORGS.includes(a.org) ? a.org : "Youth", text: String(a.text), from: a.from, to: a.to, main: cleanTag(a), box: a.box !== false })); // box: a youth one prints in the Youth box (false = with the general announcements)
 // "Main" is a tag on an announcement (Jordan, 2026-12-20), not a separate kind: main { on, from, to, front, back, note }.
 // Empty from / to = every Sunday the announcement runs; the dates are kept inside its run.
 function cleanTag(a) {
@@ -284,6 +288,7 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
           <label class="field"><span>First Sunday it prints</span><input id="ya-from" type="date" value="${esc(a && !rerun ? a.from : dateISO)}"></label>
           <label class="field"><span>Last Sunday it prints</span><input id="ya-to" type="date" value="${esc(a ? (rerun ? plus(dateISO, Math.round((dOf(a.to) - dOf(a.from)) / 864e5)) : a.to) : (startOrg === ANN_WARD ? dateISO : plus(dateISO, 14)))}"></label>
         </div>
+        <label class="ma-check hidden" id="ya-box-row"><input type="checkbox" id="ya-box" ${a && a.box === false ? "" : "checked"}> <span>Show it in the <b>Youth box</b> — untick to list it with the general announcements instead</span></label>
         <div class="ya-weeks"><span class="row-sub">How long:</span>${[1, 2, 3, 4, 6, 8].map((n) => `<button type="button" class="chip" data-weeks="${n}">${n} Sunday${n === 1 ? "" : "s"}</button>`).join("")}<span class="row-sub" id="ya-count"></span></div>
         ${canMain ? `<label class="ma-check ya-main-tick"><input type="checkbox" id="ya-main" ${a?.main ? "checked" : ""}> <span><b>Main announcement</b> — make it stand out on the program</span></label>
         <div class="ya-main${a?.main ? "" : " hidden"}" id="ya-main-box">
@@ -307,6 +312,9 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
     $("#ya-text").placeholder = d ? "e.g. Ward Christmas dinner" : "e.g. Building cleaning this Saturday at 8:00 am";
     $("#ya-h").innerHTML = `${was ? (rerun ? "Use it again" : d ? "Change an activity" : "Change an announcement") : d ? "Add an activity" : "Add an announcement"}${orgs.length === 1 ? ` <span class="row-sub">· ${esc(orgs[0])}</span>` : ""}`; };
   datedEl.addEventListener("change", showType); showType();
+  // the Youth box choice shows for the youth organizations only
+  const boxRow = () => $("#ya-box-row").classList.toggle("hidden", !YOUTH_ORGS.includes($("#ya-org").value));
+  $("#ya-org").addEventListener("change", boxRow); boxRow();
   // the quick lengths set the last Sunday; the count follows whatever the two dates say
   const fromEl = $("#ya-from"), toEl = $("#ya-to");
   const count = () => { const f = fromEl.value, t = toEl.value; const n = f && t && t >= f ? Math.floor((dOf(t) - dOf(f)) / 6048e5) + 1 : 0;
@@ -346,7 +354,8 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
       } else {
         // a plain announcement
         const rec = { org, text, from: fromEl.value, to: toEl.value, updatedMs: Date.now() };
-        if (!ANN_ORGS.includes(org) && org !== ANN_WARD) return toast("A plain announcement is for the ward, Relief Society, Elders Quorum, Primary or Youth");
+        if (YOUTH_ORGS.includes(org)) rec.box = $("#ya-box").checked;
+        if (!ANN_ORGS.includes(org) && org !== ANN_WARD) return toast("Pick who the announcement is for from the list");
         if (!rec.text) return toast("Type the announcement");
         if (!rec.from || !rec.to) return toast("Pick the first and last Sunday");
         if (rec.to < rec.from) return toast("The last Sunday is before the first one");
@@ -692,7 +701,10 @@ function backPage({ ann, acts, weeks, council, mainBox = "", youth = [] }) {
   // Relief Society, Elders Quorum and Primary lines join the one Announcements list, each led by a small tag
   // (Jordan picked the combined, tagged layout 2026-12-20). The Youth keep their own box — more will go in it.
   const tagOf = { "Relief Society": "RS", "Elders Quorum": "EQ", "Primary": "Primary" };
-  const taggedLines = ANN_ORGS.filter((o) => tagOf[o]).flatMap((o) => youth.filter((y) => y.org === o).map((y) => `<div><span class="bk-tag">${tagOf[o]}</span>${esc(y.text)}</div>`)).join("");
+  const genTag = { ...tagOf, "Young Women": "YW", "Young Men": "YM", "Youth": "Youth" };
+  // a youth one goes in the Youth box when its box is ticked, otherwise with the general ones like any other organization's
+  const inBox = (y) => YOUTH_ORGS.includes(y.org) && y.box !== false;
+  const taggedLines = ANN_ORGS.flatMap((o) => youth.filter((y) => y.org === o && !inBox(y)).map((y) => `<div><span class="bk-tag">${genTag[o]}</span>${esc(y.text)}</div>`)).join("");
   // Two headings (wireframe 1, Jordan 2026-12-20): "Announcements" — the plain ones, as bullets — then
   // "On the Calendar" — the things with a date, the date in a column on the left (was "Coming Up").
   const actTag = (o) => tagOf[o] || (o === "Youth" ? "Youth" : /young women/i.test(o) ? "YW" : /young men/i.test(o) ? "YM" : "");
@@ -701,8 +713,9 @@ function backPage({ ann, acts, weeks, council, mainBox = "", youth = [] }) {
   const notices = `${ann.length ? `<div class="bk-ann">${ann.map((l) => `<div>${esc(l)}</div>`).join("")}</div>` : ""}${taggedLines ? `<div class="bk-ann bk-tagged">${taggedLines}</div>` : ""}`;
   if (mainBox || notices) parts.push(sec("Announcements", "", mainBox + notices));
   if (calRows) parts.push(sec("On the Calendar", "", calRows));
-  const youthLines = youth.filter((y) => y.org === "Youth");
-  if (youthLines.length) parts.push(`<div class="bk-s bk-orgs"><div class="bk-org"><div class="bk-org-h">Youth</div><div class="bk-ann">${youthLines.map((y) => `<div>${esc(y.text)}</div>`).join("")}</div></div></div>`);
+  const youthTag = { "Young Women": "YW", "Young Men": "YM" }; // inside the Youth box, a line for just one of the two says which
+  const youthLines = youth.filter(inBox);
+  if (youthLines.length) parts.push(`<div class="bk-s bk-orgs"><div class="bk-org"><div class="bk-org-h">Youth</div><div class="bk-ann">${youthLines.map((y) => `<div>${youthTag[y.org] ? `<span class="bk-tag">${youthTag[y.org]}</span>` : ""}${esc(y.text)}</div>`).join("")}</div></div></div>`);
   const withDays = weeks.filter((w) => w.days.length);
   if (withDays.length) {
     // one running paragraph — "Jan 17 Name, Name · Jan 18 Name · …" — not a row for each day: a full week of

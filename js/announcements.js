@@ -9,14 +9,14 @@
 //     listed at the foot of the page so it can be changed.
 // Shown to anyone with the Sacrament Mtg page or the Activities page. A leader with only the Activities page adds
 // and changes their own organization's; the people who run the program, anyone's.
-import { can, ctx } from "./app.js?v=1797830970";
-import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797830970";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797830970";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797830970";
-import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797830970";
+import { can, ctx } from "./app.js?v=1797831195";
+import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797831195";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797831195";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797831195";
+import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797831195";
 
 const ORG_SHORT = { "Relief Society": "RS", "Elders Quorum": "EQ", "Young Women": "YW", "Young Men": "YM" };
-const WHO_CLS = { Main: "w-main", Ward: "w-ward", Youth: "w-youth" };
+const WHO_CLS = { Main: "w-main", Ward: "w-ward", Youth: "w-youth", "Young Women": "w-youth", "Young Men": "w-youth" };
 let started = false;
 let focusDate = ""; // the Sunday someone came from on the Sacrament Mtg page: a new announcement starts there
 const dOf = (iso) => new Date(iso + "T12:00:00");
