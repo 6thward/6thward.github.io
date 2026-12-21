@@ -9,12 +9,12 @@
 //     listed at the foot of the page so it can be changed.
 // Shown to anyone with the Sacrament Mtg page or the Activities page. A leader with only the Activities page adds
 // and changes their own organization's; the people who run the program, anyone's.
-import { can, ctx } from "./app.js?v=1797837873";
-import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO, sessionSpan, sessionLabels } from "./ui.js?v=1797837873";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797837873";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797837873";
-import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797837873";
-import { orgColor } from "./org-colors.js?v=1797837873";
+import { can, ctx } from "./app.js?v=1797838040";
+import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO, sessionSpan, sessionLabels } from "./ui.js?v=1797838040";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797838040";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797838040";
+import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797838040";
+import { orgColor } from "./org-colors.js?v=1797838040";
 
 const ORG_SHORT = {}; // organization names are spelled out on the pills (Jordan, 2026-12-20; were RS / EQ / YW / YM)
 const WHO_CLS = { Main: "w-main", Ward: "w-ward" };
@@ -25,6 +25,7 @@ let started = false;
 let view = localStorage.getItem("sw-ann-view") === "week" ? "week" : "list"; // List | By Sunday
 const STRIP = 6;  // Sundays shown in the list's week strip
 const WEEKS = 8;  // Sundays shown in the By Sunday view
+let fltTemple = false;  // show only the temple days
 let fltOrg = "";        // show one organization's only ("" = everyone's)
 let sortBy = "prints";  // "prints" = by the first Sunday it prints · "date" = by its date (an activity's day, an announcement's "until")
 let focusDate = ""; // the Sunday someone came from on the Sacrament Mtg page: a new announcement starts there
@@ -108,15 +109,17 @@ function render() {
   const orgsHere = [...new Set([...cal.map((a) => a.org || "Ward"), ...running.map((a) => a.org || "Ward")])];
   const ORDER = ["Ward", "Relief Society", "Elders Quorum", "Primary", "Young Women", "Young Men", "Youth"];
   orgsHere.sort((x, y) => (ORDER.indexOf(x) < 0 ? 99 : ORDER.indexOf(x)) - (ORDER.indexOf(y) < 0 ? 99 : ORDER.indexOf(y)) || x.localeCompare(y));
+  // "Temple days" is a filter of its own (Jordan, 2026-12-21), beside the organization one: on = only the temple days
   if (fltOrg && !orgsHere.includes(fltOrg)) fltOrg = "";
-  const keep = (org) => !fltOrg || (org || "Ward") === fltOrg;
-  const shown = rows.filter((r) => keep(r.org)).sort((x, y) => (sortBy === "date" ? x.dkey.localeCompare(y.dkey) : 0) || x.key.localeCompare(y.key) || x.key2.localeCompare(y.key2));
+  const keep = (org, temple = false) => (!fltOrg || (org || "Ward") === fltOrg) && (!fltTemple || temple);
+  const shown = rows.filter((r) => keep(r.org, !!r.temple)).sort((x, y) => (sortBy === "date" ? x.dkey.localeCompare(y.dkey) : 0) || x.key.localeCompare(y.key) || x.key2.localeCompare(y.key2));
   // the filter is a drop-down (Jordan, 2026-12-20; it was a row of pills, which took three lines on a phone)
   const filterBar = rows.length ? `<div class="an-filters"><label class="an-sort an-fltsel"><span class="row-sub">Show</span><select id="an-flt"><option value="">Everyone's</option>${orgsHere.map((o) => `<option value="${esc(o)}"${fltOrg === o ? " selected" : ""}>${esc(o)}</option>`).join("")}</select></label>
+      <button type="button" class="an-tflt${fltTemple ? " on" : ""}" id="an-flt-temple" aria-pressed="${fltTemple}" title="Show only the temple days">${TEMPLE} Temple days</button>
       <label class="an-sort"><span class="row-sub">Sort by</span><select id="an-sort"><option value="prints"${sortBy === "prints" ? " selected" : ""}>When it prints</option><option value="date"${sortBy === "date" ? " selected" : ""}>Date</option></select></label></div>` : "";
   const listHtml = `${canStar && rows.length ? `<div class="an-pickhint" title="The main item prints in the black strip on the front of the program and as the bold first line of the announcements. Tap a star again to take it off."><span class="an-pickhint-star">★</span><span><b>Main item:</b> tap a Sunday’s square to star it.</span></div>` : ""}
     ${filterBar}
-    <div class="card an-table">${rows.length ? `<div class="an-row an-one an-one-h"><span>For</span><span>Announcement</span><span class="an-sorth" data-sorth title="The day of the activity — click to sort by date">Activity<br>date${sortBy === "date" ? " ▲" : ""}</span><span class="an-start" title="The first and last day it prints on the program">Prints on<br>program</span><div class="an-weekcells">${strip.map((d) => `<span>${esc(md(d))}</span>`).join("")}<em></em></div></div>${shown.length ? shown.map(rowHtml).join("") : `<p class="row-sub" style="margin:.6rem .4rem">Nothing for ${esc(fltOrg)} right now.</p>`}`
+    <div class="card an-table">${rows.length ? `<div class="an-row an-one an-one-h"><span>For</span><span>Announcement</span><span class="an-sorth" data-sorth title="The day of the activity — click to sort by date">Activity<br>date${sortBy === "date" ? " ▲" : ""}</span><span class="an-start" title="The first and last day it prints on the program">Prints on<br>program</span><div class="an-weekcells">${strip.map((d) => `<span>${esc(md(d))}</span>`).join("")}<em></em></div></div>${shown.length ? shown.map(rowHtml).join("") : `<p class="row-sub" style="margin:.6rem .4rem">${fltTemple ? (fltOrg ? `No temple day for ${esc(fltOrg)}.` : "No temple day is coming up.") : `Nothing for ${esc(fltOrg)} right now.`}</p>`}`
     : `<p class="row-sub" style="margin:0">Nothing yet. Add the first announcement or activity with “+ Add”.</p>`}</div>
     <p class="row-sub" style="margin:.5rem 0 0">Each square is a Sunday it prints on the program. Anything with a date is an activity and goes on the calendar too.</p>`;
 
@@ -127,8 +130,8 @@ function render() {
     const mains = mainOn(date), over = mainBySunday()[date];
     const star = (kind, id) => { const on = mains.some((m) => m.kind === kind && m.id === id);
       return canStar ? `<button type="button" class="an-star${on ? " on" : ""}" data-star="${kind}:${esc(id)}:${date}" title="${on ? "The main item this Sunday — click to take the star off" : "Make this the main item on this Sunday"}">${on ? "★" : "☆"}</button>` : on ? `<span class="an-star on">★</span>` : ""; };
-    const onAnn = running.filter((a) => a.from <= date && date <= a.to && keep(a.org)).sort((x, y) => (x.org === "Ward" ? 0 : 1) - (y.org === "Ward" ? 0 : 1));
-    const onCal = cal.filter((a) => a.end >= date && a.printsFrom <= date && keep(a.org)).map((a) => ({ ...a, date: a.occ.find((d) => d >= date) || a.date })); // a repeating one at its next day
+    const onAnn = running.filter((a) => a.from <= date && date <= a.to && keep(a.org, false)).sort((x, y) => (x.org === "Ward" ? 0 : 1) - (y.org === "Ward" ? 0 : 1));
+    const onCal = cal.filter((a) => a.end >= date && a.printsFrom <= date && keep(a.org, a.feature === "temple")).map((a) => ({ ...a, date: a.occ.find((d) => d >= date) || a.date })); // a repeating one at its next day
     const line = (kind, id, org, text, ok, extra = "") => { const on = mains.some((m) => m.kind === kind && m.id === id);
       return `<div class="an-wl${on ? " an-wl-main" : ""}">${star(kind, id)}<div class="an-wl-t${ok ? " an-click" : ""}"${ok ? ` data-${kind === "act" ? "act" : "ann"}="${esc(id)}" title="Click to change"` : ""}>${org && org !== "Ward" ? whoTag(org) + " " : ""}${esc(text)}${extra}</div></div>`; };
     return `<div class="an-week${date === focusDate ? " an-focus" : ""}" data-an-week="${date}">
@@ -157,6 +160,7 @@ function render() {
     ${archived ? `<p style="margin:1rem 0 0"><button type="button" class="btn btn-sm" id="an-archive">Archived (${archived})</button></p>` : ""}`;
   const start = focusDate && focusDate >= first ? focusDate : first;
   panel.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => { view = b.dataset.view; localStorage.setItem("sw-ann-view", view); render(); }));
+  panel.querySelectorAll("#an-flt-temple").forEach((b) => b.addEventListener("click", () => { fltTemple = !fltTemple; render(); }));
   panel.querySelectorAll("#an-flt").forEach((sel) => sel.addEventListener("change", () => { fltOrg = sel.value; render(); }));
   panel.querySelector("#an-sort")?.addEventListener("change", (e) => { sortBy = e.target.value; render(); });
   panel.querySelector("[data-sorth]")?.addEventListener("click", () => { sortBy = sortBy === "date" ? "prints" : "date"; render(); });
