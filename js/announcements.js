@@ -9,12 +9,12 @@
 //     listed at the foot of the page so it can be changed.
 // Shown to anyone with the Sacrament Mtg page or the Activities page. A leader with only the Activities page adds
 // and changes their own organization's; the people who run the program, anyone's.
-import { can, ctx } from "./app.js?v=1797838040";
-import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO, sessionSpan, sessionLabels } from "./ui.js?v=1797838040";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797838040";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797838040";
-import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797838040";
-import { orgColor } from "./org-colors.js?v=1797838040";
+import { can, ctx } from "./app.js?v=1797838212";
+import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO, sessionSpan, sessionLabels } from "./ui.js?v=1797838212";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797838212";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797838212";
+import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797838212";
+import { orgColor } from "./org-colors.js?v=1797838212";
 
 const ORG_SHORT = {}; // organization names are spelled out on the pills (Jordan, 2026-12-20; were RS / EQ / YW / YM)
 const WHO_CLS = { Main: "w-main", Ward: "w-ward" };
@@ -22,7 +22,7 @@ const WHO_CLS = { Main: "w-main", Ward: "w-ward" };
 // Society purple, Elders Quorum green, the ward charcoal; temple days are red). Anything else keeps its usual colour.
 const whoColor = (who) => ORG_PILL[who] || orgColor(who);
 let started = false;
-let view = localStorage.getItem("sw-ann-view") === "week" ? "week" : "list"; // List | By Sunday
+let view = ["week", "year"].includes(localStorage.getItem("sw-ann-view")) ? localStorage.getItem("sw-ann-view") : "list"; // List | By Sunday | Year
 const STRIP = 6;  // Sundays shown in the list's week strip
 const WEEKS = 8;  // Sundays shown in the By Sunday view
 let fltTemple = false;  // show only the temple days
@@ -149,14 +149,33 @@ function render() {
     ${filterBar}
     <div class="an-weeks">${Array.from({ length: WEEKS }, (_, i) => addDaysISO(first, 7 * i)).concat(focusDate && focusDate > addDaysISO(first, 7 * (WEEKS - 1)) ? [focusDate] : []).map(week).join("")}</div>`;
 
+  // The Year view (Jordan, 2026-12-21): two plain lists — the temple days and the ward's activities, this year and on —
+  // without every announcement mixed in. They are the same entries as the List, so nothing is entered twice.
+  const yearStart = `${today.slice(0, 4)}-01-01`, wdOf = (d) => dOf(d).toLocaleDateString("en-US", { weekday: "long" });
+  const yrRow = (a) => { const ok = mine(a.org, orgs), past = a.end < today;
+    const when = a.sessions.length ? sessionSpan(a.sessions) : a.until ? `${wdOf(a.date)}s` : dayOf(a.date);
+    const more = [a.until ? `${md(a.date)} – ${md(a.until)}` : "", a.sessions.length ? sessionLabels(a.sessions).join(" · ") : a.time ? fmtTime(a.time) : "", a.place, a.youthBap ? `Youth baptisms ${dayOf(a.youthBap.date)}${a.youthBap.time ? " · " + fmtTime(a.youthBap.time) : ""}` : ""].filter(Boolean).join(" · ");
+    return `<li class="an-yr-row${ok ? " act-row-ed" : ""}${past ? " an-yr-past" : ""}"${ok ? ` data-act="${esc(a.id)}" title="Click to change"` : ""}><b>${esc(when)}</b><span>${esc(a.title)}${more ? ` <i>${esc(more)}</i>` : ""}</span></li>`; };
+  const yrList = (items, empty) => { if (!items.length) return `<p class="row-sub" style="margin:.2rem 0 0">${empty}</p>`;
+    const years = [...new Set(items.map((a) => a.date.slice(0, 4)))], label = years.length > 1 || years[0] !== today.slice(0, 4);
+    return years.map((y) => `${label ? `<div class="an-yr-y">${y}</div>` : ""}<ul class="an-yr">${items.filter((a) => a.date.slice(0, 4) === y).map(yrRow).join("")}</ul>`).join(""); };
+  const byDate = (x, y) => x.date.localeCompare(y.date) || (x.time || "").localeCompare(y.time || "");
+  const yrTemples = acts.filter((a) => a.feature === "temple" && a.end >= yearStart).sort(byDate);
+  const yrWard = acts.filter((a) => a.feature !== "temple" && (!a.org || a.org === "Ward") && a.end >= yearStart).sort(byDate);
+  const yearHtml = `<div class="an-year">
+      <div class="card an-yr-card an-yr-temple"><div class="an-yr-h"><h3>${TEMPLE} Temple days</h3>${canStar ? `<button type="button" class="btn btn-sm" id="an-yr-temple">+ Add</button>` : ""}</div>${yrList(yrTemples, "No temple day is on the list yet.")}</div>
+      <div class="card an-yr-card"><div class="an-yr-h"><h3>Ward activities</h3>${orgs.includes("Ward") ? `<button type="button" class="btn btn-sm" id="an-yr-ward">+ Add</button>` : ""}</div>${yrList(yrWard, "No ward activity is on the list yet.")}</div>
+    </div>
+    <p class="row-sub" style="margin:.5rem 0 0">These are the same entries as the List; click one to change it. Ones already past are greyed.</p>`;
+
   panel.innerHTML = `
     <div class="panel-head">
       <div><h2>Announcements &amp; Activities</h2><p class="panel-sub">What the program carries besides the meeting itself. Give something a date and it is an activity: it goes on the calendar too. Once it has passed it is archived and leaves this page.</p></div>
-      <div class="panel-actions"><span class="view-toggle an-view"><button type="button" class="chip${view === "list" ? " active" : ""}" data-view="list">List</button><button type="button" class="chip${view === "week" ? " active" : ""}" data-view="week">By Sunday</button></span>
+      <div class="panel-actions"><span class="view-toggle an-view"><button type="button" class="chip${view === "list" ? " active" : ""}" data-view="list">List</button><button type="button" class="chip${view === "week" ? " active" : ""}" data-view="week">By Sunday</button><button type="button" class="chip${view === "year" ? " active" : ""}" data-view="year">Year</button></span>
         ${orgs.length ? `<button type="button" class="btn btn-primary" id="an-add">+ Add</button>` : ""}</div>
     </div>
     ${focusDate && orgs.length ? `<div class="an-came"><span>A new announcement will start on <b>${esc(dayOf(focusDate))}</b>, the Sunday you came from.</span><button type="button" class="btn btn-sm" id="an-came-x">Use the coming Sunday instead</button></div>` : ""}
-    ${view === "week" ? weekHtml : listHtml}
+    ${view === "week" ? weekHtml : view === "year" ? yearHtml : listHtml}
     ${archived ? `<p style="margin:1rem 0 0"><button type="button" class="btn btn-sm" id="an-archive">Archived (${archived})</button></p>` : ""}`;
   const start = focusDate && focusDate >= first ? focusDate : first;
   panel.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => { view = b.dataset.view; localStorage.setItem("sw-ann-view", view); render(); }));
@@ -165,6 +184,8 @@ function render() {
   panel.querySelector("#an-sort")?.addEventListener("change", (e) => { sortBy = e.target.value; render(); });
   panel.querySelector("[data-sorth]")?.addEventListener("click", () => { sortBy = sortBy === "date" ? "prints" : "date"; render(); });
   panel.querySelector("#an-add")?.addEventListener("click", () => youthAnnDialog(start, "", orgs, "Ward"));
+  panel.querySelector("#an-yr-temple")?.addEventListener("click", () => youthAnnDialog(first, "", orgs, "Ward", null, false, null, true, { title: "Ward Temple Day" }));
+  panel.querySelector("#an-yr-ward")?.addEventListener("click", () => youthAnnDialog(first, "", orgs, "Ward"));
   panel.querySelector("#an-came-x")?.addEventListener("click", () => { focusDate = ""; render(); });
   panel.querySelectorAll("[data-ann]").forEach((r) => r.addEventListener("click", () => youthAnnDialog(first, r.dataset.ann, orgs)));
   panel.querySelectorAll("[data-act]").forEach((r) => r.addEventListener("click", () => youthAnnDialog(first, "", orgs, "", null, false, acts.find((a) => a.id === r.dataset.act))));

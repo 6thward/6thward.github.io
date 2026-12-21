@@ -3392,3 +3392,15 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
   border: 1px solid #e3b9b1; background: #fff; color: #b3402f; }
 .an-tflt .an-temple { width: .85rem; height: .85rem; } .an-tflt:hover { background: #fdf3f1; }
 .an-tflt.on { background: #b3402f; border-color: #b3402f; color: #fff; }
+/* the Year view: the temple days and the ward's activities as two plain lists (Jordan, 2026-12-21) */
+.an-year { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; align-items: start; }
+@media (max-width: 800px) { .an-year { grid-template-columns: 1fr; } }
+.an-yr-h { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin-bottom: .4rem; }
+.an-yr-h h3 { margin: 0; font-size: 1rem; display: flex; align-items: center; gap: .35rem; } .an-yr-temple h3 { color: #b3402f; } .an-yr-h h3 .an-temple { width: 1rem; height: 1rem; }
+.an-yr-y { font-size: .72rem; font-weight: 700; letter-spacing: .06em; color: var(--ink-soft); margin: .5rem 0 .1rem; }
+.an-yr { list-style: none; margin: 0; padding: 0; }
+.an-yr-row { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr); gap: .6rem; padding: .32rem .3rem; border-top: 1px solid var(--line); font-size: .92rem; line-height: 1.35; border-radius: 6px; }
+.an-yr .an-yr-row:first-child { border-top: 0; } .an-yr-row b { font-weight: 600; white-space: nowrap; } .an-yr-row.act-row-ed { cursor: pointer; } .an-yr-row.act-row-ed:hover { background: #f5f7fa; }
+.an-yr-row i { font-style: normal; font-size: .82rem; color: var(--ink-soft); } .an-yr-row i::before { content: "· "; }
+.an-yr-past { opacity: .5; }
+@media (max-width: 560px) { .an-yr-row { grid-template-columns: 1fr; gap: 0; } .an-yr-row i { display: block; } .an-yr-row i::before { content: ""; } }

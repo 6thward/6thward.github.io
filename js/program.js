@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797838040";
+import { db } from "./firebase-init.js?v=1797838212";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1797838040";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797838040";
+import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1797838212";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797838212";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -304,7 +304,8 @@ let bannerCounter = () => [];
 export const setBannerCounter = (fn) => { bannerCounter = fn; };
 // an organization as its coloured pill (the form's "For" drop-down)
 const orgPill = (o) => `<span class="ya-pill on${o === ANN_WARD ? " ya-pill-ward" : ""}"${ORG_PILL[o] ? ` style="--org:${ORG_PILL[o]}"` : ""}>${esc(o === ANN_WARD ? "The whole ward" : o)}</span>`;
-export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onClose = null, rerun = false, act = null, startDated = false) {
+export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onClose = null, rerun = false, act = null, startDated = false, preset = null) {
+  // preset { title }: a new one that starts with its title filled in ("Ward Temple Day" from the Year view)
   // The form, top to bottom (Jordan, 2026-12-20): who it is for · the announcement · what day it is (or "No date") ·
   // when to start showing it and until when. Something with a day is an activity (calendar, "On the Calendar");
   // with no date it is a plain announcement. `startDated` is kept for callers; a new one always starts ready for a date.
@@ -333,7 +334,7 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
       ${orgs.length === 1 ? "" : `<div class="ma-wide ya-for"><span class="ya-for-l">For</span>
         <div class="ya-dd"><button type="button" class="ya-dd-btn" id="ya-dd-btn" aria-haspopup="listbox" aria-expanded="false"><span id="ya-dd-cur"></span><span class="ya-dd-caret" aria-hidden="true">▾</span></button>
           <div class="ya-dd-menu hidden" id="ya-dd-menu" role="listbox">${orgs.map((o) => `<button type="button" class="ya-dd-opt" role="option" data-org="${esc(o)}">${orgPill(o)}</button>`).join("")}</div></div></div>`}
-      <label class="field ma-wide"><span>Announcement title</span><textarea id="ya-text" rows="2">${esc(a?.text || act?.title || "")}</textarea></label>
+      <label class="field ma-wide"><span>Announcement title</span><textarea id="ya-text" rows="2">${esc(a?.text || act?.title || preset?.title || "")}</textarea></label>
       <label class="field ma-wide"><span>Subtext (optional) — a smaller line that prints with it</span><input id="ya-note" value="${esc(act ? act.note || "" : a?.sub || "")}" autocomplete="off"></label>
 
       <div class="ma-wide ya-day">
