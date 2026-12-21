@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797830365";
+import { db } from "./firebase-init.js?v=1797830573";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797830365";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797830365";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797830573";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797830573";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -242,7 +242,8 @@ export function watchOrgAnnouncements(fn) {
 // add one (id = "") or change / remove one. dateISO = the Sunday it starts on unless changed;
 // allowed = who this person may write for (annOrgsAllowed); startOn = who a new one starts on ("" = make them choose)
 // onClose (optional) runs after it closes, whichever way (the Program window reopens itself with it)
-export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onClose = null) {
+// rerun = an archived one being run again: its Sundays start over at dateISO, for as many Sundays as it ran before
+export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onClose = null, rerun = false) {
   const canMain = allowed.includes(ANN_WARD); // only the people who run the program make something the main announcement
   const done = () => { closeModal(); if (onClose) onClose(); };
   const a = orgAnnList.find((x) => x.id === id) || null;
@@ -250,14 +251,14 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
   const plus = (iso, days) => { const d = dOf(iso); d.setDate(d.getDate() + days); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   const startOrg = a?.org || (allowed.length === 1 ? allowed[0] : allowed.includes(startOn) ? startOn : "");
   const orgName = (o) => (o === ANN_WARD ? "The ward (no tag)" : o);
-  const el = openModal(`<h3 style="margin-bottom:.2rem">${a ? "Change an announcement" : "Add an announcement"}${allowed.length === 1 ? ` <span class="row-sub">· ${esc(allowed[0])}</span>` : ""}</h3>
+  const el = openModal(`<h3 style="margin-bottom:.2rem">${a ? (rerun ? "Run an announcement again" : "Change an announcement") : "Add an announcement"}${allowed.length === 1 ? ` <span class="row-sub">· ${esc(allowed[0])}</span>` : ""}</h3>
     <p class="row-sub" style="margin:0 0 .6rem">It prints with the Announcements every Sunday from the first one through the last. Change it here once and it changes on every one of those Sundays.</p>
     <div class="ma-form" style="margin-top:0">
       ${allowed.length === 1 ? `<input type="hidden" id="ya-org" value="${esc(allowed[0])}">`
         : `<label class="field ma-wide"><span>From</span><select id="ya-org"><option value="">Choose…</option>${allowed.map((o) => `<option value="${esc(o)}"${o === startOrg ? " selected" : ""}>${esc(orgName(o))}</option>`).join("")}</select></label>`}
       <label class="field ma-wide"><span>Announcement</span><textarea id="ya-text" rows="2" placeholder="e.g. Building cleaning this Saturday at 8:00 am">${esc(a?.text || "")}</textarea></label>
-      <label class="field"><span>First Sunday it prints</span><input id="ya-from" type="date" value="${esc(a?.from || dateISO)}"></label>
-      <label class="field"><span>Last Sunday it prints</span><input id="ya-to" type="date" value="${esc(a?.to || (startOrg === ANN_WARD ? dateISO : plus(dateISO, 14)))}"></label>
+      <label class="field"><span>First Sunday it prints</span><input id="ya-from" type="date" value="${esc(a && !rerun ? a.from : dateISO)}"></label>
+      <label class="field"><span>Last Sunday it prints</span><input id="ya-to" type="date" value="${esc(a ? (rerun ? plus(dateISO, Math.round((dOf(a.to) - dOf(a.from)) / 864e5)) : a.to) : (startOrg === ANN_WARD ? dateISO : plus(dateISO, 14)))}"></label>
       <div class="ma-wide ya-weeks"><span class="row-sub">How long:</span>${[1, 2, 3, 4, 6, 8].map((n) => `<button type="button" class="chip" data-weeks="${n}">${n} Sunday${n === 1 ? "" : "s"}</button>`).join("")}<span class="row-sub" id="ya-count"></span></div>
       ${canMain ? `<label class="ma-check ma-wide ya-main-tick"><input type="checkbox" id="ya-main" ${a?.main ? "checked" : ""}> <span><b>Main announcement</b> — make it stand out on the program</span></label>
       <div class="ma-wide ya-main${a?.main ? "" : " hidden"}" id="ya-main-box">

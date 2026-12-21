@@ -3141,3 +3141,6 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 .ya-main { background: var(--brand-soft); border-radius: 8px; padding: .55rem .65rem .6rem; }
 .ya-main-dates { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
 .an-row .an-who { display: flex; gap: .25rem; flex-wrap: wrap; }
+.an-arch { max-height: 60vh; overflow: auto; }
+.an-arch-row { display: grid; grid-template-columns: 5.2rem minmax(0, 1fr) auto; gap: .8rem; align-items: center; padding: .5rem .2rem; border-top: 1px solid var(--line); }
+.an-arch-row:first-child { border-top: none; } .an-arch-row .an-who { display: flex; gap: .25rem; flex-wrap: wrap; } .an-arch-row .an-text b { font-weight: 600; }

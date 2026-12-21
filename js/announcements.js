@@ -6,13 +6,13 @@
 //   • Lines typed on a single Sunday the old way (meetings/{date} → the "announcements" item) still show and
 //     print, marked "this Sunday only".
 // Rides on the Sacrament Mtg page's access.
-import { db } from "./firebase-init.js?v=1797830365";
-import { can, ctx } from "./app.js?v=1797830365";
+import { db } from "./firebase-init.js?v=1797830573";
+import { can, ctx } from "./app.js?v=1797830573";
 import { doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, comingSundayISO } from "./ui.js?v=1797830365";
-import { mainAnnDialog, cleanMain, youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, asMainOn } from "./program.js?v=1797830365";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797830365";
-import { comingActivities } from "./activities.js?v=1797830365";
+import { openModal, closeModal, toast, esc, comingSundayISO } from "./ui.js?v=1797830573";
+import { mainAnnDialog, cleanMain, youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, asMainOn } from "./program.js?v=1797830573";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797830573";
+import { comingActivities } from "./activities.js?v=1797830573";
 
 const ORG_SHORT = { "Relief Society": "RS", "Elders Quorum": "EQ" };
 const WEEKS = 8; // how many coming Sundays are listed
@@ -60,6 +60,7 @@ function render() {
       extra: a.main ? (a.main.whole || (a.main.from === a.from && a.main.to === a.to) ? "main every Sunday it runs" : `main ${md(a.main.from)}${a.main.to !== a.main.from ? " – " + md(a.main.to) : ""}`) : "" })),
   ].sort((x, y) => x.from.localeCompare(y.from) || x.to.localeCompare(y.to));
   const running = rows.filter((r) => r.to >= first); // once its last Sunday has passed an announcement is archived: kept, but no longer listed here
+  const archived = rows.filter((r) => r.to < first && r.kind === "org").sort((x, y) => y.to.localeCompare(x.to)); // …it is in the Archive window instead
   const isMain = (r) => r.kind === "main" || !!r.a?.main;
   const rowHtml = (r) => { const n = sundaysIn(r.from, r.to);
     return `<div class="an-row${r.mine ? " act-row-ed" : ""}${r.to < first ? " an-ended" : ""}"${r.mine ? ` data-ann="${r.kind}:${esc(r.id)}" title="Click to change the wording or the weeks"` : ""}>
@@ -90,7 +91,9 @@ function render() {
     </div>
     <div class="card">${running.length ? running.map(rowHtml).join("") : `<p class="row-sub" style="margin:0">No announcements are running. Add the first one with the button above.</p>`}</div>
     <h3 class="an-h">By Sunday <span class="row-sub">· what each coming program will carry</span></h3>
-    <div class="an-weeks">${sundays.map(week).join("")}</div>`;
+    <div class="an-weeks">${sundays.map(week).join("")}</div>
+    ${archived.length ? `<p style="margin:1rem 0 0"><button type="button" class="btn btn-sm" id="an-archive">Archived announcements (${archived.length})</button></p>` : ""}`;
+  panel.querySelector("#an-archive")?.addEventListener("click", () => archiveModal(archived, myOrgs, first));
   const sources = () => ({ ann: [...youth.filter((a) => a.org === "Ward" && a.from <= first && first <= a.to).map((a) => a.text), ...sundayAnnouncements(first).lines], acts: comingActivities(first) });
   const open = (ref, date) => { const [kind, id] = [ref.slice(0, ref.indexOf(":")), ref.slice(ref.indexOf(":") + 1)];
     if (kind === "main") mainAnnDialog(date || first, closeModal, id, sources()); else youthAnnDialog(date || first, id, myOrgs); };
@@ -98,6 +101,21 @@ function render() {
   panel.querySelectorAll("[data-ann]").forEach((r) => r.addEventListener("click", () => open(r.dataset.ann)));
   panel.querySelectorAll("[data-week]").forEach((b) => b.addEventListener("click", () => youthAnnDialog(b.dataset.week, "", myOrgs, "Ward")));
   panel.querySelectorAll("[data-legacy]").forEach((l) => l.addEventListener("click", () => weekModal(l.dataset.legacy)));
+}
+
+// Archive (2026-12-20): announcements whose last Sunday has passed, newest first — out of the way of the page,
+// but there to look back at, or to run again without retyping.
+function archiveModal(list, myOrgs, first) {
+  const el = openModal(`<h3 style="margin-bottom:.2rem">Archived announcements <span class="row-sub">· ${list.length}</span></h3>
+    <p class="row-sub" style="margin:0 0 .6rem">Their last Sunday has passed, so they no longer print or show on the page.</p>
+    <div class="an-arch">${list.map((r) => { const n = sundaysIn(r.from, r.to);
+      return `<div class="an-arch-row"><div class="an-who">${whoTag(r.who)}${r.a?.main ? ` ${whoTag("Main")}` : ""}</div>
+        <div class="an-text"><b>${esc(r.text)}</b>${r.sub ? ` <span class="row-sub">· ${esc(r.sub)}</span>` : ""}<div class="row-sub">${esc(md(r.from))}${r.to !== r.from ? " – " + esc(md(r.to)) : ""}, ${esc(r.to.slice(0, 4))} · ${n} Sunday${n === 1 ? "" : "s"}</div></div>
+        ${r.mine ? `<button type="button" class="btn btn-sm" data-rerun="${esc(r.id)}">Run again…</button>` : ""}</div>`; }).join("")}</div>
+    <div class="modal-actions"><span></span><div class="right"><button class="btn" id="an-arch-close" type="button">Close</button></div></div>`);
+  el.classList.add("modal-wide");
+  el.querySelector("#an-arch-close").addEventListener("click", closeModal);
+  el.querySelectorAll("[data-rerun]").forEach((b) => b.addEventListener("click", () => youthAnnDialog(first, b.dataset.rerun, myOrgs, "", null, true)));
 }
 
 // also opened from the Program page ("+ Add announcement")
