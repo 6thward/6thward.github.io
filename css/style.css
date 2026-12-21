@@ -3353,3 +3353,23 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 .ya-dd-opt:hover, .ya-dd-opt:focus-visible { background: #f2f4f7; outline: none; } .ya-dd-opt.cur { background: #eef1f5; }
 .ya-dd .ya-pill { cursor: inherit; white-space: nowrap; }
 .ya-dd-caret { font-size: 1.05rem; line-height: 1; }
+/* an activity with several sessions: extra day / time rows in the form (Jordan, 2026-12-20) */
+.ya-more { display: grid; gap: .35rem; } .ya-more:empty { display: none; }
+.ya-sess { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .9fr) minmax(0, 1.4fr) auto; gap: .35rem; align-items: center; }
+.ya-sess input { width: 100%; min-width: 0; font: inherit; font-size: .9rem; padding: .38rem .45rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+.ya-sess-x { border: 0; background: none; cursor: pointer; color: var(--ink-soft); font-size: .85rem; padding: .25rem .35rem; border-radius: 6px; } .ya-sess-x:hover { background: #f2f4f7; color: var(--danger, #b3402f); }
+.ya-more-add { justify-self: start; border: 0; background: none; cursor: pointer; font: inherit; font-size: .85rem; font-weight: 600; color: var(--brand); padding: .1rem 0; } .ya-more-add:hover { text-decoration: underline; }
+@media (max-width: 560px) { .ya-sess { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; } .ya-sess [data-sl] { grid-column: 1 / 3; grid-row: 2; } .ya-sess { padding-bottom: .3rem; border-bottom: 1px dashed var(--line); } }
+/* the printed program: a session line under the activity's name */
+.an-row.an-one .an-sessions { display: block; font-size: .78rem; color: var(--ink-soft); font-weight: 400; } .an-row.an-one .an-sessions span { display: block; white-space: nowrap; }
+@media (max-width: 900px) { /* narrow: the days in the chip, the sessions on a line under them inside it */
+  .an-row.an-one.an-multi .an-when { flex-wrap: wrap; white-space: normal; row-gap: .1rem; }
+  .an-row.an-one .an-sessions { flex: 0 0 100%; color: inherit; opacity: .9; font-size: .82rem; } .an-row.an-one .an-sessions span { display: inline; white-space: normal; }
+  .an-row.an-one .an-sessions span + span::before { content: " · "; }
+}
+/* sessions: on a desktop they sit on a line under the name (the date column is narrow); on a phone inside the date chip */
+@media (min-width: 901px) { .an-row.an-one .an-sessions { display: none; } }
+@media (max-width: 900px) { .an-row.an-one .an-sessline { display: none; } }
+@media (max-width: 900px) { .an-row.an-one .an-sessions span { display: inline-block; white-space: nowrap; } .an-row.an-one .an-sessions span + span::before { content: "· "; margin: 0 .15rem 0 .3rem; } }
+.ya-sess { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.05fr) minmax(0, 1.15fr) auto; }
+@media (max-width: 900px) { .an-row.an-one .an-sessions span + span::before { content: none; margin: 0; } .an-row.an-one .an-sessions span:not(:last-child)::after { content: " ·"; margin-right: .35rem; } }

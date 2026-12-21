@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797835784";
+import { db } from "./firebase-init.js?v=1797836139";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797835784";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797835784";
+import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1797836139";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797836139";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -269,7 +269,8 @@ export function mainsFor(dateISO, legacy = [], acts = []) {
     if (o.none) return [];
     if (o.kind === "ann") { const a = orgAnnList.find((x) => x.id === o.id && x.from <= dateISO && dateISO <= x.to); if (a) return [fromAnn(a)]; }
     if (o.kind === "act") { const a0 = acts.find((x) => x.id === o.id && (x.end || x.date) >= dateISO), a = a0 && { ...a0, date: (a0.occ || [a0.date]).find((d) => d >= dateISO) || a0.date };
-      if (a) return [{ id: a.id, title: a.title, note: [dOf(a.date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }), a.time ? fmtTime(a.time) : "", a.place].filter(Boolean).join(" · "), from: dateISO, to: dateISO, front: true, back: true, src: "", tagged: true, kind: "act" }]; }
+      const ss = (a?.sessions || []).filter((x) => x.date >= dateISO); // several sessions: the days it covers, then each session
+      if (a) return [{ id: a.id, title: a.title, note: (ss.length ? [sessionSpan(ss, true), sessionLabels(ss).join(", "), a.place] : [dOf(a.date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }), a.time ? fmtTime(a.time) : "", a.place]).filter(Boolean).join(" · "), from: dateISO, to: dateISO, front: true, back: true, src: "", tagged: true, kind: "act" }]; }
     // the starred one is gone or no longer runs that Sunday: back to what the announcements say
   }
   return [
@@ -317,6 +318,9 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
   const actWeeks = act ? (Number(act.weeks) >= 1 && Number(act.weeks) <= 26 ? Number(act.weeks) : dfltWeeks(act.org, act.feature)) : 0;
   const from0 = a ? (rerun ? dateISO : a.from) : act && !rerun ? plus(sunBefore(act.date), -7 * (actWeeks - 1)) : dateISO;
   const to0 = a ? (rerun ? plus(dateISO, Math.round((dOf(a.to) - dOf(a.from)) / 864e5)) : a.to) : startOrg === ANN_WARD || !startOrg ? dateISO : plus(dateISO, 14);
+  // an activity with several sessions (stake conference: Saturday 4 pm and 7 pm, Sunday 10 am): the first is the Date and Time
+  // boxes, the rest are extra rows under them
+  const sess0 = act && !rerun ? cleanSessions(act.sessions) : [];
   const el = openModal(`<h3 style="margin-bottom:.5rem" id="ya-h"></h3>
     <div class="ma-form" style="margin-top:0">
       <input type="hidden" id="ya-org" value="${esc(startOrg)}">
@@ -332,8 +336,11 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
           <div class="ya-act-grid">
             <label class="field"><span>Date</span><input id="ya-date" type="date" value="${esc(act && !rerun ? act.date : "")}"></label>
             <label class="field"><span>Time (optional)</span><input id="ya-time" type="time" value="${esc(act?.time || "")}"></label>
+            <label class="field ya-wide2 hidden" id="ya-label0-row"><span>What this one is (optional)</span><input id="ya-label0" value="${esc(sess0[0]?.label || "")}" placeholder="e.g. Leadership session" autocomplete="off"></label>
+            <div class="ya-wide2 ya-more" id="ya-more"></div>
+            <button type="button" class="ya-more-add ya-wide2" id="ya-more-add">+ Add another day or time</button>
             <label class="field ya-wide2"><span>Place (optional)</span><input id="ya-place" value="${esc(act?.place || "")}" placeholder="e.g. Cultural hall" autocomplete="off"></label>
-            <label class="ma-check ya-wide2"><input type="checkbox" id="ya-repeat" ${act?.until ? "checked" : ""}> <span>It repeats every week</span></label>
+            <label class="ma-check ya-wide2" id="ya-repeat-row"><input type="checkbox" id="ya-repeat" ${act?.until ? "checked" : ""}> <span>It repeats every week</span></label>
             <label class="field ya-wide2${act?.until ? "" : " hidden"}" id="ya-until-row"><span>Through — its last day</span><input id="ya-until" type="date" value="${esc(act && !rerun && act.until ? act.until : "")}"></label>
             ${canMain ? `<label class="field ya-wide2"><span>How it shows on the program</span><select id="ya-feature"><option value="">A line under “On the Calendar”</option><option value="activity"${act?.feature === "activity" ? " selected" : ""}>A big banner — a ward activity to advertise</option><option value="temple"${act?.feature === "temple" ? " selected" : ""}>The Ward Temple Day box</option></select></label>` : ""}
           </div>
@@ -354,21 +361,37 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
   const fromEl = $("#ya-from"), toEl = $("#ya-to"), dateEl = $("#ya-date");
   let fromTouched = !!act && !rerun, annTo = to0, annFrom = from0; // dates someone set themselves are left alone
   const isDated = () => !$("#ya-nodate").checked && !!dateEl.value;
-  const lastDay = () => ($("#ya-repeat").checked && $("#ya-until").value > dateEl.value ? $("#ya-until").value : dateEl.value);
+  const moreRows = () => [...el.querySelectorAll(".ya-sess")];
+  const sessionsNow = () => [{ date: dateEl.value, time: $("#ya-time").value || "", label: $("#ya-label0").value }, // every session on the form that has a day
+    ...moreRows().map((r) => ({ date: r.querySelector("[data-sd]").value, time: r.querySelector("[data-st]").value || "", label: r.querySelector("[data-sl]").value }))].filter((x) => x.date);
+  const multi = () => moreRows().length > 0;
+  const firstDay = () => (multi() ? sessionsNow().map((x) => x.date).sort()[0] : dateEl.value) || dateEl.value;
+  const lastDay = () => (multi() ? sessionsNow().map((x) => x.date).sort().pop() || dateEl.value : $("#ya-repeat").checked && $("#ya-until").value > dateEl.value ? $("#ya-until").value : dateEl.value);
+  const addSess = (x = null) => { const last = moreRows().pop(), day = x?.date || last?.querySelector("[data-sd]").value || dateEl.value || "";
+    const row = document.createElement("div"); row.className = "ya-sess";
+    row.innerHTML = `<input type="date" data-sd value="${esc(day)}" aria-label="Date"><input type="time" data-st value="${esc(x?.time || "")}" aria-label="Time"><input data-sl value="${esc(x?.label || "")}" placeholder="What it is (optional)" autocomplete="off" aria-label="What it is"><button type="button" class="ya-sess-x" title="Remove this one" aria-label="Remove this one">✕</button>`;
+    row.querySelector(".ya-sess-x").addEventListener("click", () => { row.remove(); sync(); });
+    row.querySelectorAll("input").forEach((i) => i.addEventListener("input", () => sync()));
+    $("#ya-more").appendChild(row); };
   // everything on the form that follows the day (or "No date")
   const sync = () => { const nodate = $("#ya-nodate").checked, dated = isDated();
     $("#ya-act-part").classList.toggle("hidden", nodate);
     $("#ya-ann-part").classList.toggle("hidden", dated);
     $("#ya-box-row").classList.toggle("hidden", !YOUTH_ORGS.includes($("#ya-org").value));
+    const m = multi(); // several sessions: each can say what it is, and "repeats every week" does not apply
+    $("#ya-label0-row").classList.toggle("hidden", !m); $("#ya-repeat-row").classList.toggle("hidden", m);
+    if (m) { $("#ya-repeat").checked = false; $("#ya-until-row").classList.add("hidden"); }
     if (dated) { // an activity shows until the day itself; it starts a couple of weeks (ward: a couple of months) before unless changed
       toEl.value = lastDay(); toEl.disabled = true;
-      if (!fromTouched) fromEl.value = startFor(dateEl.value, $("#ya-org").value, $("#ya-feature")?.value);
+      if (!fromTouched) fromEl.value = startFor(firstDay(), $("#ya-org").value, $("#ya-feature")?.value);
     } else { toEl.disabled = false; toEl.value = annTo; if (!fromTouched) fromEl.value = annFrom; }
     const f = fromEl.value, t = toEl.value, n = f && t && t >= f ? Math.floor((dOf(sunBefore(t)) - dOf(sunBefore(f))) / 6048e5) + 1 : 0;
     $("#ya-count").textContent = !n ? "" : dated ? `It is on the calendar, and prints on the program for ${n} Sunday${n === 1 ? "" : "s"} before it.` : `It prints on ${n} Sunday${n === 1 ? "" : "s"}.`;
     $("#ya-h").innerHTML = `${was ? (rerun ? "Use it again" : "Change an announcement") : "Add an announcement"}${orgs.length === 1 ? ` <span class="row-sub">· ${esc(orgs[0])}</span>` : ""}`; };
   ["#ya-nodate", "#ya-date", "#ya-until", "#ya-org"].forEach((id2) => $(id2).addEventListener("change", sync));
   dateEl.addEventListener("input", sync);
+  $("#ya-more-add").addEventListener("click", () => { addSess(); sync(); moreRows().pop().querySelector("[data-st]").focus(); });
+  sess0.slice(1).forEach((x) => addSess(x));
   fromEl.addEventListener("input", () => { fromTouched = true; if (!isDated()) annFrom = fromEl.value; sync(); });
   toEl.addEventListener("input", () => { if (!isDated()) annTo = toEl.value; sync(); });
   $("#ya-repeat").addEventListener("change", (e) => { $("#ya-until-row").classList.toggle("hidden", !e.target.checked);
@@ -408,10 +431,12 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
     try {
       if (isDated()) {
         // it has a day: an activity
-        const date = dateEl.value, start = fromEl.value && fromEl.value <= date ? fromEl.value : date;
+        if (multi() && moreRows().some((r) => !r.querySelector("[data-sd]").value)) return toast("Pick a date for each extra day or time, or remove that row");
+        const ss = multi() ? cleanSessions(sessionsNow()) : []; // two or more sessions, in order
+        const date = ss.length ? ss[0].date : dateEl.value, start = fromEl.value && fromEl.value <= date ? fromEl.value : date;
         const weeks = Math.max(1, Math.min(26, Math.round((dOf(sunBefore(date)) - dOf(sunBefore(start))) / 6048e5) + 1)); // Sundays it prints before the day
-        const rec = { org, title: text, date, time: $("#ya-time").value || "", place: v("#ya-place"), note: v("#ya-note"), weeks, until: "", updatedMs: Date.now() };
-        if ($("#ya-repeat").checked) {
+        const rec = { org, title: text, date, time: ss.length ? ss[0].time : $("#ya-time").value || "", place: v("#ya-place"), note: v("#ya-note"), weeks, until: "", sessions: ss, updatedMs: Date.now() };
+        if (!ss.length && $("#ya-repeat").checked) {
           const u = $("#ya-until").value;
           if (!u || u <= date) return toast("Pick its last day — a later date than the first one");
           if (u > plus(date, 366)) return toast("That is more than a year of repeats — pick an earlier last day");
@@ -758,7 +783,8 @@ function backPage({ ann, acts, weeks, council, mainBox = "", youth = [] }) {
   const parts = [];
   // Two highlights lead the page (2026-12-20, wireframe B): a ward activity marked as a banner on the Activities
   // page, and the next ward temple day in a box with a small drawing of the St. George Temple.
-  const when = (a) => dOf(a.date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) + (a.time ? " · " + fmtTime(a.time) : "");
+  const when = (a) => (a.sessions?.length ? `${sessionSpan(a.sessions, true)} · ${sessionLabels(a.sessions).join(", ")}`
+    : dOf(a.date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) + (a.time ? " · " + fmtTime(a.time) : ""));
   const banner = acts.find((a) => a.feature === "activity"), temple = acts.find((a) => a.feature === "temple");
   acts = acts.filter((a) => (a !== banner && a !== temple) || a.inWindow); // highlighted on top, and still listed under On the Calendar for the Sundays it would normally print (Jordan, 2026-12-20)
   if (banner || temple) parts.push(`<div class="bk-s bk-feat">
@@ -777,7 +803,8 @@ function backPage({ ann, acts, weeks, council, mainBox = "", youth = [] }) {
   // "On the Calendar" — the things with a date, the date in a column on the left (was "Coming Up").
   const actTag = (o) => genTag[o] || "";
   const calRows = acts.map((a) => { const t = actTag(a.org || ""), org = !t && a.org && a.org !== "Ward" ? a.org : "";
-    return `<div class="bk-cal"><div class="bk-cal-d">${esc(day(a.date))}${a.time ? `<span>${esc(fmtTime(a.time))}</span>` : ""}</div><div class="bk-cal-w">${t ? `<span class="bk-tag">${t}</span>` : ""}<b>${esc(a.title)}</b>${org || a.place || a.note ? `<span>${esc([org, a.place, a.note].filter(Boolean).join(" · "))}</span>` : ""}</div></div>`; }).join("");
+    const ss = a.sessions?.length ? a.sessions : null; // several sessions: the days in the date column, each session on a line under the name
+    return `<div class="bk-cal"><div class="bk-cal-d">${ss ? esc(sessionSpan(ss)) : `${esc(day(a.date))}${a.time ? `<span>${esc(fmtTime(a.time))}</span>` : ""}`}</div><div class="bk-cal-w">${t ? `<span class="bk-tag">${t}</span>` : ""}<b>${esc(a.title)}</b>${ss ? `<span class="bk-cal-s">${esc(sessionLabels(ss).join(" · "))}</span>` : ""}${org || a.place || a.note ? `<span>${esc([org, a.place, a.note].filter(Boolean).join(" · "))}</span>` : ""}</div></div>`; }).join("");
   const notices = `${ann.length ? `<div class="bk-ann">${ann.map((l) => `<div>${esc(l)}</div>`).join("")}</div>` : ""}${taggedLines ? `<div class="bk-ann bk-tagged">${taggedLines}</div>` : ""}`;
   if (mainBox || notices) parts.push(sec("Announcements", "", mainBox + notices));
   if (calRows) parts.push(sec("On the Calendar", "", calRows));
@@ -1020,6 +1047,7 @@ export function buildProgramHtml(ctx, opts = {}) {
   .bk-cal-d span { display: block; font-weight: 400; color: #444; }
   .bk-cal-w { flex: 1; min-width: 0; }
   .bk-cal-w > span:not(.bk-tag) { display: block; font-size: 9pt; color: #444; }
+  .bk-cal-w > span.bk-cal-s { color: #111; }
   .bk-act { display: flex; gap: .14in; font-size: 10pt; line-height: 1.3; padding-bottom: .07in; }
   .bk-act-d { flex: 0 0 .98in; font-size: 9.5pt; color: #222; }
   .bk-act-d span { display: block; font-size: 9pt; color: #444; }

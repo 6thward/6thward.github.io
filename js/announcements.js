@@ -9,12 +9,12 @@
 //     listed at the foot of the page so it can be changed.
 // Shown to anyone with the Sacrament Mtg page or the Activities page. A leader with only the Activities page adds
 // and changes their own organization's; the people who run the program, anyone's.
-import { can, ctx } from "./app.js?v=1797835784";
-import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797835784";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797835784";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797835784";
-import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797835784";
-import { orgColor } from "./org-colors.js?v=1797835784";
+import { can, ctx } from "./app.js?v=1797836139";
+import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO, sessionSpan, sessionLabels } from "./ui.js?v=1797836139";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797836139";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797836139";
+import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797836139";
+import { orgColor } from "./org-colors.js?v=1797836139";
 
 const ORG_SHORT = {}; // organization names are spelled out on the pills (Jordan, 2026-12-20; were RS / EQ / YW / YM)
 const WHO_CLS = { Main: "w-main", Ward: "w-ward" };
@@ -81,9 +81,9 @@ function render() {
   // a small calendar beside an activity's date on a phone, where there is no "Activity date" heading (Jordan, 2026-12-20)
   const CAL = `<svg class="an-cal" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.75" y="3" width="12.5" height="11.25" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M1.75 6.6h12.5M5 1.4v3M11 1.4v3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>`;
   const timeHtml = (t) => (t ? `<span class="an-time"><i> · </i>${esc(fmtTime(t))}</span>` : ""); // under the date on a desktop, beside it on a phone
-  const rowHtml = ({ ok, attr, org, text, sub, feat, when, cells, more, temple, plain, starts, ends, subtext }) => `<div class="an-row an-one${ok ? " act-row-ed" : ""}${temple ? " an-is-temple" : ""}${plain ? " an-plain" : ""}"${ok ? ` ${attr} title="Click to change"` : ""}>
+  const rowHtml = ({ ok, attr, org, text, sub, feat, when, cells, more, temple, plain, starts, ends, subtext, multi, sessline }) => `<div class="an-row an-one${ok ? " act-row-ed" : ""}${temple ? " an-is-temple" : ""}${plain ? " an-plain" : ""}${multi ? " an-multi" : ""}"${ok ? ` ${attr} title="Click to change"` : ""}>
       <div class="an-for">${temple ? `<span class="an-temple-tag">${TEMPLE} Temple</span>` : whoTag(org)}</div>
-      <div class="an-text"><b>${esc(text)}</b>${feat ? ` <span class="act-feat">${feat}</span>` : ""}${sub ? ` <span class="row-sub an-sub">${esc(sub)}</span>` : ""}${subtext ? `<span class="an-subtext"><i>Subtext:</i> ${esc(subtext)}</span>` : ""}</div>
+      <div class="an-text"><b>${esc(text)}</b>${feat ? ` <span class="act-feat">${feat}</span>` : ""}${sub ? ` <span class="row-sub an-sub">${esc(sub)}</span>` : ""}${sessline ? `<span class="an-subtext an-sessline">${esc(sessline)}</span>` : ""}${subtext ? `<span class="an-subtext"><i>Subtext:</i> ${esc(subtext)}</span>` : ""}</div>
       <div class="an-when">${when}</div>
       <div class="an-start" title="The first and last day it prints on the program">${esc(md(starts))}${ends && ends !== starts ? ` – ${esc(md(ends))}` : ""}</div>
       <div class="an-weekcells">${cells}<em>${more}</em></div>
@@ -93,9 +93,10 @@ function render() {
   const rows = [
     ...cal.map((a) => { const runs = (d) => a.printsFrom <= d && d <= a.end;
       const wd = dOf(a.date).toLocaleDateString("en-US", { weekday: "long" });
-      return { starts: a.printsFrom, ends: a.end, dkey: a.occ.find((d) => d >= today) || a.date, key: a.printsFrom < first ? first : a.printsFrom, key2: a.date, ok: mine(a.org, orgs), attr: `data-act="${esc(a.id)}"`, org: a.org, text: a.title, sub: a.place || "", subtext: a.note || "",
+      return { multi: a.sessions.length > 0, sessline: a.sessions.length ? sessionLabels(a.sessions).join(" · ") : "", starts: a.printsFrom, ends: a.end, dkey: a.occ.find((d) => d >= today) || a.date, key: a.printsFrom < first ? first : a.printsFrom, key2: a.date, ok: mine(a.org, orgs), attr: `data-act="${esc(a.id)}"`, org: a.org, text: a.title, sub: a.place || "", subtext: a.note || "",
         feat: a.feature === "activity" ? "banner" : "",
-        when: a.until ? `${CAL}<b>${esc(wd)}s</b>${timeHtml(a.time)}<span class="an-rep">${esc(md(a.date))} – ${esc(md(a.until))}</span>` : `${CAL}<b>${esc(dayOf(a.date))}</b>${timeHtml(a.time)}`,
+        when: a.sessions.length ? `${CAL}<b>${esc(sessionSpan(a.sessions))}</b><span class="an-sessions">${sessionLabels(a.sessions).map((x) => `<span>${esc(x)}</span>`).join("")}</span>`
+          : a.until ? `${CAL}<b>${esc(wd)}s</b>${timeHtml(a.time)}<span class="an-rep">${esc(md(a.date))} – ${esc(md(a.until))}</span>` : `${CAL}<b>${esc(dayOf(a.date))}</b>${timeHtml(a.time)}`,
         temple: a.feature === "temple", cells: cellsFor("act", a.id, runs, a.feature === "temple"), more: a.end > addDaysISO(strip[STRIP - 1], 6) ? `→ ${esc(md(a.end))}` : "", anyMain: strip.some((d) => runs(d) && isMain("act", a.id, d)) }; }),
     ...running.map((a) => { const runs = (d) => a.from <= d && d <= a.to;
       return { plain: true, starts: a.from, ends: a.to, dkey: a.to, key: a.from < first ? first : a.from, key2: a.to, ok: mine(a.org, orgs), attr: `data-ann="${esc(a.id)}"`, org: a.org, text: a.text, sub: "", subtext: a.sub || "", feat: "",
@@ -138,7 +139,7 @@ function render() {
       ${s.lines.map((l) => `<div class="an-wl"><span class="an-star-gap"></span><div class="an-wl-t${orgs.includes("Ward") ? " an-click" : ""}"${orgs.includes("Ward") ? ` data-legacy="${date}"` : ""}>${esc(l)} <span class="row-sub">· this Sunday only</span></div></div>`).join("")}
       ${onAnn.length || s.lines.length ? "" : `<div class="row-sub an-wk-none">None.</div>`}
       <div class="an-wk-lbl">On the calendar</div>
-      ${onCal.map((a) => line("act", a.id, a.org, `${dayOf(a.date)}${a.time ? " · " + fmtTime(a.time) : ""} — ${a.title}`, mine(a.org, orgs), a.feature === "temple" ? ` <span class="an-temple-tag">${TEMPLE} temple day</span>` : a.feature === "activity" ? ` <span class="act-feat">banner</span>` : a.until ? ` <span class="act-feat">every week</span>` : "")).join("")}
+      ${onCal.map((a) => line("act", a.id, a.org, `${a.sessions.some((x) => x.date >= date) ? `${sessionSpan(a.sessions.filter((x) => x.date >= date))} · ${sessionLabels(a.sessions.filter((x) => x.date >= date)).join(", ")}` : `${dayOf(a.date)}${a.time ? " · " + fmtTime(a.time) : ""}`} — ${a.title}`, mine(a.org, orgs), a.feature === "temple" ? ` <span class="an-temple-tag">${TEMPLE} temple day</span>` : a.feature === "activity" ? ` <span class="act-feat">banner</span>` : a.until ? ` <span class="act-feat">every week</span>` : "")).join("")}
       ${onCal.length ? "" : `<div class="row-sub an-wk-none">Nothing.</div>`}
     </div>`; };
   const weekHtml = `${canStar ? `<div class="an-pickhint" title="The main item prints in the black strip on the front of the program and as the bold first line of the announcements. Tap a star again to take it off."><span class="an-pickhint-star">★</span><span><b>Main item:</b> tap the ☆ beside a line to star it.</span></div>` : ""}
@@ -183,7 +184,7 @@ function render() {
 function archiveModal(orgs, first, today) {
   const rows = [
     ...orgAnnouncements().filter((a) => a.to < first).map((a) => ({ kind: "ann", id: a.id, org: a.org, text: a.text, when: `${md(a.from)}${a.to !== a.from ? " – " + md(a.to) : ""}, ${a.to.slice(0, 4)} · ${sundaysIn(a.from, a.to)} Sunday${sundaysIn(a.from, a.to) === 1 ? "" : "s"}`, key: a.to, main: !!a.main })),
-    ...allActivities().filter((a) => a.end < today).map((a) => ({ kind: "act", id: a.id, org: a.org, text: a.title, when: `${dayOf(a.date)}${a.until ? " – " + md(a.until) : ""}, ${a.end.slice(0, 4)}${a.place ? " · " + a.place : ""}`, key: a.end, main: false, a })),
+    ...allActivities().filter((a) => a.end < today).map((a) => ({ kind: "act", id: a.id, org: a.org, text: a.title, when: `${a.sessions.length ? sessionSpan(a.sessions) : dayOf(a.date)}${a.until ? " – " + md(a.until) : ""}, ${a.end.slice(0, 4)}${a.place ? " · " + a.place : ""}`, key: a.end, main: false, a })),
   ].sort((x, y) => y.key.localeCompare(x.key));
   const el = openModal(`<h3 style="margin-bottom:.2rem">Archived <span class="row-sub">· ${rows.length}</span></h3>
     <p class="row-sub" style="margin:0 0 .6rem">These have passed, so they no longer print or show on the page.</p>

@@ -2,17 +2,17 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1797835784";
-import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1797835784";
+import { db } from "./firebase-init.js?v=1797836139";
+import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1797836139";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1797835784";
-import { HYMNS } from "./hymns.js?v=1797835784";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797835784";
-import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1797835784";
-import { fmtPhone } from "./phone.js?v=1797835784";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday } from "./program.js?v=1797835784";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1797836139";
+import { HYMNS } from "./hymns.js?v=1797836139";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797836139";
+import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1797836139";
+import { fmtPhone } from "./phone.js?v=1797836139";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday } from "./program.js?v=1797836139";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
