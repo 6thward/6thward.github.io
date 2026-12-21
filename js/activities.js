@@ -1,16 +1,16 @@
 // Activities page (2026-12-20): each organization lists its coming activities here — organization, name,
 // date, time, place. An activity then prints on the back of the Sunday program for the last few Sundays
-// before it (1–4, set on each activity; 3 unless changed), with no one having to retype it.
+// before it (1–4, set on each activity; 2 unless changed), with no one having to retype it.
 //   activities/{id}  { org, title, date: "YYYY-MM-DD", time: "HH:MM" | "", place, note, weeks: 1–4, by, updatedMs }
 // Shown to anyone given the Activities page; the Sacrament page reads it for the program.
-import { db } from "./firebase-init.js?v=1797831195";
-import { ctx, can } from "./app.js?v=1797831195";
+import { db } from "./firebase-init.js?v=1797832037";
+import { ctx, can } from "./app.js?v=1797832037";
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797831195";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797831195";
+import { openModal, closeModal, toast, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797832037";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797832037";
 
 const ORGS = ["Ward", "Relief Society", "Elders Quorum", "Young Women", "Young Men", "Primary", "Sunday School", "Stake"];
-const DEFAULT_WEEKS = 3;
+const DEFAULT_WEEKS = 2; // most activities show about two weeks out (Jordan, 2026-12-20; was 3)
 // How an activity shows on the back of the program (2026-12-20): a line in "Coming Up", a big banner that
 // advertises a ward activity, or the boxed highlight for the ward temple day.
 const FEATURES = [["activity", "A big banner — a ward activity to advertise"], ["temple", "The Ward Temple Day box"]];
@@ -20,7 +20,11 @@ const canEdit = () => can("activities", "edit") || can("sacrament", "edit");
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 const dOf = (iso) => new Date(iso + "T12:00:00");
 const addDays = (iso, n) => { const d = dOf(iso); d.setDate(d.getDate() + n); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-const weeksOf = (a) => (Number(a.weeks) >= 1 && Number(a.weeks) <= 4 ? Number(a.weeks) : DEFAULT_WEEKS);
+// How many Sundays before it an activity prints. Unless someone chooses otherwise (Jordan, 2026-12-20): an
+// organization's activity about two weeks out; a ward activity and a ward temple day about two months out.
+export const LONG_WEEKS = 8;
+export const defaultWeeks = (org, feature) => (feature === "temple" || !org || org === "Ward" ? LONG_WEEKS : DEFAULT_WEEKS);
+const weeksOf = (a) => (Number(a.weeks) >= 1 && Number(a.weeks) <= 8 ? Number(a.weeks) : defaultWeeks(a.org, a.feature));
 const longDay = (iso) => dOf(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 
 export function watchActivities() {
@@ -43,9 +47,8 @@ const firstSunday = (a) => addDays(addDays(a.date, -dOf(a.date).getDay()), -7 * 
 // what prints on one Sunday's program: activities from that Sunday on, whose window has opened
 export function programActivities(sundayISO) {
   const coming = list.filter((a) => a.date >= sundayISO);
-  const nextTemple = coming.find((a) => a.feature === "temple"); // the next ward temple day is always highlighted, however far off
-  return coming.filter((a) => firstSunday(a) <= sundayISO || a === nextTemple)
-    .map((a) => ({ date: a.date, time: a.time || "", org: a.org || "", title: a.title, place: a.place || "", note: a.note || "", feature: FEATURES.some(([k]) => k === a.feature) ? a.feature : "" }));
+  return coming.filter((a) => firstSunday(a) <= sundayISO) // a temple day shows for its own weeks (two months unless changed) — no longer "always, however far off"
+    .map((a) => ({ date: a.date, time: a.time || "", org: a.org || "", title: a.title, place: a.place || "", note: a.note || "", feature: FEATURES.some(([k]) => k === a.feature) ? a.feature : "", inWindow: firstSunday(a) <= sundayISO }));
 }
 
 // every activity from that day on, whether or not its printing weeks have started (to pick one as a main announcement)
@@ -74,11 +77,11 @@ function renderTemple() {
       <div class="act-when"><b>${esc(longDay(a.date))}</b>${a.time ? `<span>${esc(fmtTime(a.time))}</span>` : ""}</div>
       <div class="act-what"><div><b>${esc(a.title)}</b>${next ? ` <span class="pg-main-tag">Next</span>` : ""}</div>
         ${a.place || a.note ? `<div class="row-sub">${esc([a.place, a.note].filter(Boolean).join(" · "))}</div>` : ""}</div>
-      <div class="act-print row-sub">${next ? "on the program now" : ""}</div>
+      <div class="act-print row-sub">${firstSunday(a) <= comingSundayISO() && a.date >= today ? "on the program now" : a.date >= today ? `on the program from ${esc(longDay(firstSunday(a)))}` : ""}</div>
     </div>`;
   panel.innerHTML = `
     <div class="panel-head">
-      <div><h2>Temple Days</h2><p class="panel-sub">Ward temple days. The next one is highlighted in a box on the back of every Sunday program until it happens.</p></div>
+      <div><h2>Temple Days</h2><p class="panel-sub">Ward temple days. Each is highlighted in a box on the back of the Sunday program for the two months before it (change that on the temple day itself).</p></div>
       <div class="panel-actions">${ed ? `<button type="button" class="btn btn-primary" id="td-add">+ Add a temple day</button>` : ""}</div>
     </div>
     <div class="card">
@@ -137,7 +140,7 @@ function render() {
 export const addActivity = () => editModal(null); // from the Program page
 // temple = a new ward temple day: starts with the name, place and the temple-day box already chosen
 function editModal(a, temple = false) {
-  if (!a && temple) return editModalFor({ org: "Ward", title: "Ward Temple Day", place: "St. George Temple", feature: "temple", weeks: DEFAULT_WEEKS }, true);
+  if (!a && temple) return editModalFor({ org: "Ward", title: "Ward Temple Day", place: "St. George Temple", feature: "temple", weeks: LONG_WEEKS }, true);
   return editModalFor(a, false);
 }
 function editModalFor(a, fresh) {
@@ -155,7 +158,7 @@ function editModalFor(a, fresh) {
       <label class="field act-wide"><span>Place (optional)</span><input id="act-place" value="${esc(a?.place || "")}" placeholder="e.g. Cultural hall" autocomplete="off"></label>
       <label class="field act-wide"><span>Anything else to print (optional)</span><input id="act-note" value="${esc(a?.note || "")}" placeholder="e.g. Bring a side dish" autocomplete="off"></label>
       <label class="field act-wide"><span>How it shows on the program</span><select id="act-feature"><option value="">A line under “Coming Up”</option>${FEATURES.map(([k, label]) => `<option value="${k}"${a?.feature === k ? " selected" : ""}>${label}</option>`).join("")}</select></label>
-      <label class="field act-wide"><span>Print it on the program for</span><select id="act-weeks">${[1, 2, 3, 4].map((n) => `<option value="${n}"${(a ? weeksOf(a) : DEFAULT_WEEKS) === n ? " selected" : ""}>${n === 1 ? "the Sunday before" : `the ${n} Sundays before`}</option>`).join("")}</select></label>
+      <label class="field act-wide"><span>Print it on the program for</span><select id="act-weeks">${[1, 2, 3, 4, 6, 8].map((n) => `<option value="${n}"${(a ? weeksOf(a) : DEFAULT_WEEKS) === n ? " selected" : ""}>${n === 1 ? "the Sunday before" : `the ${n} Sundays before`}</option>`).join("")}</select></label>
     </div>
     <div class="modal-actions">
       ${id ? `<button class="btn btn-danger" id="act-del" type="button">Remove</button>` : "<span></span>"}

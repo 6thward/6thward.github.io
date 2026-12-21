@@ -3151,3 +3151,26 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 .an-row .an-date b { display: block; font-weight: 600; } .an-row .an-date span { font-size: .85rem; color: var(--ink-soft); }
 .an-came { background: var(--brand-soft); border-radius: 8px; padding: .4rem .7rem; font-size: .88rem; margin: 0 0 .6rem; display: flex; gap: .6rem; align-items: center; justify-content: space-between; }
 @media (max-width: 760px) { .an-row.an-cal { grid-template-columns: 1fr; } }
+/* Announcements & Activities — week strip, By Sunday view, one colour per meaning (2026-12-20) */
+.an-now { font-size: .86rem; color: var(--ok); font-weight: 600; white-space: nowrap; } .an-now::before { content: "●"; font-size: .6rem; margin-right: .35rem; vertical-align: 1px; }
+.an-later { font-size: .84rem; color: var(--ink-soft); white-space: nowrap; }
+.an-mainq { font-size: .72rem; font-weight: 700; color: var(--warn); background: var(--pending-soft); border-radius: 5px; padding: .05rem .42rem; white-space: nowrap; }
+.an-line2 { margin-top: .2rem; display: flex; gap: .4rem; align-items: center; flex-wrap: wrap; }
+.an-row.an-cal { grid-template-columns: 7.4rem minmax(0, 1fr) 9rem; align-items: center; } .an-stat { text-align: right; }
+.an-row.an-strip { grid-template-columns: minmax(0, 1fr) auto; align-items: center; }
+.an-weekcells { display: grid; grid-template-columns: repeat(6, 3.2rem) 4.6rem; gap: .25rem; text-align: center; align-items: center; }
+.an-weekcells span { font-size: .72rem; padding: .28rem 0; border-radius: 5px; background: #f0f2f5; color: #b0b7c2; }
+.an-weekcells span.on { background: var(--brand); color: #fff; font-weight: 700; } .an-weekcells span.star { background: var(--accent); color: #fff; font-weight: 700; }
+.an-weekcells em { font-style: normal; font-size: .74rem; color: var(--ink-soft); white-space: nowrap; padding-left: .2rem; text-align: left; }
+.an-strip-h { border-top: none !important; border-bottom: 1px solid var(--line); padding-top: .2rem; padding-bottom: .3rem; font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-soft); }
+.an-strip-h .an-weekcells span { background: none; color: var(--ink-soft); padding: 0; font-size: .68rem; } .an-strip-h + .an-row { border-top: none; }
+.an-view { margin-right: .3rem; }
+.an-week-kind { color: var(--ink-soft); font-size: .8rem; margin: -.15rem 0 .2rem; }
+.an-wk-lbl { font-size: .64rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; color: var(--ink-soft); margin: .55rem 0 .15rem; }
+.an-wl { display: flex; gap: .3rem; align-items: flex-start; padding: .14rem 0; } .an-wl-t { flex: 1; min-width: 0; font-size: .9rem; line-height: 1.35; border-radius: 4px; padding: .05rem .2rem; }
+.an-wl-t.an-click { cursor: pointer; } .an-wl-t.an-click:hover { background: var(--brand-soft); }
+.an-wl-main .an-wl-t { font-weight: 700; box-shadow: inset 3px 0 0 var(--accent); padding-left: .45rem; }
+.an-star, .an-star-gap { flex: none; width: 1.35rem; } .an-star { border: none; background: none; cursor: pointer; font-size: 1rem; line-height: 1.3; color: #b9c0ca; padding: 0; border-radius: 4px; }
+.an-star:hover { color: var(--accent); background: var(--pending-soft); } .an-star.on { color: var(--accent); } span.an-star { cursor: default; text-align: center; }
+.an-wk-none { padding-left: 1.65rem; }
+@media (max-width: 900px) { .an-row.an-strip { grid-template-columns: 1fr; } .an-weekcells { grid-template-columns: repeat(6, minmax(0, 1fr)) 4.6rem; } .an-row.an-cal { grid-template-columns: 1fr; } .an-stat { text-align: left; } }

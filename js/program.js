@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797831195";
+import { db } from "./firebase-init.js?v=1797832037";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797831195";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797831195";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797832037";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797832037";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -157,7 +157,7 @@ export function openProgramDialog(ctx) {
       </div>
       <div class="pg-main">
         <div class="pg-main-h"><b>Main announcement</b> <span class="row-sub">· ${mainNow.length ? `${mainNow.length} on this program` : "none on this program"}</span></div>
-        ${mainNow.map((a) => `<div class="pg-main-on"><span class="pg-main-tag">Main</span><div class="pg-main-x"><b>${esc(a.title)}</b><div class="row-sub">${a.note ? esc(a.note) + " · " : ""}${mainWhere(a)} · through ${esc(mdShort(a.to))}</div></div>${a.tagged && !annAllowed.length ? "" : `<button class="btn btn-sm" type="button" data-main-edit="${esc(a.id)}" data-tagged="${a.tagged ? 1 : ""}">Change…</button>`}</div>`).join("")}
+        ${mainNow.map((a) => `<div class="pg-main-on"><span class="pg-main-tag">Main</span><div class="pg-main-x"><b>${esc(a.title)}</b><div class="row-sub">${a.note ? esc(a.note) + " · " : ""}${mainWhere(a)}${a.to > ctx.date ? ` · through ${esc(mdShort(a.to))}` : ""}</div></div>${a.kind === "act" || (a.tagged && !annAllowed.length) ? "" : `<button class="btn btn-sm" type="button" data-main-edit="${esc(a.id)}" data-tagged="${a.tagged ? 1 : ""}">Change…</button>`}</div>`).join("")}
         ${annAllowed.length ? `<button class="btn btn-sm" id="pg-main-add" type="button">+ Add Announcement</button> <span class="row-sub">Tick “Main announcement” on any announcement to make it stand out.</span>` : ""}
       </div>
       <label class="field pg-foot"><span><b>Add a message to the bottom of the front of the program</b> <span class="row-sub">· optional · prints every week until you clear it</span></span><input id="pg-o-footer" value="${esc(o.footer || "")}" placeholder="e.g. Please silence phones · Nursery is in room 12"></label>
@@ -230,10 +230,48 @@ const orgAnnWatchers = [];
 export const orgAnnouncements = () => orgAnnList;
 // the main announcement(s) on one Sunday's program, in the shape the builder prints; legacy = any still kept the
 // old way (settings/mainAnnouncements), until they are carried over
-export const mainsFor = (dateISO, legacy = []) => [
-  ...activeMain(legacy, dateISO),
-  ...orgAnnList.filter((a) => asMainOn(a, dateISO)).map((a) => ({ id: a.id, title: a.text, note: a.main.note, from: a.main.from, to: a.main.to, front: a.main.front, back: a.main.back, src: a.text, tagged: true })),
-];
+// ---- The main item, Sunday by Sunday (2026-12-20) ----
+// Each Sunday can have one item starred as its main announcement in the week view. The star wins over whatever
+// is ticked "Main announcement" on the announcements themselves; a Sunday can also be set to have none.
+//   settings/mainBySunday { map: { "YYYY-MM-DD": { kind: "ann" | "act", id } | { none: true } } }
+let mainMap = {}, mainMapWatching = false;
+const mainMapWatchers = [];
+export const mainBySunday = () => mainMap;
+export function watchMainBySunday(fn) {
+  if (fn) mainMapWatchers.push(fn);
+  if (mainMapWatching) return;
+  mainMapWatching = true;
+  onSnapshot(doc(db, "settings", "mainBySunday"), (snap) => {
+    mainMap = (snap.exists() && snap.data().map) || {};
+    mainMapWatchers.forEach((w) => { try { w(); } catch (e) { console.warn("[mainBySunday] watcher", e); } });
+  }, () => {});
+}
+// value = { kind, id } | { none: true } | null (back to whatever the announcements themselves say)
+export async function setSundayMain(dateISO, value) {
+  const next = { ...mainMap };
+  if (value) next[dateISO] = value; else delete next[dateISO];
+  const old = new Date(); old.setDate(old.getDate() - 60); // Sundays long past are dropped as it is saved
+  const cut = `${old.getFullYear()}-${String(old.getMonth() + 1).padStart(2, "0")}-${String(old.getDate()).padStart(2, "0")}`;
+  Object.keys(next).forEach((k) => { if (k < cut) delete next[k]; });
+  try { await setDoc(doc(db, "settings", "mainBySunday"), { map: next }); return true; } catch (err) { toast("Couldn't save: " + (err.code || err.message)); return false; }
+}
+// the main announcement(s) on one Sunday's program, in the shape the builder prints.
+//   legacy = any still kept the old way (settings/mainAnnouncements); acts = every activity (a starred one can be the main item)
+export function mainsFor(dateISO, legacy = [], acts = []) {
+  const fromAnn = (a) => ({ id: a.id, title: a.text, note: a.main ? a.main.note : "", from: dateISO, to: dateISO, front: a.main ? a.main.front : true, back: a.main ? a.main.back : true, src: a.text, tagged: true, kind: "ann" });
+  const o = mainMap[dateISO];
+  if (o) {
+    if (o.none) return [];
+    if (o.kind === "ann") { const a = orgAnnList.find((x) => x.id === o.id && x.from <= dateISO && dateISO <= x.to); if (a) return [fromAnn(a)]; }
+    if (o.kind === "act") { const a = acts.find((x) => x.id === o.id && x.date >= dateISO);
+      if (a) return [{ id: a.id, title: a.title, note: [dOf(a.date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }), a.time ? fmtTime(a.time) : "", a.place].filter(Boolean).join(" · "), from: dateISO, to: dateISO, front: true, back: true, src: "", tagged: true, kind: "act" }]; }
+    // the starred one is gone or no longer runs that Sunday: back to what the announcements say
+  }
+  return [
+    ...activeMain(legacy, dateISO),
+    ...orgAnnList.filter((a) => asMainOn(a, dateISO)).map((a) => ({ ...fromAnn(a), from: a.main.from, to: a.main.to })),
+  ];
+}
 export function watchOrgAnnouncements(fn) {
   if (fn) orgAnnWatchers.push(fn);
   if (orgAnnWatching) return;
@@ -263,7 +301,9 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
   const startOrg = was?.org || (orgs.length === 1 ? orgs[0] : orgs.includes(startOn) ? startOn : "");
   const orgName = (o) => (o === ANN_WARD ? "The whole ward" : o);
   const dated0 = !!act || (!a && startDated);
-  const weeks0 = Number(act?.weeks) >= 1 && Number(act?.weeks) <= 4 ? Number(act.weeks) : 3;
+  // how long before it an activity prints, unless changed: an organization's about two weeks, a ward activity or a temple day about two months
+  const dfltWeeks = (org, feature) => (feature === "temple" || !org || org === ANN_WARD ? 8 : 2);
+  const weeks0 = Number(act?.weeks) >= 1 && Number(act?.weeks) <= 8 ? Number(act.weeks) : dfltWeeks(act?.org ?? startOrg, act?.feature);
   const el = openModal(`<h3 style="margin-bottom:.2rem" id="ya-h"></h3>
     <p class="row-sub" style="margin:0 0 .6rem">Tick “This happens on a date” for an activity or event. Leave it off for a plain announcement.</p>
     <div class="ma-form" style="margin-top:0">
@@ -278,7 +318,7 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
           <label class="field"><span>Time (optional)</span><input id="ya-time" type="time" value="${esc(act?.time || "")}"></label>
           <label class="field ya-wide2"><span>Place (optional)</span><input id="ya-place" value="${esc(act?.place || "")}" placeholder="e.g. Cultural hall" autocomplete="off"></label>
           <label class="field ya-wide2"><span>Anything else to print (optional)</span><input id="ya-note" value="${esc(act?.note || "")}" placeholder="e.g. Bring a side dish" autocomplete="off"></label>
-          <label class="field ya-wide2"><span>Print it on the program for</span><select id="ya-actweeks">${[1, 2, 3, 4].map((n) => `<option value="${n}"${weeks0 === n ? " selected" : ""}>${n === 1 ? "the Sunday before" : `the ${n} Sundays before`}</option>`).join("")}</select></label>
+          <label class="field ya-wide2"><span>Print it on the program for</span><select id="ya-actweeks">${[...new Set([1, 2, 3, 4, 6, 8, weeks0])].sort((x, y) => x - y).map((n) => `<option value="${n}"${weeks0 === n ? " selected" : ""}>${n === 1 ? "the Sunday before" : `the ${n} Sundays before`}</option>`).join("")}</select></label>
           ${canMain ? `<label class="field ya-wide2"><span>How it shows on the program</span><select id="ya-feature"><option value="">A line under “On the Calendar”</option><option value="activity"${act?.feature === "activity" ? " selected" : ""}>A big banner — a ward activity to advertise</option><option value="temple"${act?.feature === "temple" ? " selected" : ""}>The Ward Temple Day box</option></select></label>` : ""}
         </div>
       </div>
@@ -324,6 +364,11 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
   [fromEl, toEl].forEach((i) => i.addEventListener("input", count));
   count();
   $("#ya-main")?.addEventListener("change", (e) => $("#ya-main-box").classList.toggle("hidden", !e.target.checked));
+  // "Print it for" follows who it is for (and the temple day) until someone picks a length themselves
+  let weeksPicked = !!act;
+  const autoWeeks = () => { if (weeksPicked) return; const n = String(dfltWeeks($("#ya-org").value, $("#ya-feature")?.value)); if ([...$("#ya-actweeks").options].some((o) => o.value === n)) $("#ya-actweeks").value = n; };
+  $("#ya-actweeks").addEventListener("change", () => { weeksPicked = true; });
+  $("#ya-org").addEventListener("change", autoWeeks); $("#ya-feature")?.addEventListener("change", autoWeeks);
   $("#ya-feature")?.addEventListener("change", (e) => { // the temple day fills in its usual name and place
     if (e.target.value !== "temple") return;
     if (!$("#ya-text").value.trim()) $("#ya-text").value = "Ward Temple Day";
@@ -343,7 +388,7 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
     try {
       if (datedEl.checked) {
         // an activity
-        const rec = { org, title: text, date: $("#ya-date").value, time: $("#ya-time").value || "", place: v("#ya-place"), note: v("#ya-note"), weeks: Number($("#ya-actweeks").value) || 3, updatedMs: Date.now() };
+        const rec = { org, title: text, date: $("#ya-date").value, time: $("#ya-time").value || "", place: v("#ya-place"), note: v("#ya-note"), weeks: Number($("#ya-actweeks").value) || dfltWeeks(org, $("#ya-feature")?.value), updatedMs: Date.now() };
         if (!rec.title) return toast("Type the name of the activity");
         if (!rec.date) return toast("Pick the date");
         if (canMain) rec.feature = $("#ya-feature").value || "";
@@ -382,7 +427,7 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
 //   settings/mainAnnouncements { list: [{ id, title, note, from, to, front, back }] }   (from / to = "YYYY-MM-DD", inclusive)
 const mainDoc = () => doc(db, "settings", "mainAnnouncements");
 export const cleanMain = (raw) => (Array.isArray(raw) ? raw : []).filter((a) => a && a.title && /^\d{4}-\d{2}-\d{2}$/.test(a.from || "") && /^\d{4}-\d{2}-\d{2}$/.test(a.to || ""))
-  .map((a) => ({ id: a.id || "", title: String(a.title), note: String(a.note || ""), from: a.from, to: a.to, front: a.front !== false, back: a.back !== false, src: String(a.src || ""), tagged: !!a.tagged })); // src = the announcement line it was picked from (not printed twice)
+  .map((a) => ({ id: a.id || "", title: String(a.title), note: String(a.note || ""), from: a.from, to: a.to, front: a.front !== false, back: a.back !== false, src: String(a.src || ""), tagged: !!a.tagged, kind: String(a.kind || "") })); // src = the announcement line it was picked from (not printed twice)
 export const activeMain = (list, dateISO) => cleanMain(list).filter((a) => a.from <= dateISO && dateISO <= a.to);
 const mainWhere = (a) => (a.front && a.back ? "front and back" : a.front ? "front" : a.back ? "back" : "not shown");
 const mdShort = (iso) => dOf(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
@@ -693,7 +738,7 @@ function backPage({ ann, acts, weeks, council, mainBox = "", youth = [] }) {
   // page, and the next ward temple day in a box with a small drawing of the St. George Temple.
   const when = (a) => dOf(a.date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) + (a.time ? " · " + fmtTime(a.time) : "");
   const banner = acts.find((a) => a.feature === "activity"), temple = acts.find((a) => a.feature === "temple");
-  acts = acts.filter((a) => a !== banner && a !== temple);
+  acts = acts.filter((a) => (a !== banner && a !== temple) || a.inWindow); // highlighted on top, and still listed under On the Calendar for the Sundays it would normally print (Jordan, 2026-12-20)
   if (banner || temple) parts.push(`<div class="bk-s bk-feat">
       ${banner ? `<div class="bk-ban"><div class="bk-ban-k">${esc(banner.org && banner.org !== "Ward" ? banner.org : "Ward Activity")}</div><div class="bk-ban-t">${esc(banner.title)}</div><div class="bk-ban-w">${esc(when(banner))}</div>${banner.place || banner.note ? `<div class="bk-ban-n">${esc([banner.place, banner.note].filter(Boolean).join(" · "))}</div>` : ""}</div>` : ""}
       ${temple ? `<div class="bk-temple">${TEMPLE_SVG}<div class="bk-temple-x"><div class="bk-temple-h">${esc(temple.title || "Ward Temple Day")}</div><div class="bk-temple-w">${esc(when(temple))}</div>${temple.place || temple.note ? `<div class="bk-temple-n">${esc([temple.place, temple.note].filter(Boolean).join(" · "))}</div>` : ""}</div></div>` : ""}
