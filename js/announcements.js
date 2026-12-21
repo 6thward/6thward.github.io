@@ -9,12 +9,12 @@
 //     listed at the foot of the page so it can be changed.
 // Shown to anyone with the Sacrament Mtg page or the Activities page. A leader with only the Activities page adds
 // and changes their own organization's; the people who run the program, anyone's.
-import { can, ctx } from "./app.js?v=1797833756";
-import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797833756";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797833756";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797833756";
-import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797833756";
-import { orgColor } from "./org-colors.js?v=1797833756";
+import { can, ctx } from "./app.js?v=1797833846";
+import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797833846";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797833846";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797833846";
+import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797833846";
+import { orgColor } from "./org-colors.js?v=1797833846";
 
 const ORG_SHORT = {}; // organization names are spelled out on the pills (Jordan, 2026-12-20; were RS / EQ / YW / YM)
 const WHO_CLS = { Main: "w-main", Ward: "w-ward" };
@@ -80,7 +80,7 @@ function render() {
     return `<span class="${cls}" data-d="${Number(d.slice(5, 7))}/${Number(d.slice(8, 10))}"${r && canStar ? ` data-star="${kind}:${esc(id)}:${d}" role="button"` : ""} title="${esc(tip)}">${star ? "★" : r ? (temple ? TEMPLE : "✓") : "·"}</span>`; }).join(""); };
   const rowHtml = ({ ok, attr, org, text, sub, feat, when, cells, more, anyMain, temple, plain }) => `<div class="an-row an-one${ok ? " act-row-ed" : ""}${temple ? " an-is-temple" : ""}${plain ? " an-plain" : ""}"${ok ? ` ${attr} title="Click to change"` : ""}>
       <div class="an-for">${temple ? `<span class="an-temple-tag">${TEMPLE} Temple</span>` : whoTag(org)}</div>
-      <div class="an-text"><b>${esc(text)}</b>${anyMain ? ` <span class="an-mainq">★ Main</span>` : ""}${feat ? ` <span class="act-feat">${feat}</span>` : ""}${sub ? ` <span class="row-sub an-sub">${esc(sub)}</span>` : ""}</div>
+      <div class="an-text"><b>${esc(text)}</b>${feat ? ` <span class="act-feat">${feat}</span>` : ""}${sub ? ` <span class="row-sub an-sub">${esc(sub)}</span>` : ""}</div>
       <div class="an-when">${when}</div>
       <div class="an-weekcells">${cells}<em>${more}</em></div>
     </div>`;
