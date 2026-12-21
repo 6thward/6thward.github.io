@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797824279";
+import { db } from "./firebase-init.js?v=1797824355";
 import { doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797824279";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797824279";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797824355";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797824355";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -159,7 +159,7 @@ export function openProgramDialog(ctx) {
         ${mainNow.map((a) => `<div class="pg-main-on"><span class="pg-main-tag">Active</span><div class="pg-main-x"><b>${esc(a.title)}</b><div class="row-sub">${a.note ? esc(a.note) + " · " : ""}${mainWhere(a)} · through ${esc(mdShort(a.to))}</div></div><button class="btn btn-sm" type="button" data-main-edit="${esc(a.id)}">Change…</button></div>`).join("")}
         <button class="btn btn-sm" id="pg-main-add" type="button">+ Add Main Announcement</button>
       </div>
-      <label class="field"><span>Small line printed at the very bottom of the front (optional — stays every week until you clear it)</span><input id="pg-o-footer" value="${esc(o.footer || "")}" placeholder="e.g. Please silence phones · Nursery is in room 12"></label>
+      <label class="field pg-foot"><span><b>Add a message to the bottom of the front of the program</b> <span class="row-sub">· optional · prints every week until you clear it</span></span><input id="pg-o-footer" value="${esc(o.footer || "")}" placeholder="e.g. Please silence phones · Nursery is in room 12"></label>
       <div style="margin-top:.5rem"><b>On the back</b> <span class="row-sub">· print double-sided</span></div>
       ${backBox("pg-o-ann", o.backAnn, annN, "Announcements", `${annN}, moved off the front`, "none on this Sunday")}
       ${backBox("pg-o-act", o.backAct, actN, "Activities", `${actN} coming up`, "none coming up (they are added on the Activities page)")}

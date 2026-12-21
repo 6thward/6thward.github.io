@@ -3043,3 +3043,4 @@ table.sheet2 td.grp-p .cell-in { color: #5c4300; } table.sheet2 td.grp-ym .cell-
 .mp-box { border: 2px solid #111; display: flex; gap: .55rem; align-items: center; text-align: left; padding: .35rem .5rem .4rem; margin-bottom: .45rem; }
 .mp-box i { flex: none; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: #111; color: #fff; font-style: normal; font-weight: 700; line-height: 1.5rem; text-align: center; }
 .mp-ghost { height: .32rem; border-radius: 2px; background: #e3e6ea; margin: .32rem auto 0; } .mp-box ~ .mp-ghost { margin-left: 0; }
+label.field.pg-foot > span { display: block; font-size: 1rem; font-weight: 400; color: var(--ink); margin-bottom: .1rem; } label.field.pg-foot > span b { font-weight: 700; }
