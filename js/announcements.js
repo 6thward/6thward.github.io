@@ -9,12 +9,12 @@
 //     listed at the foot of the page so it can be changed.
 // Shown to anyone with the Sacrament Mtg page or the Activities page. A leader with only the Activities page adds
 // and changes their own organization's; the people who run the program, anyone's.
-import { can, ctx } from "./app.js?v=1797835095";
-import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797835095";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797835095";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797835095";
-import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797835095";
-import { orgColor } from "./org-colors.js?v=1797835095";
+import { can, ctx } from "./app.js?v=1797835203";
+import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797835203";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797835203";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797835203";
+import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797835203";
+import { orgColor } from "./org-colors.js?v=1797835203";
 
 const ORG_SHORT = {}; // organization names are spelled out on the pills (Jordan, 2026-12-20; were RS / EQ / YW / YM)
 const WHO_CLS = { Main: "w-main", Ward: "w-ward" };
@@ -108,7 +108,8 @@ function render() {
   if (fltOrg && !orgsHere.includes(fltOrg)) fltOrg = "";
   const keep = (org) => !fltOrg || (org || "Ward") === fltOrg;
   const shown = rows.filter((r) => keep(r.org)).sort((x, y) => (sortBy === "date" ? x.dkey.localeCompare(y.dkey) : 0) || x.key.localeCompare(y.key) || x.key2.localeCompare(y.key2));
-  const filterBar = rows.length ? `<div class="an-filters"><span class="row-sub">Show</span><button type="button" class="an-flt${fltOrg ? "" : " on"}" data-flt="">Everyone's</button>${orgsHere.map((o) => `<button type="button" class="an-flt${fltOrg === o ? " on" : ""}" data-flt="${esc(o)}">${whoTag(o)}</button>`).join("")}
+  // the filter is a drop-down (Jordan, 2026-12-20; it was a row of pills, which took three lines on a phone)
+  const filterBar = rows.length ? `<div class="an-filters"><label class="an-sort an-fltsel"><span class="row-sub">Show</span><select id="an-flt"><option value="">Everyone's</option>${orgsHere.map((o) => `<option value="${esc(o)}"${fltOrg === o ? " selected" : ""}>${esc(o)}</option>`).join("")}</select></label>
       <label class="an-sort"><span class="row-sub">Sort by</span><select id="an-sort"><option value="prints"${sortBy === "prints" ? " selected" : ""}>When it prints</option><option value="date"${sortBy === "date" ? " selected" : ""}>Date</option></select></label></div>` : "";
   const listHtml = `${canStar && rows.length ? `<div class="an-pickhint"><span class="an-pickhint-star">★</span><span><b>Pick one each week to be the main item.</b> Click its square under that Sunday and it turns into a gold star: the black strip on the front of the program and the bold first line. Click the star again to take it off.</span></div>` : ""}
     ${filterBar}
@@ -153,7 +154,7 @@ function render() {
     ${archived ? `<p style="margin:1rem 0 0"><button type="button" class="btn btn-sm" id="an-archive">Archived (${archived})</button></p>` : ""}`;
   const start = focusDate && focusDate >= first ? focusDate : first;
   panel.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => { view = b.dataset.view; localStorage.setItem("sw-ann-view", view); render(); }));
-  panel.querySelectorAll("[data-flt]").forEach((b) => b.addEventListener("click", () => { fltOrg = b.dataset.flt; render(); }));
+  panel.querySelectorAll("#an-flt").forEach((sel) => sel.addEventListener("change", () => { fltOrg = sel.value; render(); }));
   panel.querySelector("#an-sort")?.addEventListener("change", (e) => { sortBy = e.target.value; render(); });
   panel.querySelector("[data-sorth]")?.addEventListener("click", () => { sortBy = sortBy === "date" ? "prints" : "date"; render(); });
   panel.querySelector("#an-add")?.addEventListener("click", () => youthAnnDialog(start, "", orgs, "Ward"));
