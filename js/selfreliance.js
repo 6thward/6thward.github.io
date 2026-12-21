@@ -1,16 +1,16 @@
 // Self-Reliance page (2026-09-27) — who has sent in a Self-Reliance Plan, and
 // what they answered. Only the bishop and people given this page can open
 // it; the rules enforce that, not just the menu.
-import { db } from "./firebase-init.js?v=1797838795";
-import { ctx, can } from "./app.js?v=1797838795";
+import { db } from "./firebase-init.js?v=1797839386";
+import { ctx, can } from "./app.js?v=1797839386";
 import {
   collection, onSnapshot, doc, getDocs, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { initCases } from "./sr-cases.js?v=1797838795";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1797838795";
+import { initCases, setAppPlans } from "./sr-cases.js?v=1797839386";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1797839386";
 import {
   INCOME, EXPENSES, FILE_KINDS, fmtMoney, fmtBytes, money, totals, newId, formLink, fetchFile,
-} from "./sr-shared.js?v=1797838795";
+} from "./sr-shared.js?v=1797839386";
 
 let plans = [];
 let links = [];
@@ -33,10 +33,10 @@ export function initSelfReliance() {
       </div>
       <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center">
         <div class="view-toggle" id="sr-view">
-          <button class="chip" data-view="cards" type="button">Member cards</button>
+          <button class="chip" data-view="cards" type="button">People</button>
           <button class="chip" data-view="plans" type="button">Plans sent in</button>
         </div>
-        <button class="btn btn-primary" id="sr-link-btn">🔗 Form link</button>
+        <button class="btn btn-primary" id="sr-link-btn" title="Get the link to the blank form, to text or email to someone">🔗 Form link</button>
       </div>
     </div>
     <div id="sr-cards-view"></div>
@@ -61,9 +61,8 @@ export function initSelfReliance() {
     panel.querySelectorAll("#sr-view .chip").forEach((c) => c.classList.toggle("active", c.dataset.view === (cards ? "cards" : "plans")));
     panel.querySelector("#sr-cards-view").classList.toggle("hidden", !cards);
     panel.querySelector("#sr-plans-view").classList.toggle("hidden", cards);
-    panel.querySelector("#sr-link-btn").classList.toggle("hidden", cards);
     panel.querySelector("#sr-sub").textContent = cards
-      ? "One card per person: their Self-Reliance Plan answers, the specialist's write-up, the request, and your notes."
+      ? "Send the form link to someone; when they fill it out they show in the table. Click a name for everything about them."
       : "Plans people have sent in. Send the form link to anyone — they don't need to sign in.";
     if (cards) initCases(panel.querySelector("#sr-cards-view"));
     try { localStorage.setItem("sw-sr-view", cards ? "cards" : "plans"); } catch {}
@@ -79,6 +78,7 @@ export function initSelfReliance() {
   onSnapshot(collection(db, "selfReliance"), (qs) => {
     plans = qs.docs.map((d) => ({ id: d.id, ...d.data() }));
     plans.sort((a, b) => (tsDate(b.submittedAt)?.getTime() || 0) - (tsDate(a.submittedAt)?.getTime() || 0));
+    setAppPlans(plans, openPlan); // the People table counts these too (2026-12-21)
     render();
   }, (err) => { document.getElementById("sr-rows").innerHTML = `<tr><td colspan="8" class="empty-note">Couldn't load: ${esc(err.code || err.message)}</td></tr>`; });
   onSnapshot(collection(db, "srLinks"), (qs) => { links = qs.docs.map((d) => ({ token: d.id, ...d.data() })); }, () => {});

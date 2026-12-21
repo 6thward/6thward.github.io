@@ -3416,3 +3416,47 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 /* the List and the By Sunday cards both show, one under the other (Jordan, 2026-12-21) */
 .an-sec-h { font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); margin: 0 0 .4rem; }
 .an-sec-2 { margin-top: 1.6rem; padding-top: 1.1rem; border-top: 1px solid var(--line); }
+/* Self-Reliance: the landing view is a table (Jordan, 2026-12-21) */
+.src-table { padding: .5rem .9rem .6rem; }
+.src-tr { display: grid; grid-template-columns: minmax(9rem, 1.1fr) 7rem minmax(0, 2.2fr) 6rem 5.4rem 5rem; gap: .8rem; align-items: center; padding: .55rem .3rem; border-top: 1px solid var(--line); cursor: pointer; border-radius: 6px; }
+.src-tr:hover:not(.src-th) { background: #f5f7fa; } .src-tr:focus-visible { outline: 2px solid var(--brand); outline-offset: -2px; }
+.src-th { border-top: 0; cursor: default; padding-top: .2rem; padding-bottom: .3rem; font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-soft); }
+.src-th + .src-tr { border-top: 1px solid var(--line); }
+.src-tb-name b { font-weight: 700; color: var(--brand); } .src-tr:hover .src-tb-name b { text-decoration: underline; }
+.src-tb-date { font-size: .88rem; white-space: nowrap; } .src-tb-date i, .src-tb-req i { font-style: normal; color: #a3abb7; }
+.src-tb-req { font-size: .9rem; line-height: 1.4; } .src-tb-req b { font-weight: 600; } .src-tb-amt { color: var(--ink-soft); white-space: nowrap; }
+.src-tb-yn { display: flex; align-items: center; gap: .35rem; } .src-tb-yn small { font-size: .72rem; color: var(--ink-soft); white-space: nowrap; }
+.src-yn { display: inline-block; min-width: 2.4rem; text-align: center; font: inherit; font-size: .76rem; font-weight: 700; border-radius: 99px; padding: .12rem .5rem; border: 1px solid transparent; }
+.src-yes { background: #e3f3e8; color: #23683a; } .src-no { background: #eef0f3; color: #6b7280; }
+button.src-yn { cursor: pointer; } button.src-yn:hover { border-color: currentColor; }
+.src-tr-closed { opacity: .6; }
+.src-tr-sep { margin: .7rem 0 0; padding: .5rem .3rem .25rem; border-top: 1px solid var(--line); font-size: .72rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); }
+.src-tr-sep + .src-tr { border-top: 0; }
+#src-view { margin-right: .4rem; }
+@media (max-width: 760px) { /* a phone: each person is a small stack, the labels in front */
+  .src-th { display: none; }
+  .src-tr { grid-template-columns: 1fr auto; gap: .2rem .6rem; padding: .7rem .2rem; }
+  .src-tb-name { grid-column: 1; } .src-tb-st { grid-column: 2; grid-row: 1; }
+  .src-tb-date, .src-tb-req, .src-tb-yn { grid-column: 1 / 3; font-size: .88rem; }
+  .src-tb-date::before, .src-tb-req::before, .src-tb-yn::before { content: attr(data-l) ": "; color: var(--ink-soft); font-size: .78rem; margin-right: .25rem; }
+  .src-tb-req br { display: none; } .src-tb-req b::before { content: " · "; font-weight: 400; } .src-tb-req b:first-of-type::before { content: ""; }
+}
+/* Self-Reliance table, second pass (Jordan, 2026-12-21): filled-out dates, request, decision, documents, write-up */
+.src-tr { grid-template-columns: minmax(8.5rem, 1fr) 8.6rem minmax(0, 1.7fr) minmax(0, 1.5fr) 5rem 5.6rem; align-items: start; }
+.src-th { align-items: end; }
+.src-tb-h { margin: .2rem .3rem .3rem; font-size: 1rem; display: flex; align-items: baseline; gap: .5rem; } .src-tb-h2 { margin-top: 1.3rem; padding-top: .9rem; border-top: 1px solid var(--line); }
+.src-tb-date { white-space: normal; line-height: 1.35; } .src-tb-date small { display: block; font-size: .74rem; color: var(--ink-soft); }
+.src-check { display: inline-grid; place-items: center; width: 1.15rem; height: 1.15rem; border-radius: 50%; background: #23683a; color: #fff; font-size: .7rem; font-weight: 700; vertical-align: 1px; margin-right: .15rem; }
+.src-tb-date .src-yn { display: block; margin-top: .25rem; min-width: 0; } .src-tb-old { color: var(--ink-soft); }
+.src-tb-dec { font-size: .88rem; line-height: 1.4; } .src-tb-dectxt { display: block; margin-top: .2rem; } .src-dec-yes { color: #23683a; } .src-dec-no { color: #b3402f; }
+.src-tb-link i, .src-tb-dec i { font-style: normal; color: #a3abb7; }
+.src-lnk { border: 0; background: none; font: inherit; font-size: .88rem; font-weight: 600; color: var(--brand); cursor: pointer; padding: .1rem .2rem; border-radius: 5px; white-space: nowrap; } .src-lnk:hover { background: #e8eef7; text-decoration: underline; }
+.src-tr-plan .src-tb-name b { color: var(--ink); }
+.src-wu-read { max-height: 60vh; overflow: auto; font-size: .95rem; line-height: 1.5; } .src-wu-read h5 { margin: .8rem 0 .2rem; font-size: .92rem; }
+@media (max-width: 760px) {
+  .src-tr { grid-template-columns: 1fr; gap: .2rem; } .src-tb-name, .src-tb-st { grid-column: 1; grid-row: auto; }
+  .src-tb-date, .src-tb-req, .src-tb-dec, .src-tb-link { grid-column: 1; font-size: .88rem; }
+  .src-tb-dec::before, .src-tb-link::before { content: attr(data-l) ": "; color: var(--ink-soft); font-size: .78rem; margin-right: .25rem; }
+  .src-tb-date small { display: inline; margin-left: .3rem; } .src-tb-dectxt { display: inline; margin-left: .3rem; }
+}
+.src-tb-dectxt small { font-size: .76rem; color: var(--ink-soft); }

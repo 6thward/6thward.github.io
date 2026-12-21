@@ -18,18 +18,18 @@
 //   plan[]     — the plan, as dated notes { id, at, text, by } (2026-10-11)
 
 // Same privacy as the rest of this page: only the bishop and people given Self-Reliance.
-import { db } from "./firebase-init.js?v=1797838795";
-import { ctx, can, goTab } from "./app.js?v=1797838795";
+import { db } from "./firebase-init.js?v=1797839386";
+import { ctx, can, goTab } from "./app.js?v=1797839386";
 import {
   collection, onSnapshot, doc, addDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { uploadAttachment, fetchAttachment, openAttachment, deleteAttachment, fmtBytes, fileIcon, MAX_ATTACH_BYTES, ATTACH_ACCEPT } from "./files.js?v=1797838795";
-import { notesHtml, toggleTodoLine, handleNoteKeys, toolbarHtml, wireToolbar, plainLine, inlineFmt } from "./notes.js?v=1797838795";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1797838795";
+import { uploadAttachment, fetchAttachment, openAttachment, deleteAttachment, fmtBytes, fileIcon, MAX_ATTACH_BYTES, ATTACH_ACCEPT } from "./files.js?v=1797839386";
+import { notesHtml, toggleTodoLine, handleNoteKeys, toolbarHtml, wireToolbar, plainLine, inlineFmt } from "./notes.js?v=1797839386";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1797839386";
 import {
   INC, EXP, QA, parseCsv, mapResponses, personKey, respTotals, fmtUsd, isBlank, writeupSections,
   parseBudgetCsv, parseMoney, budgetTotals, fmtUsdC,
-} from "./sr-import.js?v=1797838795";
+} from "./sr-import.js?v=1797839386";
 
 let mount = null, cases = [], started = false, openId = null, openRi = null;
 let loaded = null, markLoaded = null; // resolves once the cards have arrived (for opening one from another page)
@@ -42,6 +42,9 @@ const filter = { q: "" }; // open cards first; closed ones sit in their own sect
 // Open or Closed (2026-10-05). Anything saved under the earlier New / Reviewing / Helping counts as Open.
 const STATUS = [["open", "Open"], ["closed", "Closed"]];
 const STATUS_PILL = { open: "src-st-open", closed: "src-st-closed" };
+// The landing view is a table (Jordan, 2026-12-21): name, date, what they are asking for, whether the form was sent and
+// filled out; click a name for everything. The cards are still there behind the Cards button.
+let gridView = localStorage.getItem("sw-sr-grid") === "cards" ? "cards" : "table";
 // a card is open while any request is open; with no requests at all the stored status still counts (2026-10-11)
 const statusOf = (c) => (requestsOf(c).length ? (openRequests(c).length ? "open" : "closed") : (c.status === "closed" ? "closed" : "open"));
 
@@ -75,6 +78,7 @@ export function initCases(el) {
   mount.innerHTML = `
     <div class="card src-bar">
       <input id="src-q" placeholder="Search a name…" autocomplete="off">
+      <span class="view-toggle" id="src-view"><button type="button" class="chip${gridView === "table" ? " active" : ""}" data-srv="table">Table</button><button type="button" class="chip${gridView === "cards" ? " active" : ""}" data-srv="cards">Cards</button></span>
       <span class="row-sub" id="src-count"></span>
       <span class="src-bar-actions">
         ${editor() ? `<button class="btn btn-primary" id="src-import" type="button" title="Upload the CSV export of the self-reliance specialist's form responses">⬆ Import responses (CSV)</button>
@@ -84,6 +88,8 @@ export function initCases(el) {
     </div>
     <div class="src-grid" id="src-grid"><div class="empty-note">Loading…</div></div>`;
   mount.querySelector("#src-q").addEventListener("input", (e) => { filter.q = e.target.value; renderGrid(); });
+  mount.querySelectorAll("[data-srv]").forEach((b) => b.addEventListener("click", () => { gridView = b.dataset.srv; localStorage.setItem("sw-sr-grid", gridView);
+    mount.querySelectorAll("[data-srv]").forEach((x) => x.classList.toggle("active", x === b)); renderGrid(); }));
   mount.querySelector("#src-import")?.addEventListener("click", () => mount.querySelector("#src-file").click());
   mount.querySelector("#src-file")?.addEventListener("change", async (e) => {
     const f = e.target.files[0]; e.target.value = "";
@@ -189,6 +195,7 @@ function renderGrid() {
     grid.innerHTML = `<div class="card empty-note">${cases.length ? "Nobody matches." : `No cards yet.${editor() ? " Import the specialist's form responses (the spreadsheet's <b>File → Download → CSV</b>) to build them, or add one by hand." : ""}`}</div>`;
     return;
   }
+  if (gridView === "table") return renderTable(grid, openRows, closedRows);
   const rows = [...openRows, ...closedRows];
   const cardHtml = (c) => {
     // layout B + the plan (2026-10-11): name, who they are, every open request highlighted, one dated
@@ -267,6 +274,77 @@ function renderGrid() {
     el.addEventListener("click", go);
     el.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
   });
+}
+
+// ---------- the table (2026-12-21) ----------
+// "People who have filled it out" (Jordan): one line a person —
+//   Name · Filled out (✓ and the latest date; earlier dates too when they have done it more than once) · Requesting (the
+//   open requests) · Decision (open / closed, and what was decided) · Documents · Write-up (the specialist's summary).
+// Click the line for the whole card. People who have a card but no form yet sit under their own heading, where
+// "Form sent" can be ticked. Plans sent in through this app's own form link count too: matched to a card by name, and
+// ones with no card yet are listed at the end (click = the plan itself).
+let appPlans = [], openAppPlan = null;
+export function setAppPlans(list, open) { appPlans = list || []; openAppPlan = open || null; if (started) renderGrid(); }
+const planDate = (p) => { const d = p.submittedAt?.toDate?.() || (p.submittedAt ? new Date(p.submittedAt) : null); return d && !isNaN(d) ? d.toISOString() : ""; };
+const plansOf = (c) => { const k = personKey(c.name, c.email), kn = personKey(c.name, ""); return appPlans.filter((p) => p.complete !== false && [k, kn].includes(personKey(p.name, p.email)) || (p.complete !== false && personKey(p.name, "") === kn)); };
+const filledDates = (c) => [...new Set([...(c.responses || []).map((r) => r.at), ...plansOf(c).map(planDate)].filter(Boolean).map((d) => new Date(d)).filter((d) => !isNaN(d)).map((d) => d.toISOString()))].sort().reverse(); // newest first
+const formFilled = (c) => filledDates(c).length > 0;
+function renderTable(grid, openRows, closedRows) {
+  const ed = editor(), q = filter.q.trim().toLowerCase();
+  const reqLine = (x) => `${reqTypeLabel(x.type) ? `<b>${esc(reqTypeLabel(x.type))}</b> ` : ""}${esc(plainLine(x.text || ""))}${x.amount != null && x.amount !== "" ? ` <span class="src-tb-amt">${esc(fmtUsd(Number(x.amount)))}</span>` : ""}`;
+  const decided = (c) => requestsOf(c).filter((x) => x.status !== "open" && (x.outcome || x.decisionNote)).sort((x, y) => String(y.closedAt || y.at).localeCompare(String(x.closedAt || x.at)))[0];
+  const row = (c) => { const st = statusOf(c), dates = filledDates(c), opens = openRequests(c), last = requestsOf(c)[0], dec = decided(c), files = c.files || [], wu = writeupsOf(c)[0];
+    const filled = dates.length
+      ? `<span class="src-check" title="Filled the form out">✓</span> ${esc(fmtDay(dates[0]))}${dates.length > 1 ? `<small title="Filled it out ${dates.length} times">also ${dates.slice(1).map((d) => esc(fmtDay(d))).join(", ")}</small>` : ""}`
+      : `<i>Not yet</i>${ed ? `<button type="button" class="src-yn ${c.formSentAt ? "src-yes" : "src-no"}" data-sent="${c.id}" title="${c.formSentAt ? "Click to clear" : "Click when the form link has been sent"}">${c.formSentAt ? `Form sent ${esc(fmtShort(c.formSentAt))}` : "Mark form sent"}</button>` : c.formSentAt ? `<small>form sent ${esc(fmtShort(c.formSentAt))}</small>` : ""}`;
+    return `<div class="src-tr${st === "closed" ? " src-tr-closed" : ""}" data-id="${c.id}" tabindex="0" title="Click for everything on ${esc(displayName(c))}">
+      <span class="src-tb-name"><b>${esc(displayName(c))}</b></span>
+      <span class="src-tb-date" data-l="Filled out">${filled}</span>
+      <span class="src-tb-req" data-l="Requesting">${opens.length ? opens.map(reqLine).join(`<br>`) : last ? `<span class="src-tb-old">${reqLine(last)}</span>` : `<i>No request</i>`}</span>
+      <span class="src-tb-dec" data-l="Decision">${ed ? `<button type="button" class="pill src-st ${STATUS_PILL[st]}" data-toggle="${c.id}" title="${st === "open" ? "Click to close" : "Click to re-open"}">${st === "closed" ? "Closed" : "Open"}</button>` : `<span class="pill src-st ${STATUS_PILL[st]}">${st === "closed" ? "Closed" : "Open"}</span>`}${dec ? `<span class="src-tb-dectxt">${fmtShort(dec.closedAt || dec.at) ? `<small>${esc(fmtShort(dec.closedAt || dec.at))}</small> ` : ""}<b class="src-dec-${dec.outcome === "declined" ? "no" : "yes"}">${dec.outcome === "declined" ? "Declined" : dec.outcome === "accepted" ? "Accepted" : "Decided"}</b>${dec.decisionNote ? ` — ${esc(plainLine(dec.decisionNote))}` : ""}</span>` : ""}</span>
+      <span class="src-tb-link" data-l="Documents">${files.length ? `<button type="button" class="src-lnk" data-docs="${c.id}" title="${esc(files.map((f) => f.name).join(", "))}">📎 ${files.length}</button>` : `<i>—</i>`}</span>
+      <span class="src-tb-link" data-l="Write-up">${wu ? `<button type="button" class="src-lnk" data-wu="${c.id}" title="Read the write-up${wu.by ? " by " + esc(wu.by) : ""}">📝 ${esc(fmtShort(wu.at) || "Read")}</button>` : `<i>—</i>`}</span>
+    </div>`; };
+  const head = `<div class="src-tr src-th"><span>Name</span><span>Filled out</span><span>Requesting</span><span>Decision</span><span>Documents</span><span>Write-up</span></div>`;
+  const all = [...openRows, ...closedRows], done = all.filter(formFilled), waiting = all.filter((c) => !formFilled(c));
+  // plans that came in through the form link and match no card yet
+  const keys = new Set(cases.flatMap((c) => [personKey(c.name, c.email), personKey(c.name, "")]));
+  const loose = appPlans.filter((p) => p.complete !== false && !keys.has(personKey(p.name, p.email)) && !keys.has(personKey(p.name, "")) && (!q || `${p.name || ""} ${p.spouse || ""}`.toLowerCase().includes(q)));
+  const looseRow = (p) => `<div class="src-tr src-tr-plan" data-plan="${esc(p.id)}" tabindex="0" title="Click to read the plan they sent in">
+      <span class="src-tb-name"><b>${esc(p.name || "—")}${p.spouse ? ` & ${esc(p.spouse)}` : ""}</b></span>
+      <span class="src-tb-date" data-l="Filled out"><span class="src-check">✓</span> ${esc(fmtDay(planDate(p)))}</span>
+      <span class="src-tb-req" data-l="Requesting"><i>No card yet — open the plan to read it</i></span>
+      <span class="src-tb-dec" data-l="Decision"><i>—</i></span>
+      <span class="src-tb-link" data-l="Documents">${(p.files || []).length ? `📎 ${(p.files || []).length}` : `<i>—</i>`}</span>
+      <span class="src-tb-link" data-l="Write-up"><i>—</i></span></div>`;
+  grid.innerHTML = `<div class="card src-table">
+      <h3 class="src-tb-h">People who have filled it out <span class="row-sub">${done.length + loose.length}</span></h3>
+      ${done.length || loose.length ? head + done.map(row).join("") + loose.map(looseRow).join("") : `<p class="row-sub" style="margin:.3rem .3rem .6rem">Nobody yet${q ? " matches" : ""}. Send someone the form link above; when they fill it out they show here.</p>`}
+      ${waiting.length ? `<h3 class="src-tb-h src-tb-h2">Not filled out yet <span class="row-sub">${waiting.length}</span></h3>${head}${waiting.map(row).join("")}` : ""}
+    </div>`;
+  grid.querySelectorAll("[data-toggle]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); const c = cases.find((x) => x.id === b.dataset.toggle); if (c) toggleCardStatus(c); }));
+  // "Form sent": click when the link has gone out (stamps today); click again to clear it
+  grid.querySelectorAll("[data-sent]").forEach((b) => b.addEventListener("click", async (e) => { e.stopPropagation();
+    const c = cases.find((x) => x.id === b.dataset.sent); if (!c) return;
+    try { await updateDoc(doc(db, "srCases", c.id), { formSentAt: c.formSentAt ? "" : new Date().toISOString(), updatedAt: serverTimestamp() }); toast(c.formSentAt ? "Marked not sent" : "Marked sent today"); }
+    catch (err) { toast("Couldn't save: " + (err.code || err.message)); } }));
+  // Documents: the card, at its Documents section. Write-up: the specialist's newest summary, on its own.
+  grid.querySelectorAll("[data-docs]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); openCase(b.dataset.docs, undefined, { focus: "docs" }); }));
+  grid.querySelectorAll("[data-wu]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); const c = cases.find((x) => x.id === b.dataset.wu); if (c) showWriteup(c); }));
+  grid.querySelectorAll(".src-tr[data-id]").forEach((el) => { const go = () => openCase(el.dataset.id);
+    el.addEventListener("click", go); el.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); }); });
+  grid.querySelectorAll(".src-tr[data-plan]").forEach((el) => { const go = () => { const p = appPlans.find((x) => x.id === el.dataset.plan); if (p && openAppPlan) openAppPlan(p); };
+    el.addEventListener("click", go); el.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); }); });
+}
+// the newest write-up on its own, to read without opening the whole card
+function showWriteup(c) {
+  const all = writeupsOf(c), w = all[0]; if (!w) return;
+  const el = openModal(`<h3 style="margin-bottom:.1rem">${esc(displayName(c))}</h3>
+    <p class="row-sub" style="margin:0 0 .7rem">Write-up${w.by ? ` by ${esc(w.by)}` : ""}${w.at ? ` · ${esc(fmtDay(w.at))}` : ""}${all.length > 1 ? ` · the newest of ${all.length}` : ""}</p>
+    <div class="src-wu-read">${writeupHtml(w.text)}</div>
+    <div class="modal-actions"><span></span><div class="right"><button class="btn" id="wu-card" type="button">Open the whole card</button><button class="btn btn-primary" id="wu-close" type="button">Close</button></div></div>`);
+  el.querySelector("#wu-close").addEventListener("click", closeModal);
+  el.querySelector("#wu-card").addEventListener("click", () => { closeModal(); openCase(c.id); });
 }
 
 // ---------- one person ----------
@@ -477,6 +555,7 @@ function openCase(id, ri, opts) {
   el.classList.add("modal-wide", "src-modal");
   drawOpen();
   if (opts?.newRequest) { const b = document.querySelector("#srd-req-add"); if (b) { b.click(); b.scrollIntoView({ block: "center" }); } }
+  if (opts?.focus === "docs") setTimeout(() => document.querySelector("#srd-attach")?.closest(".src-sec")?.scrollIntoView({ block: "start", behavior: "smooth" }) ?? [...document.querySelectorAll("#srd h4")].find((h) => /^Documents/.test(h.textContent))?.scrollIntoView({ block: "start" }), 80);
 }
 // a change arriving from the database redraws the open card — unless something is being typed
 function refreshOpen() {

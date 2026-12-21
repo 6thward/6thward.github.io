@@ -2,11 +2,11 @@
 // front and back as they will print, built from the plan, the announcements, the activities and the birthdays.
 // "Next" = the coming Sunday that has a sacrament meeting; on a Sunday it becomes the following one at 2:00 pm.
 // Rides on the Sacrament Mtg page's access.
-import { goTab, can, ctx } from "./app.js?v=1797838795";
-import { esc, comingSundayISO, closeModal } from "./ui.js?v=1797838795";
-import { programCtx, sundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797838795";
-import { buildProgramHtml, openProgramDialog, programSettings, DEFAULT_OPTS, youthAnnDialog, annOrgsAllowed } from "./program.js?v=1797838795";
-import { onActivitiesChange } from "./activities.js?v=1797838795";
+import { goTab, can, ctx } from "./app.js?v=1797839386";
+import { esc, comingSundayISO, closeModal } from "./ui.js?v=1797839386";
+import { programCtx, sundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797839386";
+import { buildProgramHtml, openProgramDialog, programSettings, DEFAULT_OPTS, youthAnnDialog, annOrgsAllowed } from "./program.js?v=1797839386";
+import { onActivitiesChange } from "./activities.js?v=1797839386";
 
 let started = false, offset = 0; // offset: Sundays forward or back from the next program
 const dOf = (iso) => new Date(iso + "T12:00:00");
