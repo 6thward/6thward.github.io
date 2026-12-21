@@ -3096,7 +3096,7 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 @media (prefers-reduced-motion: reduce) { .side { transition: none !important; } }
 .side-sub { font-size: .78rem; font-weight: 600; color: rgba(255,255,255,.62); padding: .3rem .65rem .08rem; }
 .side .tab.tab-sub { padding-left: 1.45rem; position: relative; }
-.side-subgroup { margin-top: .1rem; }
+.side-subgroup { margin: .1rem 0 .3rem; }
 .side-subgroup .tab-sub::before { content: ""; position: absolute; left: .78rem; top: 0; bottom: 0; border-left: 1px solid rgba(255,255,255,.22); }
 /* Announcements + Temple Days pages (2026-12-20) */
 .an-h, .tdy-h { font-size: 1rem; margin: 1.1rem 0 .45rem; } .an-h .row-sub { font-weight: 400; }
