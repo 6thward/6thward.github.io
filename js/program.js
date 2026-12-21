@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797823606";
+import { db } from "./firebase-init.js?v=1797823977";
 import { doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797823606";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797823606";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797823977";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797823977";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -140,8 +140,7 @@ export function openProgramDialog(ctx) {
   const annN = annLines(ctx.m).length, actN = (ctx.activities || []).length, councilN = (ctx.council || []).length;
   // A picture for this one Sunday (2026-12-20) — a nativity on Christmas Sunday, say — kept on that Sunday's plan
   // (meetings/{date}.logo). Every other Sunday keeps the logo from ⚙ Settings.
-  let pic = ctx.m?.logo || "";
-  let pics = [];
+  const pic = ctx.m?.logo || "";
   const mainNow = cleanMain(ctx.mainAnn);
   const reopen = () => openProgramDialog(ctx.refresh ? ctx.refresh() : ctx); // with whatever changed meanwhile
   const backBox = (id, on, n, label, detail, none) => `<label class="pg-bday"><input type="checkbox" id="${id}" ${on !== false && n ? "checked" : ""} ${n ? "" : "disabled"}>
@@ -150,10 +149,17 @@ export function openProgramDialog(ctx) {
     <h3 style="margin-bottom:.2rem">Program · ${esc(ctx.fmtDate(ctx.date))}</h3>
     <p class="row-sub" style="margin:0 0 .8rem">Two programs per letter sheet, side by side — cut down the middle. The names and the usual logo come from ⚙ Settings.</p>
     <div class="pg-opts">
-      <div><b>Picture at the top</b> <span class="row-sub" id="pg-pic-note"></span></div>
-      <div class="pg-pics" id="pg-pics"></div>
-      <div class="pg-main"><div><b>Main announcement</b> <span class="row-sub">· ${mainNow.length ? mainNow.map((a) => `${esc(a.title)} (${mainWhere(a)}, through ${esc(mdShort(a.to))})`).join(" · ") : "none for this Sunday"}</span></div><button class="btn btn-sm" id="pg-main-edit" type="button">${mainNow.length ? "Change…" : "Add…"}</button></div>
-      <label class="field"><span>Line at the bottom (optional)</span><input id="pg-o-footer" value="${esc(o.footer || "")}" placeholder="e.g. Please silence phones · Nursery is in room 12"></label>
+      <div class="pg-logo-row pg-pic-now">
+        <img class="pg-logo-thumb pg-pic-thumb" src="${esc(pic || programSettings.logo || DEFAULT_LOGO)}" alt="">
+        <div><div><b>Picture at the top</b> <span class="row-sub">· ${pic ? "a picture for this Sunday only" : "the usual logo"}</span></div>
+          <button class="btn btn-sm" id="pg-pic-change" type="button" style="margin-top:.3rem">Change the picture…</button></div>
+      </div>
+      <div class="pg-main">
+        <div class="pg-main-h"><b>Main announcement</b> <span class="row-sub">· ${mainNow.length ? `${mainNow.length} active on this program` : "none on this program"}</span></div>
+        ${mainNow.map((a) => `<div class="pg-main-on"><span class="pg-main-tag">Active</span><div class="pg-main-x"><b>${esc(a.title)}</b><div class="row-sub">${a.note ? esc(a.note) + " · " : ""}${mainWhere(a)} · through ${esc(mdShort(a.to))}</div></div><button class="btn btn-sm" type="button" data-main-edit="${esc(a.id)}">Change…</button></div>`).join("")}
+        <button class="btn btn-sm" id="pg-main-add" type="button">+ Add Main Announcement</button>
+      </div>
+      <label class="field"><span>Small line printed at the very bottom of the front (optional — stays every week until you clear it)</span><input id="pg-o-footer" value="${esc(o.footer || "")}" placeholder="e.g. Please silence phones · Nursery is in room 12"></label>
       <div style="margin-top:.5rem"><b>On the back</b> <span class="row-sub">· print double-sided</span></div>
       ${backBox("pg-o-ann", o.backAnn, annN, "Announcements", `${annN}, moved off the front`, "none on this Sunday")}
       ${backBox("pg-o-act", o.backAct, actN, "Activities", `${actN} coming up`, "none coming up (they are added on the Activities page)")}
@@ -167,56 +173,12 @@ export function openProgramDialog(ctx) {
         <button class="btn btn-primary" id="pg-go">🖨 Preview & print</button>
       </div>
     </div>`);
-  const usual = programSettings.logo || DEFAULT_LOGO;
-  const drawPics = () => {
-    const tile = (data, label, id) => `<div class="pg-pic-tile${(data || "") === pic ? " on" : ""}" data-pick="${id}" title="${esc(label)}"><img src="${esc(data || usual)}" alt="">${id && id !== "_own" ? `<button type="button" class="pg-pic-x" data-rm="${id}" title="Remove from the pictures to choose from">✕</button>` : ""}<span>${esc(label)}</span></div>`;
-    const own = pic && !pics.some((p) => p.data === pic) ? tile(pic, "This Sunday's", "_own") : ""; // set before the library existed, or since removed from it
-    el.querySelector("#pg-pics").innerHTML = tile("", "Usual logo", "") + own + pics.map((p) => tile(p.data, p.name || "Picture", p.id)).join("")
-      + `<div class="pg-pic-tile pg-pic-add" data-browse="1" title="Choose from the Church's pictures of Jesus Christ"><b>🖼</b><span>Church pictures…</span></div>`
-      + `<label class="pg-pic-tile pg-pic-add" title="Add a picture of your own to choose from"><input type="file" id="pg-pic-file" accept="image/*" hidden><b>＋</b><span>Add your own…</span></label>`;
-    el.querySelector("#pg-pic-note").textContent = pic ? "· a picture for this Sunday only" : "· the usual logo";
-  };
-  const setPic = async (next) => {
-    try {
-      await setDoc(doc(db, "meetings", ctx.date), { logo: next }, { merge: true });
-      pic = next;
-      drawPics();
-      if (ctx.m?.shareToken) publishProgram(ctx.m.shareToken, { ...ctx.m, logo: pic }, ctx).catch(() => {}); // the shared copy follows
-      toast(pic ? "Picture set for this Sunday" : "Back to the usual logo");
-    } catch (err) { toast("Couldn't save the picture: " + (err.code || err.message)); }
-  };
-  drawPics();
-  loadPics().then((l) => { pics = l; drawPics(); }).catch(() => {});
-  el.querySelector("#pg-pics").addEventListener("click", async (e) => {
-    const rm = e.target.closest("[data-rm]");
-    if (rm) {
-      e.stopPropagation(); e.preventDefault();
-      const p = pics.find((x) => x.id === rm.dataset.rm);
-      if (!p || !confirm(`Remove “${p.name || "this picture"}” from the pictures to choose from? Programs already using it keep it.`)) return;
-      try { await removePic(p.id, pics); pics = pics.filter((x) => x.id !== p.id); drawPics(); toast("Removed"); } catch (err) { toast("Couldn't remove: " + (err.code || err.message)); }
-      return;
-    }
-    if (e.target.closest("[data-browse]")) { browseChurchPics(pics, reopen); return; }
-    const t = e.target.closest("[data-pick]");
-    if (!t) return;
-    const id = t.dataset.pick;
-    if (id === "_own") return;
-    const next = id ? (pics.find((p) => p.id === id)?.data || "") : "";
-    if (next !== pic) await setPic(next);
-  });
-  el.querySelector("#pg-pics").addEventListener("change", async (e) => {
-    if (e.target.id !== "pg-pic-file") return;
-    const f = e.target.files?.[0]; e.target.value = "";
-    if (!f) return;
-    let data;
-    try { data = await shrinkImage(f, 900); } catch { return toast("Couldn't read that image"); }
-    try {
-      const name = f.name.replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " ").trim().slice(0, 40);
-      pics = [...pics, await addPic(name, data, pics)];
-    } catch (err) { toast("Couldn't keep it with the pictures: " + (err.code || err.message)); } // still usable for this Sunday
-    await setPic(data);
-  });
-  el.querySelector("#pg-main-edit").addEventListener("click", () => mainAnnDialog(ctx.date, reopen));
+  el.querySelector("#pg-pic-change").addEventListener("click", () => pickPictureDialog(ctx, pic, (next) => {
+    const fresh = ctx.refresh ? ctx.refresh() : ctx;
+    openProgramDialog({ ...fresh, m: { ...(fresh.m || ctx.m), logo: next } }); // shows the pick even if the saved plan hasn't come back yet
+  }));
+  el.querySelector("#pg-main-add").addEventListener("click", () => mainAnnDialog(ctx.date, reopen, "new"));
+  el.querySelectorAll("[data-main-edit]").forEach((b) => b.addEventListener("click", () => mainAnnDialog(ctx.date, reopen, b.dataset.mainEdit)));
   el.querySelector("#pg-cancel").addEventListener("click", closeModal);
   el.querySelector("#pg-go").addEventListener("click", async () => {
     const box = (id, was) => { const b = el.querySelector(id); return b.disabled ? was !== false : b.checked; }; // a week with none doesn't change the remembered choice
@@ -237,7 +199,8 @@ export const cleanMain = (raw) => (Array.isArray(raw) ? raw : []).filter((a) => 
 export const activeMain = (list, dateISO) => cleanMain(list).filter((a) => a.from <= dateISO && dateISO <= a.to);
 const mainWhere = (a) => (a.front && a.back ? "front and back" : a.front ? "front" : a.back ? "back" : "not shown");
 const mdShort = (iso) => dOf(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-async function mainAnnDialog(dateISO, onDone) {
+// open = "new" to start on a blank form, or the id of the one to change
+async function mainAnnDialog(dateISO, onDone, open = "") {
   let list = [];
   try { const snap = await getDoc(mainDoc()); list = cleanMain(snap.exists() ? snap.data().list : []); } catch { /* start empty */ }
   const el = openModal(`<h3 style="margin-bottom:.2rem">Main announcements</h3>
@@ -251,7 +214,7 @@ async function mainAnnDialog(dateISO, onDone) {
   const draw = () => {
     const today = dateISO;
     el.querySelector("#ma-list").innerHTML = list.length ? [...list].sort((a, b) => a.from.localeCompare(b.from)).map((a) => `<div class="ma-row${a.to < today ? " ma-old" : ""}">
-        <div><b>${esc(a.title)}</b>${a.note ? `<div class="row-sub">${esc(a.note)}</div>` : ""}<div class="row-sub">${esc(mdShort(a.from))} – ${esc(mdShort(a.to))} · ${mainWhere(a)}${a.to < today ? " · finished" : ""}</div></div>
+        <div><b>${esc(a.title)}</b>${a.from <= today && today <= a.to ? ` <span class="pg-main-tag">Active</span>` : ""}${a.note ? `<div class="row-sub">${esc(a.note)}</div>` : ""}<div class="row-sub">${esc(mdShort(a.from))} – ${esc(mdShort(a.to))} · ${mainWhere(a)}${a.to < today ? " · finished" : a.from > today ? " · not started yet" : ""}</div></div>
         <div class="ma-btns"><button class="btn btn-sm" type="button" data-ma-edit="${esc(a.id)}">Change</button><button class="btn btn-sm btn-danger" type="button" data-ma-rm="${esc(a.id)}">Remove</button></div></div>`).join("")
       : `<p class="row-sub">None yet.</p>`;
   };
@@ -286,7 +249,71 @@ async function mainAnnDialog(dateISO, onDone) {
   el.querySelector("#ma-add").addEventListener("click", () => form(null));
   el.querySelector("#ma-done").addEventListener("click", onDone);
   draw();
-  if (!list.some((a) => a.to >= dateISO)) form(null); // nothing running: straight to a new one
+  if (open === "new") form(null);
+  else if (open && list.some((a) => a.id === open)) form(list.find((a) => a.id === open));
+}
+
+// ---- Choosing the picture for one Sunday (its own window since 2026-12-20: the Program window shows only the
+// picture in use and a button, so sixty-odd tiles don't crowd it) ----
+// onDone(logo) is called with the picture now set for that Sunday ("" = the usual logo).
+function pickPictureDialog(ctx, current, onDone) {
+  let pic = current, pics = [];
+  const usual = programSettings.logo || DEFAULT_LOGO;
+  const el = openModal(`
+    <h3 style="margin-bottom:.2rem">Picture at the top <span class="row-sub">· ${esc(ctx.fmtDate(ctx.date))}</span></h3>
+    <p class="row-sub" style="margin:0 0 .6rem">Click a picture to use it on this Sunday's program only. Every other Sunday keeps the usual logo.</p>
+    <div class="pg-pics" id="pg-pics"></div>
+    <div class="modal-actions"><span></span><div class="right"><button class="btn" id="pp-back" type="button">Back</button></div></div>`);
+  el.classList.add("modal-wide");
+  const again = () => pickPictureDialog(ctx, pic, onDone);
+  const drawPics = () => {
+    const tile = (data, label, id) => `<div class="pg-pic-tile${(data || "") === pic ? " on" : ""}" data-pick="${id}" title="${esc(label)}"><img src="${esc(data || usual)}" alt="">${id && id !== "_own" ? `<button type="button" class="pg-pic-x" data-rm="${id}" title="Remove from the pictures to choose from">✕</button>` : ""}<span>${esc(label)}</span></div>`;
+    const own = pic && !pics.some((p) => p.data === pic) ? tile(pic, "This Sunday's", "_own") : ""; // set before the library existed, or since removed from it
+    el.querySelector("#pg-pics").innerHTML = tile("", "Usual logo", "") + own + pics.map((p) => tile(p.data, p.name || "Picture", p.id)).join("")
+      + `<div class="pg-pic-tile pg-pic-add" data-browse="1" title="Choose from the Church's pictures of Jesus Christ"><b>🖼</b><span>Church pictures…</span></div>`
+      + `<label class="pg-pic-tile pg-pic-add" title="Add a picture of your own to choose from"><input type="file" id="pg-pic-file" accept="image/*" hidden><b>＋</b><span>Add your own…</span></label>`;
+  };
+  const setPic = async (next) => {
+    try {
+      await setDoc(doc(db, "meetings", ctx.date), { logo: next }, { merge: true });
+      pic = next;
+      if (ctx.m?.shareToken) publishProgram(ctx.m.shareToken, { ...ctx.m, logo: pic }, ctx).catch(() => {}); // the shared copy follows
+      toast(pic ? "Picture set for this Sunday" : "Back to the usual logo");
+      return true;
+    } catch (err) { toast("Couldn't save the picture: " + (err.code || err.message)); return false; }
+  };
+  drawPics();
+  loadPics().then((l) => { pics = l; drawPics(); }).catch(() => {});
+  el.querySelector("#pp-back").addEventListener("click", () => onDone(pic));
+  el.querySelector("#pg-pics").addEventListener("click", async (e) => {
+    const rm = e.target.closest("[data-rm]");
+    if (rm) {
+      e.stopPropagation(); e.preventDefault();
+      const p = pics.find((x) => x.id === rm.dataset.rm);
+      if (!p || !confirm(`Remove “${p.name || "this picture"}” from the pictures to choose from? Programs already using it keep it.`)) return;
+      try { await removePic(p.id, pics); pics = pics.filter((x) => x.id !== p.id); drawPics(); toast("Removed"); } catch (err) { toast("Couldn't remove: " + (err.code || err.message)); }
+      return;
+    }
+    if (e.target.closest("[data-browse]")) { browseChurchPics(pics, again); return; }
+    const t = e.target.closest("[data-pick]");
+    if (!t) return;
+    const id = t.dataset.pick;
+    if (id === "_own") return onDone(pic);
+    const next = id ? (pics.find((p) => p.id === id)?.data || "") : "";
+    if (next === pic || await setPic(next)) onDone(pic); // picked: straight back to the Program window
+  });
+  el.querySelector("#pg-pics").addEventListener("change", async (e) => {
+    if (e.target.id !== "pg-pic-file") return;
+    const f = e.target.files?.[0]; e.target.value = "";
+    if (!f) return;
+    let data;
+    try { data = await shrinkImage(f, 900); } catch { return toast("Couldn't read that image"); }
+    try {
+      const name = f.name.replace(/\.[a-z0-9]+$/i, "").replace(/[-_]+/g, " ").trim().slice(0, 40);
+      pics = [...pics, await addPic(name, data, pics)];
+    } catch (err) { toast("Couldn't keep it with the pictures: " + (err.code || err.message)); } // still usable for this Sunday
+    if (await setPic(data)) onDone(pic);
+  });
 }
 
 // ---- Church pictures (2026-12-20): about sixty paintings of Jesus Christ from the Church's media library.

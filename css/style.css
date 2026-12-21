@@ -2982,7 +2982,7 @@ table.sheet2 td.grp-p .cell-in { color: #5c4300; } table.sheet2 td.grp-ym .cell-
 .act-form { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem .8rem; }
 .act-form .act-wide { grid-column: 1 / -1; }
 @media (max-width: 560px) { .act-row { flex-wrap: wrap; gap: .2rem .8rem; } .act-print { flex-basis: 100%; text-align: left; } .act-form { grid-template-columns: 1fr; } }
-.pg-pics { display: flex; gap: .5rem; flex-wrap: wrap; margin: .3rem 0 .5rem; max-height: 18.5rem; overflow: auto; padding: .35rem .35rem .2rem .1rem; } /* with many pictures the tiles scroll in their own box, so the rest of the window stays in reach */
+.pg-pics { display: flex; gap: .5rem; flex-wrap: wrap; margin: .3rem 0 .5rem; max-height: 60vh; overflow: auto; padding: .35rem .35rem .2rem .1rem; } /* with many pictures the tiles scroll in their own box, so the rest of the window stays in reach */
 .pg-pic-tile { position: relative; width: 5.2rem; border: 2px solid var(--line); border-radius: 8px; background: #fff; padding: .25rem; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: .15rem; }
 .pg-pic-tile img { width: 100%; height: 4rem; object-fit: contain; }
 .pg-pic-tile span { font-size: .66rem; color: var(--ink-soft); text-align: center; line-height: 1.15; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -3019,10 +3019,15 @@ table.sheet2 td.grp-p .cell-in { color: #5c4300; } table.sheet2 td.grp-ym .cell-
 .act-feat { font-size: .66rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-soft); border: 1px solid var(--line); border-radius: 99px; padding: .05rem .45rem; margin-left: .3rem; white-space: nowrap; }
 
 /* Program window ▸ main announcements (2026-12-20) */
-.pg-main { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: .1rem 0 .5rem; }
+.pg-main { display: flex; flex-direction: column; align-items: flex-start; gap: .4rem; margin: .1rem 0 .6rem; }
+.pg-main-on { display: flex; align-items: center; gap: .6rem; width: 100%; border: 1px solid var(--brand); border-left-width: 5px; border-radius: 8px; padding: .45rem .6rem; background: var(--brand-soft); }
+.pg-main-x { flex: 1; min-width: 0; } .pg-main-x .row-sub { margin: 0; }
+.pg-main-tag { flex: none; font-size: .66rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: #fff; background: var(--brand); border-radius: 99px; padding: .12rem .5rem; }
 .ma-row { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .5rem .2rem; border-top: 1px solid var(--line); }
 .ma-row:first-child { border-top: none; } .ma-old { opacity: .55; }
 .ma-btns { display: flex; gap: .35rem; flex: none; }
 .ma-form { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem .8rem; border: 1px solid var(--line); border-radius: 10px; padding: .8rem; margin-top: .6rem; background: #fafbfc; }
 .ma-form .ma-wide { grid-column: 1 / -1; }
 .ma-check { display: flex; gap: .5rem; align-items: center; font-size: .92rem; cursor: pointer; } .ma-check input { width: auto; margin: 0; flex: none; }
+
+.pg-pic-now { margin: 0 0 .5rem; } .pg-pic-thumb { width: 4.2rem; height: 4.2rem; }
