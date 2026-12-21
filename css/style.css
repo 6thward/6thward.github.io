@@ -3340,3 +3340,16 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 .an-pickhint { background: none; padding: 0; border-radius: 0; gap: .4rem; align-items: center; font-size: .82rem; line-height: 1.3; color: var(--ink-soft); margin: 0 0 .55rem; }
 .an-pickhint b { color: var(--ink); font-weight: 600; }
 .an-pickhint-star { width: 1.05rem; height: 1.05rem; border-radius: 4px; font-size: .62rem; }
+/* the form's "For" is a drop-down that keeps the organization colours (Jordan, 2026-12-20) */
+.ya-dd { position: relative; display: inline-block; }
+.ya-dd-btn { display: inline-flex; align-items: center; justify-content: space-between; gap: .6rem; min-width: 12.5rem; font: inherit; cursor: pointer;
+  background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: .32rem .55rem .32rem .4rem; }
+.ya-dd-btn:hover { border-color: var(--ink-soft); } .ya-dd-btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+.ya-dd-caret { color: var(--ink-soft); font-size: .8rem; } .ya-dd-none { color: var(--ink-soft); font-size: .9rem; padding-left: .2rem; }
+.ya-dd-menu { position: absolute; z-index: 30; top: calc(100% + 4px); left: 0; min-width: 100%; display: grid; gap: .1rem; padding: .3rem;
+  background: #fff; border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 28px rgba(16, 24, 40, .16); }
+.ya-dd-menu.hidden { display: none; }
+.ya-dd-opt { display: flex; align-items: center; background: none; border: 0; font: inherit; cursor: pointer; text-align: left; padding: .32rem .4rem; border-radius: 7px; }
+.ya-dd-opt:hover, .ya-dd-opt:focus-visible { background: #f2f4f7; outline: none; } .ya-dd-opt.cur { background: #eef1f5; }
+.ya-dd .ya-pill { cursor: inherit; white-space: nowrap; }
+.ya-dd-caret { font-size: 1.05rem; line-height: 1; }

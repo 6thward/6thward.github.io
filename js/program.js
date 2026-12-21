@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797835645";
+import { db } from "./firebase-init.js?v=1797835784";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797835645";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797835645";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797835784";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797835784";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -295,6 +295,8 @@ export function watchOrgAnnouncements(fn) {
 //   allowed   who this person may write for (annOrgsAllowed)     startOn   who a new one starts on ("" = choose)
 //   onClose   runs after it closes, whichever way                rerun     an archived one being used again
 //   startDated  a new one starts with "This happens on a date" ticked
+// an organization as its coloured pill (the form's "For" drop-down)
+const orgPill = (o) => `<span class="ya-pill on${o === ANN_WARD ? " ya-pill-ward" : ""}"${ORG_PILL[o] ? ` style="--org:${ORG_PILL[o]}"` : ""}>${esc(o === ANN_WARD ? "The whole ward" : o)}</span>`;
 export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onClose = null, rerun = false, act = null, startDated = false) {
   // The form, top to bottom (Jordan, 2026-12-20): who it is for · the announcement · what day it is (or "No date") ·
   // when to start showing it and until when. Something with a day is an activity (calendar, "On the Calendar");
@@ -318,7 +320,9 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
   const el = openModal(`<h3 style="margin-bottom:.5rem" id="ya-h"></h3>
     <div class="ma-form" style="margin-top:0">
       <input type="hidden" id="ya-org" value="${esc(startOrg)}">
-      ${orgs.length === 1 ? "" : `<div class="ma-wide ya-for"><span class="ya-for-l">For</span>${orgs.map((o) => `<button type="button" class="ya-pill${o === startOrg ? " on" : ""}${o === ANN_WARD ? " ya-pill-ward" : ""}" data-org="${esc(o)}"${ORG_PILL[o] ? ` style="--org:${ORG_PILL[o]}"` : ""}>${esc(o === ANN_WARD ? "The whole ward" : o)}</button>`).join("")}</div>`}
+      ${orgs.length === 1 ? "" : `<div class="ma-wide ya-for"><span class="ya-for-l">For</span>
+        <div class="ya-dd"><button type="button" class="ya-dd-btn" id="ya-dd-btn" aria-haspopup="listbox" aria-expanded="false"><span id="ya-dd-cur"></span><span class="ya-dd-caret" aria-hidden="true">▾</span></button>
+          <div class="ya-dd-menu hidden" id="ya-dd-menu" role="listbox">${orgs.map((o) => `<button type="button" class="ya-dd-opt" role="option" data-org="${esc(o)}">${orgPill(o)}</button>`).join("")}</div></div></div>`}
       <label class="field ma-wide"><span>Announcement title</span><textarea id="ya-text" rows="2" placeholder="e.g. Church begins at 11:00 am in 2027">${esc(a?.text || act?.title || "")}</textarea></label>
       <label class="field ma-wide"><span>Subtext (optional) — a smaller line that prints with it</span><input id="ya-note" value="${esc(act ? act.note || "" : a?.sub || "")}" placeholder="e.g. Starting Sunday, January 3" autocomplete="off"></label>
 
@@ -372,12 +376,22 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
   $("#ya-feature")?.addEventListener("change", (e) => { // the temple day fills in its usual name and place
     if (e.target.value === "temple") { if (!$("#ya-text").value.trim()) $("#ya-text").value = "Ward Temple Day"; if (!$("#ya-place").value.trim()) $("#ya-place").value = "St. George Temple"; }
     sync(); });
-  // who it is for: the organization pills (the hidden box carries the pick)
-  el.querySelectorAll("[data-org]").forEach((b) => b.addEventListener("click", () => {
-    $("#ya-org").value = b.dataset.org;
-    el.querySelectorAll("[data-org]").forEach((x) => x.classList.toggle("on", x === b));
-    $("#ya-org").dispatchEvent(new Event("change"));
-  }));
+  // who it is for: a drop-down that keeps each organization's colour (Jordan, 2026-12-20; a plain <select> cannot colour
+  // its choices, so this is a button and a small menu). The hidden box carries the pick.
+  const ddBtn = $("#ya-dd-btn"), ddMenu = $("#ya-dd-menu");
+  if (ddBtn) {
+    const showCur = () => { const v = $("#ya-org").value; $("#ya-dd-cur").innerHTML = v ? orgPill(v) : `<span class="ya-dd-none">Choose…</span>`;
+      el.querySelectorAll(".ya-dd-opt").forEach((x) => { x.classList.toggle("cur", x.dataset.org === v); x.setAttribute("aria-selected", x.dataset.org === v ? "true" : "false"); }); };
+    const openDd = (on) => { ddMenu.classList.toggle("hidden", !on); ddBtn.setAttribute("aria-expanded", on ? "true" : "false"); };
+    ddBtn.addEventListener("click", () => openDd(ddMenu.classList.contains("hidden")));
+    el.querySelectorAll(".ya-dd-opt").forEach((b) => b.addEventListener("click", () => {
+      $("#ya-org").value = b.dataset.org; showCur(); openDd(false); ddBtn.focus();
+      $("#ya-org").dispatchEvent(new Event("change"));
+    }));
+    el.addEventListener("click", (e) => { if (!e.target.closest(".ya-dd")) openDd(false); });
+    el.addEventListener("keydown", (e) => { if (e.key === "Escape" && !ddMenu.classList.contains("hidden")) { e.stopPropagation(); openDd(false); ddBtn.focus(); } }, true);
+    showCur();
+  }
   sync();
   const fail = (err) => toast(err.code === "permission-denied" ? "You can only add things for your own organization" : "Couldn't save: " + (err.code || err.message));
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
