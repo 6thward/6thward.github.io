@@ -3015,3 +3015,5 @@ table.sheet2 td.grp-p .cell-in { color: #5c4300; } table.sheet2 td.grp-ym .cell-
 .cp-tile.cp-sel .cp-check { background: var(--brand); border-color: var(--brand); color: #fff; }
 .cp-tile.cp-have { cursor: default; opacity: .55; }
 .cp-tile.cp-have .cp-check { color: var(--ink-soft); font-size: .62rem; }
+
+.act-feat { font-size: .66rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-soft); border: 1px solid var(--line); border-radius: 99px; padding: .05rem .45rem; margin-left: .3rem; white-space: nowrap; }

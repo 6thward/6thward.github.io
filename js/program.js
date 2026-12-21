@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797806227";
+import { db } from "./firebase-init.js?v=1797822905";
 import { doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797806227";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797806227";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797822905";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797822905";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -350,10 +350,30 @@ const annLines = (m) => ((m?.items || []).find((it) => it.kind === "announcement
 // The back (2026-12-20): announcements, coming activities, the week's birthdays, the ward council with phone
 // numbers — whichever of them are ticked and have something to print. The same on both halves, so it lines up
 // whichever way the sheet is flipped. Printed program only; the shared online copy never carries it.
+// a small line drawing of the St. George Temple's east front (drawn for this app): the battlemented white
+// building with its domed tower
+const TEMPLE_SVG = `<svg class="bk-temple-i" viewBox="0 0 64 64" fill="none" stroke="#111" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+  <path d="M3 60h58"/><path d="M9 60V32h46v28"/>
+  <path d="M9 32v-3h4v3m4 0v-3h4v3m22 0v-3h4v3m4 0v-3h4v3"/>
+  <path d="M24 32V20h16v12"/><path d="M24 20v-2.5h3v2.5m3.5 0v-2.5h3v2.5m3.5 0v-2.5h3v2.5"/>
+  <path d="M27 17.5V11h10v6.5"/><path d="M27 11a5 5 0 0 1 10 0"/><path d="M32 6V1.5"/><circle cx="32" cy="1.6" r=".9" fill="#111"/>
+  <path d="M30 28v-3.5a2 2 0 0 1 4 0V28z"/>
+  <path d="M14 46v-7a2.2 2.2 0 0 1 4.4 0v7zm9.2 0v-7a2.2 2.2 0 0 1 4.4 0v7zm13.2 0v-7a2.2 2.2 0 0 1 4.4 0v7zm9.2 0v-7a2.2 2.2 0 0 1 4.4 0v7z"/>
+  <path d="M29 60v-9a3 3 0 0 1 6 0v9"/><path d="M14 55v-4h4.4v4zm31.6 0v-4H50v4z"/>
+</svg>`;
 function backPage({ ann, acts, weeks, council }) {
   const sec = (title, sub, body) => `<div class="bk-s${title === "Ward Council" ? " bk-s-council" : ""}"><div class="bk-h"><span>${esc(title)}</span></div>${sub ? `<div class="bk-sub">${esc(sub)}</div>` : ""}${body}</div>`;
   const day = (iso) => dOf(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
   const parts = [];
+  // Two highlights lead the page (2026-12-20, wireframe B): a ward activity marked as a banner on the Activities
+  // page, and the next ward temple day in a box with a small drawing of the St. George Temple.
+  const when = (a) => dOf(a.date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) + (a.time ? " · " + fmtTime(a.time) : "");
+  const banner = acts.find((a) => a.feature === "activity"), temple = acts.find((a) => a.feature === "temple");
+  acts = acts.filter((a) => a !== banner && a !== temple);
+  if (banner || temple) parts.push(`<div class="bk-s bk-feat">
+      ${banner ? `<div class="bk-ban"><div class="bk-ban-k">${esc(banner.org && banner.org !== "Ward" ? banner.org : "Ward Activity")}</div><div class="bk-ban-t">${esc(banner.title)}</div><div class="bk-ban-w">${esc(when(banner))}</div>${banner.place || banner.note ? `<div class="bk-ban-n">${esc([banner.place, banner.note].filter(Boolean).join(" · "))}</div>` : ""}</div>` : ""}
+      ${temple ? `<div class="bk-temple">${TEMPLE_SVG}<div class="bk-temple-x"><div class="bk-temple-h">${esc(temple.title || "Ward Temple Day")}</div><div class="bk-temple-w">${esc(when(temple))}</div>${temple.place || temple.note ? `<div class="bk-temple-n">${esc([temple.place, temple.note].filter(Boolean).join(" · "))}</div>` : ""}</div></div>` : ""}
+    </div>`);
   if (ann.length) parts.push(sec("Announcements", "", `<div class="bk-ann">${ann.map((l) => `<div>${esc(l)}</div>`).join("")}</div>`));
   if (acts.length) parts.push(sec("Coming Up", "", acts.map((a) => `<div class="bk-act"><div class="bk-act-d">${esc(day(a.date))}${a.time ? `<span>${esc(fmtTime(a.time))}</span>` : ""}</div>
       <div class="bk-act-w"><b>${esc(a.title)}</b><span>${esc([a.org, a.place, a.note].filter(Boolean).join(" · "))}</span></div></div>`).join("")));
@@ -545,6 +565,17 @@ export function buildProgramHtml(ctx, opts = {}) {
   .bk { height: 100%; display: flex; flex-direction: column; }
   .bk-s { flex: none; }
   .bk-s + .bk-s { margin-top: .26in; }
+  .bk-ban { background: #e6e6e6; padding: .15in .14in .16in; text-align: center; }
+  .bk-ban-k { font-variant: small-caps; letter-spacing: .14em; font-size: 9.5pt; }
+  .bk-ban-t { font-size: 19pt; font-weight: 700; line-height: 1.1; margin: .04in 0 .06in; }
+  .bk-ban-w { font-size: 11pt; font-weight: 700; }
+  .bk-ban-n { font-size: 9.5pt; margin-top: .04in; line-height: 1.3; }
+  .bk-temple { display: flex; align-items: center; gap: .14in; border: 1.5px solid #222; padding: .1in .14in; }
+  .bk-ban + .bk-temple { margin-top: .14in; }
+  .bk-temple-i { flex: none; width: .66in; height: .66in; }
+  .bk-temple-h { font-variant: small-caps; letter-spacing: .09em; font-weight: 700; font-size: 13pt; line-height: 1.15; }
+  .bk-temple-w { font-size: 10.5pt; font-weight: 700; margin-top: .02in; }
+  .bk-temple-n { font-size: 9.5pt; line-height: 1.3; }
   .bk-s-council { margin-top: auto !important; padding-top: .26in; } /* pinned to the bottom of the page */
   .bk-h { display: flex; align-items: center; gap: .1in; font-variant: small-caps; letter-spacing: .07em; font-weight: 700; font-size: 12pt; margin-bottom: .08in; }
   .bk-h::before, .bk-h::after { content: ""; flex: 1; height: 1px; background: #b5b5b5; }

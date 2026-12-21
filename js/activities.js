@@ -3,13 +3,16 @@
 // before it (1–4, set on each activity; 3 unless changed), with no one having to retype it.
 //   activities/{id}  { org, title, date: "YYYY-MM-DD", time: "HH:MM" | "", place, note, weeks: 1–4, by, updatedMs }
 // Shown to anyone given the Activities page; the Sacrament page reads it for the program.
-import { db } from "./firebase-init.js?v=1797806227";
-import { ctx, can } from "./app.js?v=1797806227";
+import { db } from "./firebase-init.js?v=1797822905";
+import { ctx, can } from "./app.js?v=1797822905";
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, todayISO } from "./ui.js?v=1797806227";
+import { openModal, closeModal, toast, esc, fmtTime, todayISO } from "./ui.js?v=1797822905";
 
 const ORGS = ["Ward", "Relief Society", "Elders Quorum", "Young Women", "Young Men", "Primary", "Sunday School", "Stake"];
 const DEFAULT_WEEKS = 3;
+// How an activity shows on the back of the program (2026-12-20): a line in "Coming Up", a big banner that
+// advertises a ward activity, or the boxed highlight for the ward temple day.
+const FEATURES = [["activity", "A big banner — a ward activity to advertise"], ["temple", "The Ward Temple Day box"]];
 let list = [], watching = false, started = false, showPast = false;
 const canEdit = () => can("activities", "edit") || can("sacrament", "edit");
 const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -32,8 +35,10 @@ export function watchActivities() {
 const firstSunday = (a) => addDays(addDays(a.date, -dOf(a.date).getDay()), -7 * (weeksOf(a) - 1));
 // what prints on one Sunday's program: activities from that Sunday on, whose window has opened
 export function programActivities(sundayISO) {
-  return list.filter((a) => a.date >= sundayISO && firstSunday(a) <= sundayISO)
-    .map((a) => ({ date: a.date, time: a.time || "", org: a.org || "", title: a.title, place: a.place || "", note: a.note || "" }));
+  const coming = list.filter((a) => a.date >= sundayISO);
+  const nextTemple = coming.find((a) => a.feature === "temple"); // the next ward temple day is always highlighted, however far off
+  return coming.filter((a) => firstSunday(a) <= sundayISO || a === nextTemple)
+    .map((a) => ({ date: a.date, time: a.time || "", org: a.org || "", title: a.title, place: a.place || "", note: a.note || "", feature: FEATURES.some(([k]) => k === a.feature) ? a.feature : "" }));
 }
 
 export function initActivities() {
@@ -52,10 +57,11 @@ function render() {
   const past = list.filter((a) => a.date < today).reverse();
   const row = (a) => {
     const fs = firstSunday(a);
-    const when = a.date < today ? "" : fs <= today ? "on the program now" : `on the program from ${longDay(fs)}`;
+    const nextTemple = a.feature === "temple" && a === coming.find((x) => x.feature === "temple"); // the next temple day is on every program until it happens
+    const when = a.date < today ? "" : fs <= today || nextTemple ? "on the program now" : `on the program from ${longDay(fs)}`;
     return `<div class="act-row${ed ? " act-row-ed" : ""}"${ed ? ` data-edit="${esc(a.id)}" title="Click to change"` : ""}>
       <div class="act-when"><b>${esc(longDay(a.date))}</b>${a.time ? `<span>${esc(fmtTime(a.time))}</span>` : ""}</div>
-      <div class="act-what"><div><span class="act-org">${esc(a.org || "Ward")}</span> <b>${esc(a.title)}</b></div>
+      <div class="act-what"><div><span class="act-org">${esc(a.org || "Ward")}</span> <b>${esc(a.title)}</b>${a.feature === "activity" ? ` <span class="act-feat">banner</span>` : a.feature === "temple" ? ` <span class="act-feat">temple day</span>` : ""}</div>
         ${a.place || a.note ? `<div class="row-sub">${esc([a.place, a.note].filter(Boolean).join(" · "))}</div>` : ""}</div>
       <div class="act-print row-sub">${esc(when)}</div>
     </div>`;
@@ -88,6 +94,7 @@ function editModal(a) {
       <label class="field"><span>Time (optional)</span><input id="act-time" type="time" value="${esc(a?.time || "")}"></label>
       <label class="field act-wide"><span>Place (optional)</span><input id="act-place" value="${esc(a?.place || "")}" placeholder="e.g. Cultural hall" autocomplete="off"></label>
       <label class="field act-wide"><span>Anything else to print (optional)</span><input id="act-note" value="${esc(a?.note || "")}" placeholder="e.g. Bring a side dish" autocomplete="off"></label>
+      <label class="field act-wide"><span>How it shows on the program</span><select id="act-feature"><option value="">A line under “Coming Up”</option>${FEATURES.map(([k, label]) => `<option value="${k}"${a?.feature === k ? " selected" : ""}>${label}</option>`).join("")}</select></label>
       <label class="field act-wide"><span>Print it on the program for</span><select id="act-weeks">${[1, 2, 3, 4].map((n) => `<option value="${n}"${(a ? weeksOf(a) : DEFAULT_WEEKS) === n ? " selected" : ""}>${n === 1 ? "the Sunday before" : `the ${n} Sundays before`}</option>`).join("")}</select></label>
     </div>
     <div class="modal-actions">
@@ -96,6 +103,13 @@ function editModal(a) {
     </div>`);
   const orgSel = el.querySelector("#act-org");
   orgSel.addEventListener("change", () => el.querySelector("#act-org-other-wrap").classList.toggle("hidden", orgSel.value !== "__other__"));
+  el.querySelector("#act-feature").addEventListener("change", (e) => {
+    if (e.target.value !== "temple") return;
+    const t = el.querySelector("#act-title"), pl = el.querySelector("#act-place");
+    if (!t.value.trim()) t.value = "Ward Temple Day";
+    if (!pl.value.trim()) pl.value = "St. George Temple";
+    orgSel.value = "Ward"; el.querySelector("#act-org-other-wrap").classList.add("hidden");
+  });
   el.querySelector("#act-title").focus();
   el.querySelector("#act-cancel").addEventListener("click", closeModal);
   el.querySelector("#act-del")?.addEventListener("click", async () => {
@@ -106,7 +120,7 @@ function editModal(a) {
     const rec = {
       org: orgSel.value === "__other__" ? v("#act-org-other") : orgSel.value,
       title: v("#act-title"), date: el.querySelector("#act-date").value, time: el.querySelector("#act-time").value || "",
-      place: v("#act-place"), note: v("#act-note"), weeks: Number(el.querySelector("#act-weeks").value) || DEFAULT_WEEKS,
+      place: v("#act-place"), note: v("#act-note"), weeks: Number(el.querySelector("#act-weeks").value) || DEFAULT_WEEKS, feature: el.querySelector("#act-feature").value || "",
       by: ctx.name || "", updatedMs: Date.now(),
     };
     if (!rec.title) return toast("Type the name of the activity");
