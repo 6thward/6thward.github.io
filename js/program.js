@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797836139";
+import { db } from "./firebase-init.js?v=1797836251";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1797836139";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797836139";
+import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1797836251";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797836251";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -327,8 +327,8 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
       ${orgs.length === 1 ? "" : `<div class="ma-wide ya-for"><span class="ya-for-l">For</span>
         <div class="ya-dd"><button type="button" class="ya-dd-btn" id="ya-dd-btn" aria-haspopup="listbox" aria-expanded="false"><span id="ya-dd-cur"></span><span class="ya-dd-caret" aria-hidden="true">▾</span></button>
           <div class="ya-dd-menu hidden" id="ya-dd-menu" role="listbox">${orgs.map((o) => `<button type="button" class="ya-dd-opt" role="option" data-org="${esc(o)}">${orgPill(o)}</button>`).join("")}</div></div></div>`}
-      <label class="field ma-wide"><span>Announcement title</span><textarea id="ya-text" rows="2" placeholder="e.g. Church begins at 11:00 am in 2027">${esc(a?.text || act?.title || "")}</textarea></label>
-      <label class="field ma-wide"><span>Subtext (optional) — a smaller line that prints with it</span><input id="ya-note" value="${esc(act ? act.note || "" : a?.sub || "")}" placeholder="e.g. Starting Sunday, January 3" autocomplete="off"></label>
+      <label class="field ma-wide"><span>Announcement title</span><textarea id="ya-text" rows="2">${esc(a?.text || act?.title || "")}</textarea></label>
+      <label class="field ma-wide"><span>Subtext (optional) — a smaller line that prints with it</span><input id="ya-note" value="${esc(act ? act.note || "" : a?.sub || "")}" autocomplete="off"></label>
 
       <div class="ma-wide ya-day">
         <div class="ya-day-h"><span class="ya-for-l">What day is it?</span><label class="ma-check"><input type="checkbox" id="ya-nodate" ${a ? "checked" : ""}> <span>No date</span></label></div>
@@ -336,10 +336,10 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
           <div class="ya-act-grid">
             <label class="field"><span>Date</span><input id="ya-date" type="date" value="${esc(act && !rerun ? act.date : "")}"></label>
             <label class="field"><span>Time (optional)</span><input id="ya-time" type="time" value="${esc(act?.time || "")}"></label>
-            <label class="field ya-wide2 hidden" id="ya-label0-row"><span>What this one is (optional)</span><input id="ya-label0" value="${esc(sess0[0]?.label || "")}" placeholder="e.g. Leadership session" autocomplete="off"></label>
+            <label class="field ya-wide2 hidden" id="ya-label0-row"><span>What this one is (optional)</span><input id="ya-label0" value="${esc(sess0[0]?.label || "")}" autocomplete="off"></label>
             <div class="ya-wide2 ya-more" id="ya-more"></div>
             <button type="button" class="ya-more-add ya-wide2" id="ya-more-add">+ Add another day or time</button>
-            <label class="field ya-wide2"><span>Place (optional)</span><input id="ya-place" value="${esc(act?.place || "")}" placeholder="e.g. Cultural hall" autocomplete="off"></label>
+            <label class="field ya-wide2"><span>Place (optional)</span><input id="ya-place" value="${esc(act?.place || "")}" autocomplete="off"></label>
             <label class="ma-check ya-wide2" id="ya-repeat-row"><input type="checkbox" id="ya-repeat" ${act?.until ? "checked" : ""}> <span>It repeats every week</span></label>
             <label class="field ya-wide2${act?.until ? "" : " hidden"}" id="ya-until-row"><span>Through — its last day</span><input id="ya-until" type="date" value="${esc(act && !rerun && act.until ? act.until : "")}"></label>
             ${canMain ? `<label class="field ya-wide2"><span>How it shows on the program</span><select id="ya-feature"><option value="">A line under “On the Calendar”</option><option value="activity"${act?.feature === "activity" ? " selected" : ""}>A big banner — a ward activity to advertise</option><option value="temple"${act?.feature === "temple" ? " selected" : ""}>The Ward Temple Day box</option></select></label>` : ""}
