@@ -2,17 +2,17 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1797830149";
-import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1797830149";
+import { db } from "./firebase-init.js?v=1797830365";
+import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1797830365";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1797830149";
-import { HYMNS } from "./hymns.js?v=1797830149";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797830149";
-import { watchActivities, programActivities, comingActivities } from "./activities.js?v=1797830149";
-import { fmtPhone } from "./phone.js?v=1797830149";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797830149";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1797830365";
+import { HYMNS } from "./hymns.js?v=1797830365";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797830365";
+import { watchActivities, programActivities, comingActivities } from "./activities.js?v=1797830365";
+import { fmtPhone } from "./phone.js?v=1797830365";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed } from "./program.js?v=1797830365";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -570,7 +570,7 @@ export function initSacrament() {
     render();
   }, () => {});
   watchActivities();
-  onSnapshot(doc(db, "settings", "mainAnnouncements"), (snap) => { mainAnnList = (snap.exists() ? snap.data().list : null) || []; render(); }, () => {});
+  onSnapshot(doc(db, "settings", "mainAnnouncements"), (snap) => { mainAnnList = (snap.exists() ? snap.data().list : null) || []; carryMainOver(); render(); }, () => {});
   watchOrgAnnouncements(() => { render(); meetingWatchers.forEach((fn) => { try { fn(); } catch { /* a page that isn't drawn yet */ } }); }); // organization announcements — see program.js
   onSnapshot(collection(db, "users"), (qs) => {
     councilPeople = qs.docs.map((d) => d.data()).filter((u) => u.councilMember && !u.alias && !u.revoked && u.role !== "pending" && u.name);
@@ -1276,7 +1276,7 @@ function statusChips(m, date) {
   // "Ward temple day - Wednesday Nov 4 at 6 pm" → bold headline, then the details plain (Jordan 10/25); the first dash, colon or comma splits it
   const headline = (t) => { const m = /^(.{2,60}?)\s*(?:—|–|-|:|,)\s+(.+)$/s.exec(String(t || "").trim()); return m ? `<b>${esc(m[1])}</b> <span>${esc(m[2])}</span>` : `<b>${esc(t)}</b>`; };
   // everything the Announcements page holds for this Sunday: the main ones, the ward's lines, each organization's
-  const annMain = activeMain(mainAnnList, date), annOrg = activeYouth(orgAnnouncements(), date);
+  const annMain = mainsFor(date, mainAnnList), annOrg = activeYouth(orgAnnouncements(), date).filter((a) => !asMainOn(a, date)); // a main one shows once, as Main
   const orgTag = { "Relief Society": "RS", "Elders Quorum": "EQ" };
   const annAll = [
     ...annMain.map((a) => `<li><span class="st-ann-tag st-ann-main">Main</span> <b>${esc(a.title)}</b>${a.note ? ` <span>${esc(a.note)}</span>` : ""}</li>`),
@@ -2607,7 +2607,24 @@ function hbModal(date) {
 // Ward council for the back of the program: everyone marked "Ward council member" on the Users page —
 // name, calling ("Relief Society President") and mobile number. Bishopric first, then by organization.
 let councilPeople = [];
-let mainAnnList = []; // settings/mainAnnouncements — see program.js
+let mainAnnList = []; // settings/mainAnnouncements — the old home of main announcements; see carryMainOver
+// "Main" became a tag on an ordinary announcement (Jordan, 2026-12-20). Any main announcement still kept the old
+// way is carried over once — by the first person who can edit — as a ward announcement with the tag, same wording,
+// same Sundays, same places; then the old list is emptied.
+let carrying = false;
+async function carryMainOver() {
+  if (carrying || !mainAnnList.length || !canDo("sacrament", "edit")) return;
+  carrying = true;
+  try {
+    for (const a of mainAnnList) {
+      if (!a || !a.title || !a.from || !a.to) continue;
+      await setDoc(doc(db, "orgAnnouncements", "m_" + (a.id || a.from)), { org: "Ward", text: String(a.title), from: a.from, to: a.to, updatedMs: Date.now(),
+        main: { on: true, from: "", to: "", front: a.front !== false, back: a.back !== false, note: String(a.note || "") } });
+    }
+    await setDoc(doc(db, "settings", "mainAnnouncements"), { list: [] });
+  } catch (e) { console.warn("[sacrament] carry main announcements over", e); }
+  carrying = false;
+}
 const COUNCIL_ORDER = ["bishopric", "elders quorum", "relief society", "young men", "young women", "primary", "sunday school"];
 function councilList() {
   const title = (u) => {
@@ -2634,7 +2651,7 @@ export function programCtx(date) {
   // birthdays for the back (2026-12-13): this Sunday through Saturday, plus the week after when that Sunday has no meeting
   // the back also carries the coming activities (Activities page) and the ward council with phone numbers (Users page) (2026-12-20)
   // …and any main announcement running that Sunday (front strip and / or a box leading the announcements)
-  return { m: meetings[date], date, labels, birthdays: programBirthdays(date), activities: programActivities(date), comingActivities: comingActivities(date), council: councilList(), mainAnn: activeMain(mainAnnList, date), youth: activeYouth(orgAnnouncements(), date).filter((a) => a.org !== "Ward"), wardAnn: activeYouth(orgAnnouncements(), date).filter((a) => a.org === "Ward").map((a) => a.text), refresh: () => programCtx(date), presidingDefault: bishopric[0] || "Bishop Christensen", conductingDefault: defaultConducting(date), fmtDate: (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) };
+  return { m: meetings[date], date, labels, birthdays: programBirthdays(date), activities: programActivities(date), comingActivities: comingActivities(date), council: councilList(), mainAnn: mainsFor(date, mainAnnList), annAllowed: annOrgsAllowed(canDo("sacrament", "edit"), canDo("activities", "edit"), ctx.profile?.organization), youth: activeYouth(orgAnnouncements(), date).filter((a) => a.org !== "Ward" && !(asMainOn(a, date) && a.main.back)), wardAnn: activeYouth(orgAnnouncements(), date).filter((a) => a.org === "Ward" && !(asMainOn(a, date) && a.main.back)).map((a) => a.text), refresh: () => programCtx(date), presidingDefault: bishopric[0] || "Bishop Christensen", conductingDefault: defaultConducting(date), fmtDate: (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) };
 }
 function openProgram(date) {
   if (!meetings[date]) return toast("Plan this Sunday first");

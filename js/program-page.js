@@ -2,11 +2,11 @@
 // front and back as they will print, built from the plan, the announcements, the activities and the birthdays.
 // "Next" = the coming Sunday that has a sacrament meeting; on a Sunday it becomes the following one at 2:00 pm.
 // Rides on the Sacrament Mtg page's access.
-import { goTab, can, ctx } from "./app.js?v=1797830149";
-import { esc, comingSundayISO, closeModal } from "./ui.js?v=1797830149";
-import { programCtx, sundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797830149";
-import { buildProgramHtml, openProgramDialog, programSettings, DEFAULT_OPTS, mainAnnDialog, youthAnnDialog, annOrgsAllowed } from "./program.js?v=1797830149";
-import { addActivity, comingActivities, onActivitiesChange } from "./activities.js?v=1797830149";
+import { goTab, can, ctx } from "./app.js?v=1797830365";
+import { esc, comingSundayISO, closeModal } from "./ui.js?v=1797830365";
+import { programCtx, sundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797830365";
+import { buildProgramHtml, openProgramDialog, programSettings, DEFAULT_OPTS, youthAnnDialog, annOrgsAllowed } from "./program.js?v=1797830365";
+import { addActivity, comingActivities, onActivitiesChange } from "./activities.js?v=1797830365";
 
 let started = false, offset = 0; // offset: Sundays forward or back from the next program
 const dOf = (iso) => new Date(iso + "T12:00:00");
@@ -61,7 +61,6 @@ function render() {
 ` : ""}
         ${!edSac && annOrgsAllowed(edSac, edAct, ctx.profile?.organization).length ? `<button type="button" class="btn btn-sm" id="pp-add-youth">+ Add an organization's announcement</button>` : ""}
         ${edAct ? `<button type="button" class="btn btn-sm" id="pp-add-act">+ Add an activity</button>` : ""}
-        ${edSac ? `<button type="button" class="btn btn-sm" id="pp-add-main">+ Add Main Announcement</button>` : ""}
       </div>` : ""}
     ${info.noMeeting ? `<div class="card"><p class="row-sub" style="margin:0">${esc(info.label)} — no sacrament meeting this Sunday, so there is no program.</p></div>`
       : !ctx.m ? `<div class="card"><p style="margin:0 0 .6rem">This Sunday isn't planned yet, so there is nothing to preview.</p><button type="button" class="btn" id="pp-plan">Open the Sacrament Mtg page</button></div>`
@@ -74,7 +73,6 @@ function render() {
   panel.querySelector("#pp-add-ann")?.addEventListener("click", () => youthAnnDialog(date, "", annOrgsAllowed(edSac, edAct, ctx.profile?.organization), "Ward"));
   panel.querySelector("#pp-add-youth")?.addEventListener("click", () => youthAnnDialog(date, "", annOrgsAllowed(edSac, edAct, ctx.profile?.organization)));
   panel.querySelector("#pp-add-act")?.addEventListener("click", () => addActivity());
-  panel.querySelector("#pp-add-main")?.addEventListener("click", () => mainAnnDialog(date, closeModal, "new", { ann: info.lines, acts: comingActivities(date) }));
   panel.querySelector("#pp-print")?.addEventListener("click", () => openProgramDialog(programCtx(date)));
   const frame = panel.querySelector("#pp-frame");
   if (!frame) return;

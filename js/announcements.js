@@ -6,13 +6,13 @@
 //   • Lines typed on a single Sunday the old way (meetings/{date} → the "announcements" item) still show and
 //     print, marked "this Sunday only".
 // Rides on the Sacrament Mtg page's access.
-import { db } from "./firebase-init.js?v=1797830149";
-import { can, ctx } from "./app.js?v=1797830149";
+import { db } from "./firebase-init.js?v=1797830365";
+import { can, ctx } from "./app.js?v=1797830365";
 import { doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, comingSundayISO } from "./ui.js?v=1797830149";
-import { mainAnnDialog, cleanMain, youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797830149";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797830149";
-import { comingActivities } from "./activities.js?v=1797830149";
+import { openModal, closeModal, toast, esc, comingSundayISO } from "./ui.js?v=1797830365";
+import { mainAnnDialog, cleanMain, youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, asMainOn } from "./program.js?v=1797830365";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797830365";
+import { comingActivities } from "./activities.js?v=1797830365";
 
 const ORG_SHORT = { "Relief Society": "RS", "Elders Quorum": "EQ" };
 const WEEKS = 8; // how many coming Sundays are listed
@@ -47,7 +47,6 @@ export function initAnnouncements() {
 const WHO_CLS = { Main: "w-main", Ward: "w-ward", Youth: "w-youth" };
 const whoTag = (who) => `<span class="an-who-tag ${WHO_CLS[who] || ""}">${esc(ORG_SHORT[who] || who)}</span>`;
 const sundaysIn = (from, to) => Math.floor((dOf(to) - dOf(from)) / 6048e5) + 1;
-let showEnded = false;
 
 function render() {
   const panel = document.getElementById("panel-announcements");
@@ -57,12 +56,14 @@ function render() {
   // one list: every announcement, the weeks it runs, and whether it is printing now
   const rows = [
     ...main.map((a) => ({ kind: "main", id: a.id, who: "Main", text: a.title, sub: a.note, from: a.from, to: a.to, mine: ed, extra: where(a) })),
-    ...youth.map((a) => ({ kind: "org", id: a.id, who: a.org, text: a.text, sub: "", from: a.from, to: a.to, mine: myOrgs.includes(a.org), extra: "" })),
+    ...youth.map((a) => ({ kind: "org", id: a.id, who: a.org, text: a.text, sub: a.main?.note || "", from: a.from, to: a.to, mine: myOrgs.includes(a.org), a,
+      extra: a.main ? (a.main.whole || (a.main.from === a.from && a.main.to === a.to) ? "main every Sunday it runs" : `main ${md(a.main.from)}${a.main.to !== a.main.from ? " – " + md(a.main.to) : ""}`) : "" })),
   ].sort((x, y) => x.from.localeCompare(y.from) || x.to.localeCompare(y.to));
-  const running = rows.filter((r) => r.to >= first), ended = rows.filter((r) => r.to < first).reverse();
+  const running = rows.filter((r) => r.to >= first); // once its last Sunday has passed an announcement is archived: kept, but no longer listed here
+  const isMain = (r) => r.kind === "main" || !!r.a?.main;
   const rowHtml = (r) => { const n = sundaysIn(r.from, r.to);
     return `<div class="an-row${r.mine ? " act-row-ed" : ""}${r.to < first ? " an-ended" : ""}"${r.mine ? ` data-ann="${r.kind}:${esc(r.id)}" title="Click to change the wording or the weeks"` : ""}>
-      <div class="an-who">${whoTag(r.who)}</div>
+      <div class="an-who">${r.kind === "main" ? whoTag("Main") : whoTag(r.who)}${r.kind !== "main" && isMain(r) ? ` ${whoTag("Main")}` : ""}</div>
       <div class="an-text"><b>${esc(r.text)}</b>${r.sub ? ` <span class="row-sub">· ${esc(r.sub)}</span>` : ""}${r.extra ? ` <span class="row-sub">· ${esc(r.extra)}</span>` : ""}</div>
       <div class="an-when"><b>${esc(md(r.from))}${r.to !== r.from ? " – " + esc(md(r.to)) : ""}</b> · ${n} Sunday${n === 1 ? "" : "s"}</div>
       <div>${r.to < first ? `<span class="act-feat">ended</span>` : r.from <= first ? `<span class="pg-main-tag">On now</span>` : `<span class="act-feat">starts ${esc(md(r.from))}</span>`}</div>
@@ -70,8 +71,9 @@ function render() {
   const week = (date) => {
     const s = sundayAnnouncements(date);
     const on = rows.filter((r) => r.from <= date && date <= r.to);
-    const line = (r) => `<div class="an-line${r.kind === "main" ? " an-main" : ""}${r.mine ? " an-click" : ""}"${r.mine ? ` data-ann="${r.kind}:${esc(r.id)}" title="Click to change"` : ""}>${r.who === "Ward" ? "• " : whoTag(r.who) + " "}${esc(r.text)}</div>`;
-    const order = (r) => (r.kind === "main" ? 0 : r.who === "Ward" ? 1 : 2);
+    const mainHere = (r) => r.kind === "main" || (r.a && asMainOn(r.a, date));
+    const line = (r) => `<div class="an-line${mainHere(r) ? " an-main" : ""}${r.mine ? " an-click" : ""}"${r.mine ? ` data-ann="${r.kind}:${esc(r.id)}" title="Click to change"` : ""}>${mainHere(r) ? whoTag("Main") + " " : ""}${r.kind === "main" || r.who === "Ward" ? (mainHere(r) ? "" : "• ") : whoTag(r.who) + " "}${esc(r.text)}</div>`;
+    const order = (r) => (mainHere(r) ? 0 : r.who === "Ward" ? 1 : 2);
     return `<div class="an-week${s.noMeeting ? " an-off" : ""}${date === focusDate ? " an-focus" : ""}" data-an-week="${date}">
       <div class="an-week-h"><b>${esc(md(date))}</b> <span class="row-sub">${esc(s.label || "")}</span>
         ${myOrgs.length && !s.noMeeting ? `<button type="button" class="btn btn-sm" data-week="${date}">+ Add</button>` : ""}</div>
@@ -83,20 +85,16 @@ function render() {
   };
   panel.innerHTML = `
     <div class="panel-head">
-      <div><h2>Announcements</h2><p class="panel-sub">Every announcement and the Sundays it prints. Change one here and it changes on every Sunday it runs — and on the Sacrament Mtg page and the program.</p></div>
-      <div class="panel-actions">${myOrgs.length ? `<button type="button" class="btn btn-primary" id="an-add">+ Add Announcement</button>` : ""}${ed ? `<button type="button" class="btn" id="an-main-add">+ Add Main Announcement</button>` : ""}</div>
+      <div><h2>Announcements</h2><p class="panel-sub">Every announcement and the Sundays it prints. Change one here and it changes on every Sunday it runs. Once its last Sunday has passed it is archived and leaves this page.</p></div>
+      <div class="panel-actions">${myOrgs.length ? `<button type="button" class="btn btn-primary" id="an-add">+ Add Announcement</button>` : ""}</div>
     </div>
     <div class="card">${running.length ? running.map(rowHtml).join("") : `<p class="row-sub" style="margin:0">No announcements are running. Add the first one with the button above.</p>`}</div>
-    ${ended.length ? `<p style="margin:.6rem 0 .3rem"><button type="button" class="btn btn-sm" id="an-ended">${showEnded ? "Hide" : "Show"} ended announcements (${ended.length})</button> <span class="row-sub">${showEnded ? "Click one to run it again for more Sundays." : ""}</span></p>
-      ${showEnded ? `<div class="card">${ended.map(rowHtml).join("")}</div>` : ""}` : ""}
     <h3 class="an-h">By Sunday <span class="row-sub">· what each coming program will carry</span></h3>
     <div class="an-weeks">${sundays.map(week).join("")}</div>`;
   const sources = () => ({ ann: [...youth.filter((a) => a.org === "Ward" && a.from <= first && first <= a.to).map((a) => a.text), ...sundayAnnouncements(first).lines], acts: comingActivities(first) });
   const open = (ref, date) => { const [kind, id] = [ref.slice(0, ref.indexOf(":")), ref.slice(ref.indexOf(":") + 1)];
     if (kind === "main") mainAnnDialog(date || first, closeModal, id, sources()); else youthAnnDialog(date || first, id, myOrgs); };
   panel.querySelector("#an-add")?.addEventListener("click", () => youthAnnDialog(focusDate || first, "", myOrgs, "Ward"));
-  panel.querySelector("#an-main-add")?.addEventListener("click", () => mainAnnDialog(first, closeModal, "new", sources()));
-  panel.querySelector("#an-ended")?.addEventListener("click", () => { showEnded = !showEnded; render(); });
   panel.querySelectorAll("[data-ann]").forEach((r) => r.addEventListener("click", () => open(r.dataset.ann)));
   panel.querySelectorAll("[data-week]").forEach((b) => b.addEventListener("click", () => youthAnnDialog(b.dataset.week, "", myOrgs, "Ward")));
   panel.querySelectorAll("[data-legacy]").forEach((l) => l.addEventListener("click", () => weekModal(l.dataset.legacy)));

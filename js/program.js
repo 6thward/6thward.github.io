@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797830149";
-import { doc, getDoc, setDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797830149";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797830149";
+import { db } from "./firebase-init.js?v=1797830365";
+import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797830365";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797830365";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -142,7 +142,7 @@ export function openProgramDialog(ctx) {
   // A picture for this one Sunday (2026-12-20) — a nativity on Christmas Sunday, say — kept on that Sunday's plan
   // (meetings/{date}.logo). Every other Sunday keeps the logo from ⚙ Settings.
   const pic = ctx.m?.logo || "";
-  const mainNow = cleanMain(ctx.mainAnn);
+  const mainNow = cleanMain(ctx.mainAnn), annAllowed = ctx.annAllowed || [];
   const reopen = () => openProgramDialog(ctx.refresh ? ctx.refresh() : ctx); // with whatever changed meanwhile
   const backBox = (id, on, n, label, detail, none) => `<label class="pg-bday"><input type="checkbox" id="${id}" ${on !== false && n ? "checked" : ""} ${n ? "" : "disabled"}>
         <span>${label} <span class="row-sub">· ${n ? detail : none}</span></span></label>`;
@@ -156,9 +156,9 @@ export function openProgramDialog(ctx) {
           <button class="btn btn-sm" id="pg-pic-change" type="button" style="margin-top:.3rem">Change the picture…</button></div>
       </div>
       <div class="pg-main">
-        <div class="pg-main-h"><b>Main announcement</b> <span class="row-sub">· ${mainNow.length ? `${mainNow.length} active on this program` : "none on this program"}</span></div>
-        ${mainNow.map((a) => `<div class="pg-main-on"><span class="pg-main-tag">Active</span><div class="pg-main-x"><b>${esc(a.title)}</b><div class="row-sub">${a.note ? esc(a.note) + " · " : ""}${mainWhere(a)} · through ${esc(mdShort(a.to))}</div></div><button class="btn btn-sm" type="button" data-main-edit="${esc(a.id)}">Change…</button></div>`).join("")}
-        <button class="btn btn-sm" id="pg-main-add" type="button">+ Add Main Announcement</button>
+        <div class="pg-main-h"><b>Main announcement</b> <span class="row-sub">· ${mainNow.length ? `${mainNow.length} on this program` : "none on this program"}</span></div>
+        ${mainNow.map((a) => `<div class="pg-main-on"><span class="pg-main-tag">Main</span><div class="pg-main-x"><b>${esc(a.title)}</b><div class="row-sub">${a.note ? esc(a.note) + " · " : ""}${mainWhere(a)} · through ${esc(mdShort(a.to))}</div></div>${a.tagged && !annAllowed.length ? "" : `<button class="btn btn-sm" type="button" data-main-edit="${esc(a.id)}" data-tagged="${a.tagged ? 1 : ""}">Change…</button>`}</div>`).join("")}
+        ${annAllowed.length ? `<button class="btn btn-sm" id="pg-main-add" type="button">+ Add Announcement</button> <span class="row-sub">Tick “Main announcement” on any announcement to make it stand out.</span>` : ""}
       </div>
       <label class="field pg-foot"><span><b>Add a message to the bottom of the front of the program</b> <span class="row-sub">· optional · prints every week until you clear it</span></span><input id="pg-o-footer" value="${esc(o.footer || "")}" placeholder="e.g. Please silence phones · Nursery is in room 12"></label>
       <div style="margin-top:.5rem"><b>On the back</b> <span class="row-sub">· print double-sided</span></div>
@@ -180,8 +180,10 @@ export function openProgramDialog(ctx) {
     openProgramDialog({ ...fresh, m: { ...(fresh.m || ctx.m), logo: next } }); // shows the pick even if the saved plan hasn't come back yet
   }));
   const mainSources = { ann: [...(ctx.wardAnn || []), ...annLines(ctx.m)], acts: ctx.comingActivities || ctx.activities || [] }; // what is already in the system, to pick from
-  el.querySelector("#pg-main-add").addEventListener("click", () => mainAnnDialog(ctx.date, reopen, "new", mainSources));
-  el.querySelectorAll("[data-main-edit]").forEach((b) => b.addEventListener("click", () => mainAnnDialog(ctx.date, reopen, b.dataset.mainEdit, mainSources)));
+  el.querySelector("#pg-main-add")?.addEventListener("click", () => youthAnnDialog(ctx.date, "", annAllowed, ANN_WARD, reopen));
+  el.querySelectorAll("[data-main-edit]").forEach((b) => b.addEventListener("click", () => (b.dataset.tagged
+    ? youthAnnDialog(ctx.date, b.dataset.mainEdit, annAllowed, "", reopen)
+    : mainAnnDialog(ctx.date, reopen, b.dataset.mainEdit, mainSources)))); // one still kept the old way
   el.querySelector("#pg-cancel").addEventListener("click", closeModal);
   el.querySelector("#pg-go").addEventListener("click", async () => {
     const box = (id, was) => { const b = el.querySelector(id); return b.disabled ? was !== false : b.checked; }; // a week with none doesn't change the remembered choice
@@ -206,12 +208,28 @@ export const annOrgFor = (organization) => { const o = String(organization || ""
 export const ANN_WARD = "Ward";
 export const annOrgsAllowed = (sacEdit, actEdit, organization) => (sacEdit ? [ANN_WARD, ...ANN_ORGS] : actEdit && annOrgFor(organization) ? [annOrgFor(organization)] : []);
 export const cleanYouth = (raw) => (Array.isArray(raw) ? raw : []).filter((a) => a && a.text && /^\d{4}-\d{2}-\d{2}$/.test(a.from || "") && /^\d{4}-\d{2}-\d{2}$/.test(a.to || ""))
-  .map((a) => ({ id: a.id || "", org: a.org === ANN_WARD || ANN_ORGS.includes(a.org) ? a.org : "Youth", text: String(a.text), from: a.from, to: a.to }));
+  .map((a) => ({ id: a.id || "", org: a.org === ANN_WARD || ANN_ORGS.includes(a.org) ? a.org : "Youth", text: String(a.text), from: a.from, to: a.to, main: cleanTag(a) }));
+// "Main" is a tag on an announcement (Jordan, 2026-12-20), not a separate kind: main { on, from, to, front, back, note }.
+// Empty from / to = every Sunday the announcement runs; the dates are kept inside its run.
+function cleanTag(a) {
+  const m = a.main, D = /^\d{4}-\d{2}-\d{2}$/;
+  if (!m || !m.on) return null;
+  const f = D.test(m.from || "") && m.from > a.from ? m.from : a.from, t = D.test(m.to || "") && m.to < a.to ? m.to : a.to;
+  return { on: true, from: f, to: t, whole: !D.test(m.from || "") && !D.test(m.to || ""), front: m.front !== false, back: m.back !== false, note: String(m.note || "") };
+}
+// is this announcement the main one on that Sunday?
+export const asMainOn = (a, dateISO) => !!a.main && a.from <= dateISO && dateISO <= a.to && a.main.from <= dateISO && dateISO <= a.main.to;
 export const activeYouth = (list, dateISO) => cleanYouth(list).filter((a) => a.from <= dateISO && dateISO <= a.to);
 // one live copy of the list for every page that shows it
 let orgAnnList = [], orgAnnWatching = false;
 const orgAnnWatchers = [];
 export const orgAnnouncements = () => orgAnnList;
+// the main announcement(s) on one Sunday's program, in the shape the builder prints; legacy = any still kept the
+// old way (settings/mainAnnouncements), until they are carried over
+export const mainsFor = (dateISO, legacy = []) => [
+  ...activeMain(legacy, dateISO),
+  ...orgAnnList.filter((a) => asMainOn(a, dateISO)).map((a) => ({ id: a.id, title: a.text, note: a.main.note, from: a.main.from, to: a.main.to, front: a.main.front, back: a.main.back, src: a.text, tagged: true })),
+];
 export function watchOrgAnnouncements(fn) {
   if (fn) orgAnnWatchers.push(fn);
   if (orgAnnWatching) return;
@@ -223,7 +241,10 @@ export function watchOrgAnnouncements(fn) {
 }
 // add one (id = "") or change / remove one. dateISO = the Sunday it starts on unless changed;
 // allowed = who this person may write for (annOrgsAllowed); startOn = who a new one starts on ("" = make them choose)
-export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "") {
+// onClose (optional) runs after it closes, whichever way (the Program window reopens itself with it)
+export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onClose = null) {
+  const canMain = allowed.includes(ANN_WARD); // only the people who run the program make something the main announcement
+  const done = () => { closeModal(); if (onClose) onClose(); };
   const a = orgAnnList.find((x) => x.id === id) || null;
   if (!allowed.length || (a && !allowed.includes(a.org))) return toast("That one belongs to another organization");
   const plus = (iso, days) => { const d = dOf(iso); d.setDate(d.getDate() + days); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
@@ -238,6 +259,15 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "") {
       <label class="field"><span>First Sunday it prints</span><input id="ya-from" type="date" value="${esc(a?.from || dateISO)}"></label>
       <label class="field"><span>Last Sunday it prints</span><input id="ya-to" type="date" value="${esc(a?.to || (startOrg === ANN_WARD ? dateISO : plus(dateISO, 14)))}"></label>
       <div class="ma-wide ya-weeks"><span class="row-sub">How long:</span>${[1, 2, 3, 4, 6, 8].map((n) => `<button type="button" class="chip" data-weeks="${n}">${n} Sunday${n === 1 ? "" : "s"}</button>`).join("")}<span class="row-sub" id="ya-count"></span></div>
+      ${canMain ? `<label class="ma-check ma-wide ya-main-tick"><input type="checkbox" id="ya-main" ${a?.main ? "checked" : ""}> <span><b>Main announcement</b> — make it stand out on the program</span></label>
+      <div class="ma-wide ya-main${a?.main ? "" : " hidden"}" id="ya-main-box">
+        <div class="ya-main-dates"><label class="field"><span>Main from</span><input id="ya-mfrom" type="date" value="${esc(a?.main && !a.main.whole ? a.main.from : "")}"></label>
+          <label class="field"><span>Main through</span><input id="ya-mto" type="date" value="${esc(a?.main && !a.main.whole ? a.main.to : "")}"></label></div>
+        <p class="row-sub" style="margin:.1rem 0 .4rem">Leave both empty to make it the main announcement every Sunday it runs. Set them to make it main for some of those Sundays only; on the others it prints as an ordinary line.</p>
+        <label class="field"><span>Second line under it (optional)</span><input id="ya-mnote" value="${esc(a?.main?.note || "")}" placeholder="e.g. Starting Sunday, January 3" autocomplete="off"></label>
+        <label class="ma-check" style="margin-top:.4rem"><input type="checkbox" id="ya-mfront" ${a?.main && !a.main.front ? "" : "checked"}> <span>On the front, in a black strip above “Sacrament Meeting”</span></label>
+        <label class="ma-check"><input type="checkbox" id="ya-mback" ${a?.main && !a.main.back ? "" : "checked"}> <span>As the first line of the Announcements, in bold</span></label>
+      </div>` : ""}
     </div>
     <div class="modal-actions">${a ? `<button class="btn btn-danger" id="ya-del" type="button">Remove</button>` : "<span></span>"}
       <div class="right"><button class="btn" id="ya-cancel" type="button">Cancel</button><button class="btn btn-primary" id="ya-save" type="button">Save</button></div></div>`);
@@ -249,19 +279,31 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "") {
   el.querySelectorAll("[data-weeks]").forEach((c) => c.addEventListener("click", () => { if (fromEl.value) { toEl.value = plus(fromEl.value, 7 * (Number(c.dataset.weeks) - 1)); count(); } }));
   [fromEl, toEl].forEach((i) => i.addEventListener("input", count));
   count();
+  el.querySelector("#ya-main")?.addEventListener("change", (e) => el.querySelector("#ya-main-box").classList.toggle("hidden", !e.target.checked));
   const fail = (err) => toast(err.code === "permission-denied" ? "You can only add announcements for your own organization" : "Couldn't save: " + (err.code || err.message));
   el.querySelector(startOrg ? "#ya-text" : "#ya-org").focus();
-  el.querySelector("#ya-cancel").addEventListener("click", closeModal);
+  el.querySelector("#ya-cancel").addEventListener("click", done);
   el.querySelector("#ya-del")?.addEventListener("click", async () => {
-    try { await deleteDoc(doc(db, "orgAnnouncements", a.id)); toast("Removed"); closeModal(); } catch (err) { fail(err); }
+    try { await deleteDoc(doc(db, "orgAnnouncements", a.id)); toast("Removed"); done(); } catch (err) { fail(err); }
   });
   el.querySelector("#ya-save").addEventListener("click", async () => {
     const rec = { org: el.querySelector("#ya-org").value, text: el.querySelector("#ya-text").value.replace(/\s+/g, " ").trim(), from: el.querySelector("#ya-from").value, to: el.querySelector("#ya-to").value, updatedMs: Date.now() };
-    if (!rec.org) return toast("Pick the organization");
+    if (!rec.org) return toast("Pick who it is from");
     if (!rec.text) return toast("Type the announcement");
     if (!rec.from || !rec.to) return toast("Pick the first and last Sunday");
     if (rec.to < rec.from) return toast("The last Sunday is before the first one");
-    try { await setDoc(doc(db, "orgAnnouncements", a?.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6)), rec); toast("Saved"); closeModal(); } catch (err) { fail(err); }
+    if (canMain && el.querySelector("#ya-main").checked) {
+      const m = { on: true, from: el.querySelector("#ya-mfrom").value || "", to: el.querySelector("#ya-mto").value || "", front: el.querySelector("#ya-mfront").checked, back: el.querySelector("#ya-mback").checked, note: el.querySelector("#ya-mnote").value.replace(/\s+/g, " ").trim() };
+      if (m.from && m.to && m.to < m.from) return toast("“Main through” is before “Main from”");
+      if (!m.front && !m.back) return toast("Tick where the main announcement should show");
+      rec.main = m;
+    }
+    try {
+      const ref = doc(db, "orgAnnouncements", a?.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
+      if (a && !canMain) await updateDoc(ref, rec); // an organization's leader: the wording and weeks only — a Main tag set by the bishopric stays as it is
+      else await setDoc(ref, rec);
+      toast("Saved"); done();
+    } catch (err) { fail(err); }
   });
 }
 
@@ -272,7 +314,7 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "") {
 //   settings/mainAnnouncements { list: [{ id, title, note, from, to, front, back }] }   (from / to = "YYYY-MM-DD", inclusive)
 const mainDoc = () => doc(db, "settings", "mainAnnouncements");
 export const cleanMain = (raw) => (Array.isArray(raw) ? raw : []).filter((a) => a && a.title && /^\d{4}-\d{2}-\d{2}$/.test(a.from || "") && /^\d{4}-\d{2}-\d{2}$/.test(a.to || ""))
-  .map((a) => ({ id: a.id || "", title: String(a.title), note: String(a.note || ""), from: a.from, to: a.to, front: a.front !== false, back: a.back !== false, src: String(a.src || "") })); // src = the announcement line it was picked from (not printed twice)
+  .map((a) => ({ id: a.id || "", title: String(a.title), note: String(a.note || ""), from: a.from, to: a.to, front: a.front !== false, back: a.back !== false, src: String(a.src || ""), tagged: !!a.tagged })); // src = the announcement line it was picked from (not printed twice)
 export const activeMain = (list, dateISO) => cleanMain(list).filter((a) => a.from <= dateISO && dateISO <= a.to);
 const mainWhere = (a) => (a.front && a.back ? "front and back" : a.front ? "front" : a.back ? "back" : "not shown");
 const mdShort = (iso) => dOf(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });

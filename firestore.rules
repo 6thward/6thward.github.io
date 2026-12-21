@@ -288,8 +288,10 @@ service cloud.firestore {
     }
     match /orgAnnouncements/{id} {
       allow read: if hasAccess();
-      allow create: if canEdit('sacrament') || (canEdit('activities') && myAnnOrg(request.resource.data.org));
-      allow update: if canEdit('sacrament') || (canEdit('activities') && myAnnOrg(resource.data.org) && myAnnOrg(request.resource.data.org));
+      // "main" (the tag that makes one stand out on the program) is the bishopric's to set: a leader cannot add it or change it
+      allow create: if canEdit('sacrament') || (canEdit('activities') && myAnnOrg(request.resource.data.org) && !('main' in request.resource.data));
+      allow update: if canEdit('sacrament') || (canEdit('activities') && myAnnOrg(resource.data.org) && myAnnOrg(request.resource.data.org)
+        && request.resource.data.get('main', null) == resource.data.get('main', null));
       allow delete: if canEdit('sacrament') || (canEdit('activities') && myAnnOrg(resource.data.org));
     }
 

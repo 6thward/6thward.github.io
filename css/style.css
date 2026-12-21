@@ -3137,3 +3137,7 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 .an-who-tag.w-main { background: var(--brand); color: #fff; } .an-who-tag.w-ward { background: #eef0f3; color: #475467; } .an-who-tag.w-youth { background: var(--violet-soft); color: var(--violet); }
 .an-line.an-click { cursor: pointer; border-radius: 4px; } .an-line.an-click:hover { background: var(--brand-soft); }
 @media (max-width: 760px) { .an-row { grid-template-columns: 1fr; gap: .15rem; } }
+.ya-main-tick { margin-top: .2rem; padding-top: .55rem; border-top: 1px dashed var(--line); }
+.ya-main { background: var(--brand-soft); border-radius: 8px; padding: .55rem .65rem .6rem; }
+.ya-main-dates { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; }
+.an-row .an-who { display: flex; gap: .25rem; flex-wrap: wrap; }
