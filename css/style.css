@@ -3194,3 +3194,20 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
   .an-row.an-one .an-weekcells span.star::after { content: "★ " attr(data-d); }
   .an-rep { display: inline; margin-left: .35rem; }
 }
+/* pick the main item each week; temple days in purple with a little temple (2026-12-20) */
+.an-pickhint { display: flex; gap: .6rem; align-items: flex-start; background: var(--pending-soft); color: #5c4a10; border-radius: 10px; padding: .55rem .8rem; font-size: .9rem; line-height: 1.4; margin: 0 0 .7rem; }
+.an-pickhint-star { flex: none; width: 1.5rem; height: 1.5rem; border-radius: 5px; background: var(--accent); color: #fff; font-weight: 700; display: grid; place-items: center; font-size: .9rem; }
+.an-weekcells span.pick { cursor: pointer; } .an-weekcells span.pick:hover { box-shadow: 0 0 0 2px var(--accent); }
+.an-weekcells span.tmp { background: var(--violet); color: #fff; }
+.an-temple { width: .95rem; height: .95rem; vertical-align: -2px; }
+.an-weekcells .an-temple { width: .85rem; height: .85rem; vertical-align: -1px; }
+.an-temple-tag { display: inline-flex; align-items: center; gap: .25rem; font-size: .68rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; border-radius: 99px; padding: .12rem .5rem; background: var(--violet-soft); color: var(--violet); white-space: nowrap; vertical-align: 1px; margin-right: .25rem; }
+.an-row.an-is-temple .an-text b { color: var(--violet); }
+@media (max-width: 900px) { .an-row.an-one .an-weekcells span.tmp .an-temple { display: none; } }
+.an-who-tag.w-org { background: color-mix(in srgb, var(--org) 30%, #fff); color: color-mix(in srgb, var(--org) 52%, #000); }
+.an-who-tag.w-main { background: var(--accent); color: #fff; }
+/* Jordan's colours for the Announcements & Activities page (2026-12-20): the ward charcoal, temple days red */
+.an-who-tag.w-ward { background: #4b5563; color: #fff; }
+.an-weekcells span.tmp { background: #b3402f; color: #fff; }
+.an-temple-tag { background: #f8e4e0; color: #b3402f; }
+.an-row.an-is-temple .an-text b { color: #b3402f; }
