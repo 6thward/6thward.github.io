@@ -2,17 +2,17 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1797823121";
-import { ctx, hasRole, can as canDo } from "./app.js?v=1797823121";
+import { db } from "./firebase-init.js?v=1797823606";
+import { ctx, hasRole, can as canDo } from "./app.js?v=1797823606";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797823121";
-import { HYMNS } from "./hymns.js?v=1797823121";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797823121";
-import { watchActivities, programActivities } from "./activities.js?v=1797823121";
-import { fmtPhone } from "./phone.js?v=1797823121";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken } from "./program.js?v=1797823121";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO } from "./ui.js?v=1797823606";
+import { HYMNS } from "./hymns.js?v=1797823606";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797823606";
+import { watchActivities, programActivities } from "./activities.js?v=1797823606";
+import { fmtPhone } from "./phone.js?v=1797823606";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain } from "./program.js?v=1797823606";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -557,6 +557,7 @@ export function initSacrament() {
     render();
   }, () => {});
   watchActivities();
+  onSnapshot(doc(db, "settings", "mainAnnouncements"), (snap) => { mainAnnList = (snap.exists() ? snap.data().list : null) || []; }, () => {});
   onSnapshot(collection(db, "users"), (qs) => {
     councilPeople = qs.docs.map((d) => d.data()).filter((u) => u.councilMember && !u.alias && !u.revoked && u.role !== "pending" && u.name);
   }, () => {});
@@ -2554,6 +2555,7 @@ function hbModal(date) {
 // Ward council for the back of the program: everyone marked "Ward council member" on the Users page —
 // name, calling ("Relief Society President") and mobile number. Bishopric first, then by organization.
 let councilPeople = [];
+let mainAnnList = []; // settings/mainAnnouncements — see program.js
 const COUNCIL_ORDER = ["bishopric", "elders quorum", "relief society", "young men", "young women", "primary", "sunday school"];
 function councilList() {
   const title = (u) => {
@@ -2574,7 +2576,8 @@ export function programCtx(date) {
   // presiding defaults to the first name on the bishopric list (Bishop Christensen) when the plan leaves it blank
   // birthdays for the back (2026-12-13): this Sunday through Saturday, plus the week after when that Sunday has no meeting
   // the back also carries the coming activities (Activities page) and the ward council with phone numbers (Users page) (2026-12-20)
-  return { m: meetings[date], date, labels, birthdays: programBirthdays(date), activities: programActivities(date), council: councilList(), presidingDefault: bishopric[0] || "Bishop Christensen", fmtDate: (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) };
+  // …and any main announcement running that Sunday (front strip and / or a box leading the announcements)
+  return { m: meetings[date], date, labels, birthdays: programBirthdays(date), activities: programActivities(date), council: councilList(), mainAnn: activeMain(mainAnnList, date), refresh: () => programCtx(date), presidingDefault: bishopric[0] || "Bishop Christensen", fmtDate: (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) };
 }
 function openProgram(date) {
   if (!meetings[date]) return toast("Plan this Sunday first");

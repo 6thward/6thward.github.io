@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797823121";
+import { db } from "./firebase-init.js?v=1797823606";
 import { doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797823121";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797823121";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797823606";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797823606";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -142,6 +142,8 @@ export function openProgramDialog(ctx) {
   // (meetings/{date}.logo). Every other Sunday keeps the logo from ⚙ Settings.
   let pic = ctx.m?.logo || "";
   let pics = [];
+  const mainNow = cleanMain(ctx.mainAnn);
+  const reopen = () => openProgramDialog(ctx.refresh ? ctx.refresh() : ctx); // with whatever changed meanwhile
   const backBox = (id, on, n, label, detail, none) => `<label class="pg-bday"><input type="checkbox" id="${id}" ${on !== false && n ? "checked" : ""} ${n ? "" : "disabled"}>
         <span>${label} <span class="row-sub">· ${n ? detail : none}</span></span></label>`;
   const el = openModal(`
@@ -150,6 +152,7 @@ export function openProgramDialog(ctx) {
     <div class="pg-opts">
       <div><b>Picture at the top</b> <span class="row-sub" id="pg-pic-note"></span></div>
       <div class="pg-pics" id="pg-pics"></div>
+      <div class="pg-main"><div><b>Main announcement</b> <span class="row-sub">· ${mainNow.length ? mainNow.map((a) => `${esc(a.title)} (${mainWhere(a)}, through ${esc(mdShort(a.to))})`).join(" · ") : "none for this Sunday"}</span></div><button class="btn btn-sm" id="pg-main-edit" type="button">${mainNow.length ? "Change…" : "Add…"}</button></div>
       <label class="field"><span>Line at the bottom (optional)</span><input id="pg-o-footer" value="${esc(o.footer || "")}" placeholder="e.g. Please silence phones · Nursery is in room 12"></label>
       <div style="margin-top:.5rem"><b>On the back</b> <span class="row-sub">· print double-sided</span></div>
       ${backBox("pg-o-ann", o.backAnn, annN, "Announcements", `${annN}, moved off the front`, "none on this Sunday")}
@@ -193,7 +196,7 @@ export function openProgramDialog(ctx) {
       try { await removePic(p.id, pics); pics = pics.filter((x) => x.id !== p.id); drawPics(); toast("Removed"); } catch (err) { toast("Couldn't remove: " + (err.code || err.message)); }
       return;
     }
-    if (e.target.closest("[data-browse]")) { browseChurchPics(pics, () => openProgramDialog(ctx)); return; }
+    if (e.target.closest("[data-browse]")) { browseChurchPics(pics, reopen); return; }
     const t = e.target.closest("[data-pick]");
     if (!t) return;
     const id = t.dataset.pick;
@@ -213,6 +216,7 @@ export function openProgramDialog(ctx) {
     } catch (err) { toast("Couldn't keep it with the pictures: " + (err.code || err.message)); } // still usable for this Sunday
     await setPic(data);
   });
+  el.querySelector("#pg-main-edit").addEventListener("click", () => mainAnnDialog(ctx.date, reopen));
   el.querySelector("#pg-cancel").addEventListener("click", closeModal);
   el.querySelector("#pg-go").addEventListener("click", async () => {
     const box = (id, was) => { const b = el.querySelector(id); return b.disabled ? was !== false : b.checked; }; // a week with none doesn't change the remembered choice
@@ -220,6 +224,69 @@ export function openProgramDialog(ctx) {
     try { await persist({ opts }); } catch { /* still print */ }
     openProgramWindow(buildProgramHtml({ ...ctx, m: { ...ctx.m, logo: pic } }, opts));
   });
+}
+
+// ---- Main announcements (2026-12-20) ----
+// One thing to make sure nobody misses — "Church begins at 11:00 am in 2027", "Stake conference January 10".
+// Entered once with the Sundays it runs from and through, so it repeats on every program in between.
+// It can print as a black strip on the FRONT under the date, as a bold box leading the Announcements, or both.
+//   settings/mainAnnouncements { list: [{ id, title, note, from, to, front, back }] }   (from / to = "YYYY-MM-DD", inclusive)
+const mainDoc = () => doc(db, "settings", "mainAnnouncements");
+export const cleanMain = (raw) => (Array.isArray(raw) ? raw : []).filter((a) => a && a.title && /^\d{4}-\d{2}-\d{2}$/.test(a.from || "") && /^\d{4}-\d{2}-\d{2}$/.test(a.to || ""))
+  .map((a) => ({ id: a.id || "", title: String(a.title), note: String(a.note || ""), from: a.from, to: a.to, front: a.front !== false, back: a.back !== false }));
+export const activeMain = (list, dateISO) => cleanMain(list).filter((a) => a.from <= dateISO && dateISO <= a.to);
+const mainWhere = (a) => (a.front && a.back ? "front and back" : a.front ? "front" : a.back ? "back" : "not shown");
+const mdShort = (iso) => dOf(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+async function mainAnnDialog(dateISO, onDone) {
+  let list = [];
+  try { const snap = await getDoc(mainDoc()); list = cleanMain(snap.exists() ? snap.data().list : []); } catch { /* start empty */ }
+  const el = openModal(`<h3 style="margin-bottom:.2rem">Main announcements</h3>
+    <p class="row-sub" style="margin:0 0 .7rem">For the one thing nobody should miss. It prints on every program from the first Sunday through the last one you set.</p>
+    <div id="ma-list"></div>
+    <div id="ma-form"></div>
+    <div class="modal-actions"><button class="btn" id="ma-add" type="button">+ Add a main announcement</button><div class="right"><button class="btn btn-primary" id="ma-done" type="button">Done</button></div></div>`);
+  const save = async (next, msg) => {
+    try { await setDoc(mainDoc(), { list: next }); list = next; toast(msg); return true; } catch (err) { toast("Couldn't save: " + (err.code || err.message)); return false; }
+  };
+  const draw = () => {
+    const today = dateISO;
+    el.querySelector("#ma-list").innerHTML = list.length ? [...list].sort((a, b) => a.from.localeCompare(b.from)).map((a) => `<div class="ma-row${a.to < today ? " ma-old" : ""}">
+        <div><b>${esc(a.title)}</b>${a.note ? `<div class="row-sub">${esc(a.note)}</div>` : ""}<div class="row-sub">${esc(mdShort(a.from))} – ${esc(mdShort(a.to))} · ${mainWhere(a)}${a.to < today ? " · finished" : ""}</div></div>
+        <div class="ma-btns"><button class="btn btn-sm" type="button" data-ma-edit="${esc(a.id)}">Change</button><button class="btn btn-sm btn-danger" type="button" data-ma-rm="${esc(a.id)}">Remove</button></div></div>`).join("")
+      : `<p class="row-sub">None yet.</p>`;
+  };
+  const form = (a) => {
+    const box = el.querySelector("#ma-form");
+    box.innerHTML = `<div class="ma-form">
+        <label class="field ma-wide"><span>Headline</span><input id="ma-title" value="${esc(a?.title || "")}" placeholder="e.g. Church begins at 11:00 am in 2027" autocomplete="off"></label>
+        <label class="field ma-wide"><span>Second line (optional)</span><input id="ma-note" value="${esc(a?.note || "")}" placeholder="e.g. Starting Sunday, January 3" autocomplete="off"></label>
+        <label class="field"><span>First Sunday it prints</span><input id="ma-from" type="date" value="${esc(a?.from || dateISO)}"></label>
+        <label class="field"><span>Last Sunday it prints</span><input id="ma-to" type="date" value="${esc(a?.to || dateISO)}"></label>
+        <label class="ma-check ma-wide"><input type="checkbox" id="ma-front" ${a && !a.front ? "" : "checked"}> <span>On the front, in a black strip under the date</span></label>
+        <label class="ma-check ma-wide"><input type="checkbox" id="ma-back" ${a && !a.back ? "" : "checked"}> <span>In a bold box at the top of the Announcements</span></label>
+        <div class="ma-wide" style="display:flex;gap:.5rem;justify-content:flex-end"><button class="btn btn-sm" type="button" id="ma-cancel">Cancel</button><button class="btn btn-sm btn-primary" type="button" id="ma-save">Save</button></div>
+      </div>`;
+    box.querySelector("#ma-title").focus();
+    box.querySelector("#ma-cancel").addEventListener("click", () => { box.innerHTML = ""; });
+    box.querySelector("#ma-save").addEventListener("click", async () => {
+      const v = (id) => box.querySelector(id).value.replace(/\s+/g, " ").trim();
+      const rec = { id: a?.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: v("#ma-title"), note: v("#ma-note"), from: box.querySelector("#ma-from").value, to: box.querySelector("#ma-to").value, front: box.querySelector("#ma-front").checked, back: box.querySelector("#ma-back").checked };
+      if (!rec.title) return toast("Type the headline");
+      if (!rec.from || !rec.to) return toast("Pick the first and last Sunday");
+      if (rec.to < rec.from) return toast("The last Sunday is before the first one");
+      if (!rec.front && !rec.back) return toast("Tick where it should print");
+      if (await save(a ? list.map((x) => (x.id === a.id ? rec : x)) : [...list, rec], "Saved")) { box.innerHTML = ""; draw(); }
+    });
+  };
+  el.querySelector("#ma-list").addEventListener("click", async (e) => {
+    const ed = e.target.closest("[data-ma-edit]"), rm = e.target.closest("[data-ma-rm]");
+    if (ed) form(list.find((x) => x.id === ed.dataset.maEdit));
+    if (rm && confirm("Remove this main announcement from every program?")) { if (await save(list.filter((x) => x.id !== rm.dataset.maRm), "Removed")) { el.querySelector("#ma-form").innerHTML = ""; draw(); } }
+  });
+  el.querySelector("#ma-add").addEventListener("click", () => form(null));
+  el.querySelector("#ma-done").addEventListener("click", onDone);
+  draw();
+  if (!list.some((a) => a.to >= dateISO)) form(null); // nothing running: straight to a new one
 }
 
 // ---- Church pictures (2026-12-20): about sixty paintings of Jesus Christ from the Church's media library.
@@ -318,6 +385,7 @@ export function publicSnapshot(m, ctx) {
     items,
     settings: { wardName: programSettings.wardName, stakeName: programSettings.stakeName, logo: m.logo || programSettings.logo || "", opts: { footer: programSettings.opts?.footer || "" } }, // m.logo = a picture for this Sunday only
     labels: ctx.labels || {},
+    mainAnn: cleanMain(ctx.mainAnn).map((a) => ({ title: a.title, note: a.note, from: a.from, to: a.to, front: a.front, back: a.back })), // the shared copy shows the main announcement too
     publishedAt: new Date().toISOString(),
   };
 }
@@ -353,7 +421,7 @@ const annLines = (m) => ((m?.items || []).find((it) => it.kind === "announcement
 // A line drawing of the St. George Temple's east front (drawn for this app from a photograph; Jordan picked this
 // one of five, 2026-12-20): stepped battlements, arched and round windows, the two staircases, the three-stage tower.
 const TEMPLE_SVG = `<svg class="bk-temple-i" viewBox="0 0 100 118" fill="none" stroke="#111" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 114h92"/><path d="M12 114l4-60h22M62 54h22l4 60"/><path d="M16 54v-4h3v4"/><path d="M22.5 54v-4h3v4"/><path d="M29 54v-4h3v4"/><path d="M35 54v-4h3v4"/><path d="M62 54v-4h3v4"/><path d="M68.5 54v-4h3v4"/><path d="M75 54v-4h3v4"/><path d="M81 54v-4h3v4"/><path d="M38 114V54M62 114V54M38 54h24"/><path d="M15 80h70M16.5 58h21.5M62 58h21.5"/><circle cx="22.5" cy="62.5" r="1.8"/><circle cx="31.5" cy="62.5" r="1.8"/><circle cx="68.5" cy="62.5" r="1.8"/><circle cx="77.5" cy="62.5" r="1.8"/><path d="M20.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M29.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M66.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M75.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M46.5 77V61.5a3.5 3.5 0 0 1 7 0V77z"/><path d="M50 58.5V77M46.5 68h7"/><path d="M46.5 104V87.5a3.5 3.5 0 0 1 7 0V104z"/><path d="M50 84.5V104M46.5 94h7"/><path d="M19.8 98V88.2a2.2 2.2 0 0 1 4.4 0V98z"/><path d="M75.8 98V88.2a2.2 2.2 0 0 1 4.4 0V98z"/><circle cx="31.5" cy="86" r="1.8"/><circle cx="68.5" cy="86" r="1.8"/><path d="M28.8 104V94.7a2.7 2.7 0 0 1 5.4 0V104z"/><path d="M65.8 104V94.7a2.7 2.7 0 0 1 5.4 0V104z"/><path d="M28 104h7l4 10H21zM24.5 109h13M65 104h7l7 10H61zM62.5 109h13"/><path d="M44 114v-4a6 3 0 0 1 12 0v4"/><path d="M38 54V37h24v17"/><path d="M36 37h28"/><path d="M41 52V43.5a2.5 2.5 0 0 1 5 0V52z"/><path d="M47.5 52V43.5a2.5 2.5 0 0 1 5 0V52z"/><path d="M54 52V43.5a2.5 2.5 0 0 1 5 0V52z"/><path d="M39 37v-4h22v4M39 35h22M43 33v4M47 33v4M53 33v4M57 33v4"/><path d="M43 33V20h14v13"/><path d="M41 20h18"/><path d="M47 33V20M53 33V20"/><path d="M44.5 29v-4M49 29v-4h2v4M55.5 29v-4"/><path d="M46 20v-8h8v8"/><path d="M45 12h10"/><path d="M46 12a4 5 0 0 1 8 0"/><path d="M50 7V1.5"/><circle cx="50" cy="2.2" r="1" fill="#111" stroke="none"/></svg>`;
-function backPage({ ann, acts, weeks, council }) {
+function backPage({ ann, acts, weeks, council, mainBox = "" }) {
   const sec = (title, sub, body) => `<div class="bk-s${title === "Ward Council" ? " bk-s-council" : ""}"><div class="bk-h"><span>${esc(title)}</span></div>${sub ? `<div class="bk-sub">${esc(sub)}</div>` : ""}${body}</div>`;
   const day = (iso) => dOf(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
   const parts = [];
@@ -366,7 +434,7 @@ function backPage({ ann, acts, weeks, council }) {
       ${banner ? `<div class="bk-ban"><div class="bk-ban-k">${esc(banner.org && banner.org !== "Ward" ? banner.org : "Ward Activity")}</div><div class="bk-ban-t">${esc(banner.title)}</div><div class="bk-ban-w">${esc(when(banner))}</div>${banner.place || banner.note ? `<div class="bk-ban-n">${esc([banner.place, banner.note].filter(Boolean).join(" · "))}</div>` : ""}</div>` : ""}
       ${temple ? `<div class="bk-temple">${TEMPLE_SVG}<div class="bk-temple-x"><div class="bk-temple-h">${esc(temple.title || "Ward Temple Day")}</div><div class="bk-temple-w">${esc(when(temple))}</div>${temple.place || temple.note ? `<div class="bk-temple-n">${esc([temple.place, temple.note].filter(Boolean).join(" · "))}</div>` : ""}</div></div>` : ""}
     </div>`);
-  if (ann.length) parts.push(sec("Announcements", "", `<div class="bk-ann">${ann.map((l) => `<div>${esc(l)}</div>`).join("")}</div>`));
+  if (ann.length || mainBox) parts.push(sec("Announcements", "", `${mainBox}<div class="bk-ann">${ann.map((l) => `<div>${esc(l)}</div>`).join("")}</div>`));
   if (acts.length) parts.push(sec("Coming Up", "", acts.map((a) => `<div class="bk-act"><div class="bk-act-d">${esc(day(a.date))}${a.time ? `<span>${esc(fmtTime(a.time))}</span>` : ""}</div>
       <div class="bk-act-w"><b>${esc(a.title)}</b><span>${esc([a.org, a.place, a.note].filter(Boolean).join(" · "))}</span></div></div>`).join("")));
   const withDays = weeks.filter((w) => w.days.length);
@@ -469,13 +537,20 @@ export function buildProgramHtml(ctx, opts = {}) {
     + [m.chorister ? ["Music Conductor", m.chorister] : null, m.organist ? ["Organist", m.organist] : null]
         .filter(Boolean).map(([l, v]) => leader(l, esc(v))).join("");
 
+  // main announcements for this Sunday: a strip on the front, a box leading the announcements, or both
+  const main = cleanMain(ctx.mainAnn || m.mainAnn);
+  const mainStrip = main.filter((a) => a.front).map((a) => `<div class="main-d"><div class="main-d-t">${esc(a.title)}</div>${a.note ? `<div class="main-d-n">${esc(a.note)}</div>` : ""}</div>`).join("");
+  const mainBox = main.filter((a) => a.back).map((a) => `<div class="main-c"><div class="main-c-m">!</div><div><div class="main-c-t">${esc(a.title)}</div>${a.note ? `<div class="main-c-n">${esc(a.note)}</div>` : ""}</div></div>`).join("");
   const back = backPage({
+    mainBox: o.backAnn === true ? mainBox : "",
     ann: o.backAnn === true ? annLines(m) : [],
     acts: o.backAct === true ? (ctx.activities || []) : [],
     weeks: o.birthdays === true ? (ctx.birthdays || []) : [],
     council: o.backCouncil === true ? (ctx.council || []) : [],
   });
-  if (back && o.backAnn === true) announcements = ""; // they are on the back, so not at the foot of the front as well
+  const annOnBack = !!back && o.backAnn === true;
+  if (annOnBack) announcements = ""; // they are on the back, so not at the foot of the front as well
+  const frontBox = annOnBack ? "" : mainBox; // no back: the box leads the announcements at the foot of the front
 
   const program = `
     <div class="prog"><div class="inner">
@@ -486,10 +561,11 @@ export function buildProgramHtml(ctx, opts = {}) {
       </div>
       <div class="title">Sacrament Meeting</div>
       <div class="date">${esc(ctx.fmtDate(ctx.date))}</div>
+      ${mainStrip}
       ${"" /* the Sunday's theme is not printed (Jordan, 2026-12-20); it stays on the card in the app */}
       <div class="rule"></div><div class="officers${same ? " officers-same" : ""}">${officers}</div><div class="rule"></div>
       <div class="rows">${rows.join("")}</div>
-      ${announcements ? `<div class="ann"><div class="ann-h">Announcements</div>${announcements}</div>` : ""}
+      ${announcements || frontBox ? `<div class="ann"><div class="ann-h">Announcements</div>${frontBox}${announcements}</div>` : ""}
       ${o.footer ? `<div class="foot">${esc(o.footer)}</div>` : ""}
     </div></div>`;
 
@@ -557,6 +633,16 @@ export function buildProgramHtml(ctx, opts = {}) {
   .bk { height: 100%; display: flex; flex-direction: column; }
   .bk-s { flex: none; }
   .bk-s + .bk-s { margin-top: .26in; }
+  /* main announcement: D = black strip across the front under the date; C = bold box leading the announcements */
+  .main-d { background: #111; color: #fff; margin: .1in -.4in .02in; padding: .075in .3in .085in; text-align: center; }
+  .main-d + .main-d { margin-top: .03in; }
+  .main-d-t { font-size: 12.5pt; font-weight: 700; line-height: 1.2; }
+  .main-d-n { font-size: 9.5pt; margin-top: .015in; }
+  .main-c { border: 2px solid #111; padding: .08in .11in .09in; margin-bottom: .09in; display: flex; gap: .11in; align-items: center; text-align: left; }
+  .main-c-m { flex: none; width: .32in; height: .32in; border-radius: 50%; background: #111; color: #fff; font-weight: 700; font-size: 15pt; line-height: .32in; text-align: center; }
+  .main-c-t { font-size: 12pt; font-weight: 700; line-height: 1.2; }
+  .main-c-n { font-size: 9.5pt; margin-top: .015in; }
+  .ann .main-c { margin: .04in 0 .07in; padding-left: .11in; } .ann .main-c div { padding-left: 0; }
   .bk-ban { background: #e6e6e6; padding: .15in .14in .16in; text-align: center; }
   .bk-ban-k { font-variant: small-caps; letter-spacing: .14em; font-size: 9.5pt; }
   .bk-ban-t { font-size: 19pt; font-weight: 700; line-height: 1.1; margin: .04in 0 .06in; }

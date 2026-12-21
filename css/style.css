@@ -3017,3 +3017,12 @@ table.sheet2 td.grp-p .cell-in { color: #5c4300; } table.sheet2 td.grp-ym .cell-
 .cp-tile.cp-have .cp-check { color: var(--ink-soft); font-size: .62rem; }
 
 .act-feat { font-size: .66rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--ink-soft); border: 1px solid var(--line); border-radius: 99px; padding: .05rem .45rem; margin-left: .3rem; white-space: nowrap; }
+
+/* Program window ▸ main announcements (2026-12-20) */
+.pg-main { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin: .1rem 0 .5rem; }
+.ma-row { display: flex; align-items: center; justify-content: space-between; gap: .8rem; padding: .5rem .2rem; border-top: 1px solid var(--line); }
+.ma-row:first-child { border-top: none; } .ma-old { opacity: .55; }
+.ma-btns { display: flex; gap: .35rem; flex: none; }
+.ma-form { display: grid; grid-template-columns: 1fr 1fr; gap: .55rem .8rem; border: 1px solid var(--line); border-radius: 10px; padding: .8rem; margin-top: .6rem; background: #fafbfc; }
+.ma-form .ma-wide { grid-column: 1 / -1; }
+.ma-check { display: flex; gap: .5rem; align-items: center; font-size: .92rem; cursor: pointer; } .ma-check input { width: auto; margin: 0; flex: none; }
