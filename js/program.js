@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797822905";
+import { db } from "./firebase-init.js?v=1797823121";
 import { doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797822905";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797822905";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797823121";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797823121";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -350,17 +350,9 @@ const annLines = (m) => ((m?.items || []).find((it) => it.kind === "announcement
 // The back (2026-12-20): announcements, coming activities, the week's birthdays, the ward council with phone
 // numbers — whichever of them are ticked and have something to print. The same on both halves, so it lines up
 // whichever way the sheet is flipped. Printed program only; the shared online copy never carries it.
-// a small line drawing of the St. George Temple's east front (drawn for this app): the battlemented white
-// building with its domed tower
-const TEMPLE_SVG = `<svg class="bk-temple-i" viewBox="0 0 64 64" fill="none" stroke="#111" stroke-width="1.5" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
-  <path d="M3 60h58"/><path d="M9 60V32h46v28"/>
-  <path d="M9 32v-3h4v3m4 0v-3h4v3m22 0v-3h4v3m4 0v-3h4v3"/>
-  <path d="M24 32V20h16v12"/><path d="M24 20v-2.5h3v2.5m3.5 0v-2.5h3v2.5m3.5 0v-2.5h3v2.5"/>
-  <path d="M27 17.5V11h10v6.5"/><path d="M27 11a5 5 0 0 1 10 0"/><path d="M32 6V1.5"/><circle cx="32" cy="1.6" r=".9" fill="#111"/>
-  <path d="M30 28v-3.5a2 2 0 0 1 4 0V28z"/>
-  <path d="M14 46v-7a2.2 2.2 0 0 1 4.4 0v7zm9.2 0v-7a2.2 2.2 0 0 1 4.4 0v7zm13.2 0v-7a2.2 2.2 0 0 1 4.4 0v7zm9.2 0v-7a2.2 2.2 0 0 1 4.4 0v7z"/>
-  <path d="M29 60v-9a3 3 0 0 1 6 0v9"/><path d="M14 55v-4h4.4v4zm31.6 0v-4H50v4z"/>
-</svg>`;
+// A line drawing of the St. George Temple's east front (drawn for this app from a photograph; Jordan picked this
+// one of five, 2026-12-20): stepped battlements, arched and round windows, the two staircases, the three-stage tower.
+const TEMPLE_SVG = `<svg class="bk-temple-i" viewBox="0 0 100 118" fill="none" stroke="#111" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 114h92"/><path d="M12 114l4-60h22M62 54h22l4 60"/><path d="M16 54v-4h3v4"/><path d="M22.5 54v-4h3v4"/><path d="M29 54v-4h3v4"/><path d="M35 54v-4h3v4"/><path d="M62 54v-4h3v4"/><path d="M68.5 54v-4h3v4"/><path d="M75 54v-4h3v4"/><path d="M81 54v-4h3v4"/><path d="M38 114V54M62 114V54M38 54h24"/><path d="M15 80h70M16.5 58h21.5M62 58h21.5"/><circle cx="22.5" cy="62.5" r="1.8"/><circle cx="31.5" cy="62.5" r="1.8"/><circle cx="68.5" cy="62.5" r="1.8"/><circle cx="77.5" cy="62.5" r="1.8"/><path d="M20.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M29.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M66.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M75.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M46.5 77V61.5a3.5 3.5 0 0 1 7 0V77z"/><path d="M50 58.5V77M46.5 68h7"/><path d="M46.5 104V87.5a3.5 3.5 0 0 1 7 0V104z"/><path d="M50 84.5V104M46.5 94h7"/><path d="M19.8 98V88.2a2.2 2.2 0 0 1 4.4 0V98z"/><path d="M75.8 98V88.2a2.2 2.2 0 0 1 4.4 0V98z"/><circle cx="31.5" cy="86" r="1.8"/><circle cx="68.5" cy="86" r="1.8"/><path d="M28.8 104V94.7a2.7 2.7 0 0 1 5.4 0V104z"/><path d="M65.8 104V94.7a2.7 2.7 0 0 1 5.4 0V104z"/><path d="M28 104h7l4 10H21zM24.5 109h13M65 104h7l7 10H61zM62.5 109h13"/><path d="M44 114v-4a6 3 0 0 1 12 0v4"/><path d="M38 54V37h24v17"/><path d="M36 37h28"/><path d="M41 52V43.5a2.5 2.5 0 0 1 5 0V52z"/><path d="M47.5 52V43.5a2.5 2.5 0 0 1 5 0V52z"/><path d="M54 52V43.5a2.5 2.5 0 0 1 5 0V52z"/><path d="M39 37v-4h22v4M39 35h22M43 33v4M47 33v4M53 33v4M57 33v4"/><path d="M43 33V20h14v13"/><path d="M41 20h18"/><path d="M47 33V20M53 33V20"/><path d="M44.5 29v-4M49 29v-4h2v4M55.5 29v-4"/><path d="M46 20v-8h8v8"/><path d="M45 12h10"/><path d="M46 12a4 5 0 0 1 8 0"/><path d="M50 7V1.5"/><circle cx="50" cy="2.2" r="1" fill="#111" stroke="none"/></svg>`;
 function backPage({ ann, acts, weeks, council }) {
   const sec = (title, sub, body) => `<div class="bk-s${title === "Ward Council" ? " bk-s-council" : ""}"><div class="bk-h"><span>${esc(title)}</span></div>${sub ? `<div class="bk-sub">${esc(sub)}</div>` : ""}${body}</div>`;
   const day = (iso) => dOf(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
@@ -572,7 +564,7 @@ export function buildProgramHtml(ctx, opts = {}) {
   .bk-ban-n { font-size: 9.5pt; margin-top: .04in; line-height: 1.3; }
   .bk-temple { display: flex; align-items: center; gap: .14in; border: 1.5px solid #222; padding: .1in .14in; }
   .bk-ban + .bk-temple { margin-top: .14in; }
-  .bk-temple-i { flex: none; width: .66in; height: .66in; }
+  .bk-temple-i { flex: none; width: .74in; height: .87in; }
   .bk-temple-h { font-variant: small-caps; letter-spacing: .09em; font-weight: 700; font-size: 13pt; line-height: 1.15; }
   .bk-temple-w { font-size: 10.5pt; font-weight: 700; margin-top: .02in; }
   .bk-temple-n { font-size: 9.5pt; line-height: 1.3; }
