@@ -3211,3 +3211,11 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 .an-weekcells span.tmp { background: #b3402f; color: #fff; }
 .an-temple-tag { background: #f8e4e0; color: #b3402f; }
 .an-row.an-is-temple .an-text b { color: #b3402f; }
+/* the organization spelled out, in a column of its own so the wording lines up (2026-12-20) */
+.an-row.an-one { grid-template-columns: 8.6rem minmax(0, 1fr) 10.5rem auto; }
+.an-row.an-one .an-who-tag, .an-row.an-one .an-temple-tag { margin-right: 0; }
+@media (max-width: 900px) { .an-row.an-one { grid-template-columns: 1fr; } }
+.an-row.an-one { grid-template-columns: 8.2rem minmax(0, 1fr) 9.2rem auto; gap: .75rem; }
+.an-row.an-one .an-weekcells { grid-template-columns: repeat(6, 2.65rem) 3.6rem; gap: .2rem; }
+.an-row.an-one .an-weekcells em { font-size: .68rem; }
+@media (max-width: 900px) { .an-row.an-one { grid-template-columns: 1fr; gap: .25rem; } .an-row.an-one .an-weekcells { grid-template-columns: repeat(6, minmax(0, 1fr)) 3.6rem; } }
