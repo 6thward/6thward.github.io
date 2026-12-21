@@ -18,18 +18,18 @@
 //   plan[]     — the plan, as dated notes { id, at, text, by } (2026-10-11)
 
 // Same privacy as the rest of this page: only the bishop and people given Self-Reliance.
-import { db } from "./firebase-init.js?v=1797869068";
-import { ctx, can, goTab } from "./app.js?v=1797869068";
+import { db } from "./firebase-init.js?v=1797870608";
+import { ctx, can, goTab } from "./app.js?v=1797870608";
 import {
   collection, onSnapshot, doc, addDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { uploadAttachment, fetchAttachment, openAttachment, deleteAttachment, fmtBytes, fileIcon, MAX_ATTACH_BYTES, ATTACH_ACCEPT } from "./files.js?v=1797869068";
-import { notesHtml, toggleTodoLine, handleNoteKeys, toolbarHtml, wireToolbar, plainLine, inlineFmt } from "./notes.js?v=1797869068";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1797869068";
+import { uploadAttachment, fetchAttachment, openAttachment, deleteAttachment, fmtBytes, fileIcon, MAX_ATTACH_BYTES, ATTACH_ACCEPT } from "./files.js?v=1797870608";
+import { notesHtml, toggleTodoLine, handleNoteKeys, toolbarHtml, wireToolbar, plainLine, inlineFmt } from "./notes.js?v=1797870608";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1797870608";
 import {
   INC, EXP, QA, parseCsv, mapResponses, personKey, respTotals, fmtUsd, isBlank, writeupSections,
   parseBudgetCsv, parseMoney, budgetTotals, fmtUsdC,
-} from "./sr-import.js?v=1797869068";
+} from "./sr-import.js?v=1797870608";
 
 let mount = null, cases = [], started = false, openId = null, openRi = null;
 let loaded = null, markLoaded = null; // resolves once the cards have arrived (for opening one from another page)
@@ -109,8 +109,12 @@ export function initCases(el) {
 // dated notes, newest first; a card from before the log existed may still carry one undated `notes` text
 const actionsOf = (c) => [...(c.actions || [])].sort((a, b) => String(b.at).localeCompare(String(a.at))); // newest first
 const ACTION_TYPES = [["bishop", "Bishop Meeting"], ["eq", "EQ Visit"], ["rs", "RS Visit"], ["call", "Call"], ["visit", "Visit"], ["food", "Food"], ["check", "Check"], ["noshow", "No Show"], ["other", "Other"], ["meeting", "Meeting"], ["member", "Member Action"]]; // Bishop / EQ / RS are the history categories (2026-11-01); Meeting + Member Action are older entries (member actions now live under Commitments)
-const REQ_TYPES = [["food", "Food"], ["di", "DI"], ["rent", "Rent"], ["utility", "Utility"], ["cash", "Other cash"], ["other", "Other"]];
-const reqTypeLabel = (t) => (REQ_TYPES.find(([k]) => k === t) || [])[1] || "";
+// Three kinds of request (Jordan, 2026-12-21): Food, Clothing & Goods, Financial Assistance — and only the last carries
+// an amount. Older entries were food / di / rent / utility / cash / other: DI reads as Clothing & Goods; rent, utility and
+// cash as Financial Assistance; "other" has no type.
+const REQ_TYPES = [["food", "Food"], ["goods", "Clothing & Goods"], ["financial", "Financial Assistance"]];
+const reqType = (t) => (t === "food" ? "food" : t === "di" || t === "goods" ? "goods" : ["rent", "utility", "cash", "financial"].includes(t) ? "financial" : "");
+const reqTypeLabel = (t) => (REQ_TYPES.find(([k]) => k === reqType(t)) || [])[1] || "";
 let histFilter = "all", finOpen = false, formOpen = false; // the open card's history filter and finance folds (2026-11-01)
 // commitments: the card's own list, plus any older "Member action" entries until the first commitment save folds them in
 const commitmentsOf = (c) => [...(c.commitments || []), ...(c.actions || []).filter((a) => a.type === "member").map((a) => ({ id: a.id, at: a.at, by: a.by, text: a.text, due: "", status: a.done ? "kept" : "", followups: [], legacy: true }))]
@@ -291,32 +295,38 @@ const filledDates = (c) => [...new Set([...(c.responses || []).map((r) => r.at),
 const formFilled = (c) => filledDates(c).length > 0;
 function renderTable(grid, openRows, closedRows) {
   const ed = editor(), q = filter.q.trim().toLowerCase();
-  const reqLine = (x) => `${reqTypeLabel(x.type) ? `<b>${esc(reqTypeLabel(x.type))}</b> ` : ""}${esc(plainLine(x.text || ""))}${x.amount != null && x.amount !== "" ? ` <span class="src-tb-amt">${esc(fmtUsd(Number(x.amount)))}</span>` : ""}`;
+  // Style C (Jordan's pick, 2026-12-21): one slim line a person; a thin bar on the left is the status — green open,
+  // amber still waiting on the form, grey closed — so there are no pills and the request gets the room.
+  const amt = (x) => (reqType(x.type) === "financial" && x.amount != null && x.amount !== "" ? ` · ${fmtUsd(Number(x.amount))}` : "");
+  const reqText = (x) => `${reqTypeLabel(x.type) ? reqTypeLabel(x.type) + " — " : ""}${plainLine(x.text || "")}${amt(x)}`;
   const decided = (c) => requestsOf(c).filter((x) => x.status !== "open" && (x.outcome || x.decisionNote)).sort((x, y) => String(y.closedAt || y.at).localeCompare(String(x.closedAt || x.at)))[0];
   const row = (c) => { const st = statusOf(c), dates = filledDates(c), opens = openRequests(c), last = requestsOf(c)[0], dec = decided(c), files = c.files || [], wu = writeupsOf(c)[0];
+    const rail = st === "closed" ? "closed" : dates.length ? "open" : "wait";
     const filled = dates.length
-      ? `<span class="src-check" title="Filled the form out">✓</span> ${esc(fmtDay(dates[0]))}${dates.length > 1 ? `<small title="Filled it out ${dates.length} times">also ${dates.slice(1).map((d) => esc(fmtDay(d))).join(", ")}</small>` : ""}`
-      : `<i>Not yet</i>${ed ? `<button type="button" class="src-yn ${c.formSentAt ? "src-yes" : "src-no"}" data-sent="${c.id}" title="${c.formSentAt ? "Click to clear" : "Click when the form link has been sent"}">${c.formSentAt ? `Form sent ${esc(fmtShort(c.formSentAt))}` : "Mark form sent"}</button>` : c.formSentAt ? `<small>form sent ${esc(fmtShort(c.formSentAt))}</small>` : ""}`;
-    return `<div class="src-tr${st === "closed" ? " src-tr-closed" : ""}" data-id="${c.id}" tabindex="0" title="Click for everything on ${esc(displayName(c))}">
-      <span class="src-tb-name"><b>${esc(displayName(c))}</b></span>
+      ? `<span title="${esc(dates.length > 1 ? "Filled it out " + dates.map(fmtDay).join(", ") : "Filled the form out " + fmtDay(dates[0]))}">${esc(fmtShort(dates[0]))}${dates.length > 1 ? ` <i>+${dates.length - 1}</i>` : ""}</span>`
+      : ed ? `<button type="button" class="src-sentbtn${c.formSentAt ? " on" : ""}" data-sent="${c.id}" title="${c.formSentAt ? "Form sent " + esc(fmtDay(c.formSentAt)) + " — click to clear" : "Click when the form link has been sent"}">${c.formSentAt ? `sent ${esc(fmtShort(c.formSentAt))}` : "mark sent"}</button>`
+        : `<i>${c.formSentAt ? `sent ${esc(fmtShort(c.formSentAt))}` : "not yet"}</i>`;
+    const reqs = opens.length ? opens.map(reqText).join("  ·  ") : last ? reqText(last) : "";
+    const decTxt = dec ? `${dec.outcome === "declined" ? "Declined" : dec.outcome === "accepted" ? "Accepted" : "Decided"}${dec.decisionNote ? " — " + plainLine(dec.decisionNote) : ""}` : "";
+    return `<div class="src-tr src-rail-${rail}" data-id="${c.id}" tabindex="0" title="Click for everything on ${esc(displayName(c))}">
+      <span class="src-tb-name">${esc(displayName(c))}</span>
       <span class="src-tb-date" data-l="Filled out">${filled}</span>
-      <span class="src-tb-req" data-l="Requesting">${opens.length ? opens.map(reqLine).join(`<br>`) : last ? `<span class="src-tb-old">${reqLine(last)}</span>` : `<i>No request</i>`}</span>
-      <span class="src-tb-dec" data-l="Decision">${ed ? `<button type="button" class="pill src-st ${STATUS_PILL[st]}" data-toggle="${c.id}" title="${st === "open" ? "Click to close" : "Click to re-open"}">${st === "closed" ? "Closed" : "Open"}</button>` : `<span class="pill src-st ${STATUS_PILL[st]}">${st === "closed" ? "Closed" : "Open"}</span>`}${dec ? `<span class="src-tb-dectxt">${fmtShort(dec.closedAt || dec.at) ? `<small>${esc(fmtShort(dec.closedAt || dec.at))}</small> ` : ""}<b class="src-dec-${dec.outcome === "declined" ? "no" : "yes"}">${dec.outcome === "declined" ? "Declined" : dec.outcome === "accepted" ? "Accepted" : "Decided"}</b>${dec.decisionNote ? ` — ${esc(plainLine(dec.decisionNote))}` : ""}</span>` : ""}</span>
-      <span class="src-tb-link" data-l="Documents">${files.length ? `<button type="button" class="src-lnk" data-docs="${c.id}" title="${esc(files.map((f) => f.name).join(", "))}">📎 ${files.length}</button>` : `<i>—</i>`}</span>
-      <span class="src-tb-link" data-l="Write-up">${wu ? `<button type="button" class="src-lnk" data-wu="${c.id}" title="Read the write-up${wu.by ? " by " + esc(wu.by) : ""}">📝 ${esc(fmtShort(wu.at) || "Read")}</button>` : `<i>—</i>`}</span>
+      <span class="src-tb-req${opens.length ? "" : " src-tb-old"}" data-l="Requesting" title="${esc(reqs)}">${reqs ? esc(reqs) : `<i>No request</i>`}</span>
+      <span class="src-tb-dec" data-l="Decision" title="${esc(decTxt)}">${decTxt ? `<b class="src-dec-${dec.outcome === "declined" ? "no" : "yes"}">${esc(decTxt.split(" — ")[0])}</b>${decTxt.includes(" — ") ? esc(" — " + decTxt.split(" — ").slice(1).join(" — ")) : ""}` : ""}</span>
+      <span class="src-tb-link">${files.length ? `<button type="button" class="src-lnk" data-docs="${c.id}" title="Documents: ${esc(files.map((f) => f.name).join(", "))}">📎 ${files.length}</button>` : ""}${wu ? `<button type="button" class="src-lnk" data-wu="${c.id}" title="Read the write-up${wu.by ? " by " + esc(wu.by) : ""}${wu.at ? " · " + esc(fmtDay(wu.at)) : ""}">📝</button>` : ""}</span>
     </div>`; };
-  const head = `<div class="src-tr src-th"><span>Name</span><span>Filled out</span><span>Requesting</span><span>Decision</span><span>Documents</span><span>Write-up</span></div>`;
+  const head = `<div class="src-tr src-th"><span>Name</span><span>Filled out</span><span>Requesting</span><span>Decision</span><span>Docs · write-up</span></div>`;
+  const key = `<div class="src-railkey"><span><i class="k-open"></i>Open</span><span><i class="k-wait"></i>Waiting on the form</span><span><i class="k-closed"></i>Closed</span></div>`;
   const all = [...openRows, ...closedRows], done = all.filter(formFilled), waiting = all.filter((c) => !formFilled(c));
   // plans that came in through the form link and match no card yet
   const keys = new Set(cases.flatMap((c) => [personKey(c.name, c.email), personKey(c.name, "")]));
   const loose = appPlans.filter((p) => p.complete !== false && !keys.has(personKey(p.name, p.email)) && !keys.has(personKey(p.name, "")) && (!q || `${p.name || ""} ${p.spouse || ""}`.toLowerCase().includes(q)));
-  const looseRow = (p) => `<div class="src-tr src-tr-plan" data-plan="${esc(p.id)}" tabindex="0" title="Click to read the plan they sent in">
-      <span class="src-tb-name"><b>${esc(p.name || "—")}${p.spouse ? ` & ${esc(p.spouse)}` : ""}</b></span>
-      <span class="src-tb-date" data-l="Filled out"><span class="src-check">✓</span> ${esc(fmtDay(planDate(p)))}</span>
-      <span class="src-tb-req" data-l="Requesting"><i>No card yet — open the plan to read it</i></span>
-      <span class="src-tb-dec" data-l="Decision"><i>—</i></span>
-      <span class="src-tb-link" data-l="Documents">${(p.files || []).length ? `📎 ${(p.files || []).length}` : `<i>—</i>`}</span>
-      <span class="src-tb-link" data-l="Write-up"><i>—</i></span></div>`;
+  const looseRow = (p) => `<div class="src-tr src-rail-open src-tr-plan" data-plan="${esc(p.id)}" tabindex="0" title="Click to read the plan they sent in">
+      <span class="src-tb-name">${esc(p.name || "—")}${p.spouse ? ` & ${esc(p.spouse)}` : ""}</span>
+      <span class="src-tb-date" data-l="Filled out">${esc(fmtShort(planDate(p)))}</span>
+      <span class="src-tb-req src-tb-old" data-l="Requesting"><i>No card yet — open the plan to read it</i></span>
+      <span class="src-tb-dec" data-l="Decision"></span>
+      <span class="src-tb-link">${(p.files || []).length ? `<span class="src-lnk-plain">📎 ${(p.files || []).length}</span>` : ""}</span></div>`;
   // most recent first (Jordan, 2026-12-21): by the latest day they filled it out — open and closed together, and the
   // plans with no card in among them; the ones still waiting go by the day the form was sent, else the day the card was started
   const filledRows = [...done.map((c) => ({ k: filledDates(c)[0], h: row(c) })), ...loose.map((p) => ({ k: planDate(p), h: looseRow(p) }))].sort((x, y) => String(y.k).localeCompare(String(x.k))).map((x) => x.h).join("");
@@ -324,10 +334,10 @@ function renderTable(grid, openRows, closedRows) {
   const waitingRows = [...waiting].sort((x, y) => waitKey(y).localeCompare(waitKey(x))).map(row).join("");
   grid.innerHTML = `<div class="card src-table">
       <h3 class="src-tb-h">People who have filled it out <span class="row-sub">${done.length + loose.length}</span></h3>
+      ${key}
       ${done.length || loose.length ? head + filledRows : `<p class="row-sub" style="margin:.3rem .3rem .6rem">Nobody yet${q ? " matches" : ""}. Send someone the form link above; when they fill it out they show here.</p>`}
       ${waiting.length ? `<h3 class="src-tb-h src-tb-h2">Not filled out yet <span class="row-sub">${waiting.length}</span></h3>${head}${waitingRows}` : ""}
     </div>`;
-  grid.querySelectorAll("[data-toggle]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); const c = cases.find((x) => x.id === b.dataset.toggle); if (c) toggleCardStatus(c); }));
   // "Form sent": click when the link has gone out (stamps today); click again to clear it
   grid.querySelectorAll("[data-sent]").forEach((b) => b.addEventListener("click", async (e) => { e.stopPropagation();
     const c = cases.find((x) => x.id === b.dataset.sent); if (!c) return;
@@ -763,13 +773,14 @@ function drawOpen() {
     box.querySelector(".src-act-form")?.remove();
     const f = document.createElement("div");
     f.className = "src-act-form";
-    f.innerHTML = `${L.typed ? `<select data-atype class="src-act-type-sel">${ACTION_TYPES.filter(([k]) => !["member", "meeting"].includes(k) || (a?.type || "") === k).map(([k, l]) => `<option value="${k}"${(a?.type || "bishop") === k ? " selected" : ""}>${l}</option>`).join("")}</select>` : ""}${L.req ? `<select data-rtype class="src-act-type-sel">${REQ_TYPES.map(([k, l]) => `<option value="${k}"${(a?.type || "food") === k ? " selected" : ""}>${l}</option>`).join("")}</select><input data-ramt class="src-in src-in-amt" inputmode="decimal" placeholder="$ amount" autocomplete="off" value="${a?.amount != null ? esc(a.amount) : ""}">` : ""}<input type="date" data-ad value="${esc(isoDate(a?.at || new Date().toISOString()))}" title="${L.due ? "Date made" : "Date"}"><input data-at class="src-in" placeholder="${esc(L.placeholder)}" autocomplete="off" value="${esc(a?.text || "")}">${L.due ? `<label class="src-due">by <input type="date" data-adue value="${esc(a?.due || "")}" title="Due by (optional)"></label>` : ""}
+    f.innerHTML = `${L.typed ? `<select data-atype class="src-act-type-sel">${ACTION_TYPES.filter(([k]) => !["member", "meeting"].includes(k) || (a?.type || "") === k).map(([k, l]) => `<option value="${k}"${(a?.type || "bishop") === k ? " selected" : ""}>${l}</option>`).join("")}</select>` : ""}${L.req ? `<select data-rtype class="src-act-type-sel">${REQ_TYPES.map(([k, l]) => `<option value="${k}"${(reqType(a?.type) || "food") === k ? " selected" : ""}>${l}</option>`).join("")}</select><input data-ramt class="src-in src-in-amt${(reqType(a?.type) || "food") === "financial" ? "" : " hidden"}" inputmode="decimal" placeholder="$ amount" autocomplete="off" value="${a?.amount != null ? esc(a.amount) : ""}">` : ""}<input type="date" data-ad value="${esc(isoDate(a?.at || new Date().toISOString()))}" title="${L.due ? "Date made" : "Date"}"><input data-at class="src-in" placeholder="${esc(L.placeholder)}" autocomplete="off" value="${esc(a?.text || "")}">${L.due ? `<label class="src-due">by <input type="date" data-adue value="${esc(a?.due || "")}" title="Due by (optional)"></label>` : ""}
       <span class="src-act-form-tools">${a ? `<button type="button" class="btn btn-sm btn-ghost btn-danger" data-x="delete" title="Delete this entry">✕</button>` : ""}<button type="button" class="btn btn-sm" data-x="cancel">Cancel</button><button type="button" class="btn btn-primary btn-sm" data-x="save">Save</button></span>`;
     if (a) slot.replaceWith(f); else slot.appendChild(f);
     const txt = f.querySelector("[data-at]"); txt.focus();
+    f.querySelector("[data-rtype]")?.addEventListener("change", (e) => f.querySelector("[data-ramt]").classList.toggle("hidden", e.target.value !== "financial")); // an amount only for Financial Assistance
     const done = async (mode) => {
       const text = txt.value.trim(), date = f.querySelector("[data-ad]").value, type = f.querySelector("[data-atype]")?.value || f.querySelector("[data-rtype]")?.value || "", due = f.querySelector("[data-adue]")?.value || "";
-      const amtRaw = f.querySelector("[data-ramt]")?.value.replace(/[$,\s]/g, "") || "", amount = amtRaw === "" ? null : Number(amtRaw);
+      const amtRaw = f.querySelector("[data-ramt]")?.value.replace(/[$,\s]/g, "") || "", amount = amtRaw === "" || (L.req && type !== "financial") ? null : Number(amtRaw);
       f.remove();
       if (mode === "save" && text) {
         const today = isoDate();
