@@ -3413,3 +3413,6 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 .an-yr-m { font-size: .84rem; color: var(--ink); } .an-yr-s { font-size: .82rem; color: var(--ink-soft); font-style: italic; }
 .an-yr-temple .an-yr-t { color: #b3402f; }
 @media (max-width: 560px) { .an-yr-row { grid-template-columns: 1fr; gap: 0; } }
+/* the List and the By Sunday cards both show, one under the other (Jordan, 2026-12-21) */
+.an-sec-h { font-size: .78rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--ink-soft); margin: 0 0 .4rem; }
+.an-sec-2 { margin-top: 1.6rem; padding-top: 1.1rem; border-top: 1px solid var(--line); }

@@ -9,12 +9,12 @@
 //     listed at the foot of the page so it can be changed.
 // Shown to anyone with the Sacrament Mtg page or the Activities page. A leader with only the Activities page adds
 // and changes their own organization's; the people who run the program, anyone's.
-import { can, ctx } from "./app.js?v=1797838717";
-import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO, sessionSpan, sessionLabels } from "./ui.js?v=1797838717";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797838717";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797838717";
-import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797838717";
-import { orgColor } from "./org-colors.js?v=1797838717";
+import { can, ctx } from "./app.js?v=1797838795";
+import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO, sessionSpan, sessionLabels } from "./ui.js?v=1797838795";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797838795";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797838795";
+import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797838795";
+import { orgColor } from "./org-colors.js?v=1797838795";
 
 const ORG_SHORT = {}; // organization names are spelled out on the pills (Jordan, 2026-12-20; were RS / EQ / YW / YM)
 const WHO_CLS = { Main: "w-main", Ward: "w-ward" };
@@ -47,7 +47,7 @@ export function initAnnouncements() {
   watchActivities(); onActivitiesChange(render);
   onMeetingsChange(render);
   // the Announcements box on a Sunday's card (Sacrament Mtg page) sends people here
-  window.addEventListener("sw:announcements-focus", (e) => { focusDate = e.detail?.date || ""; if (focusDate) view = "week"; render(); }); // …to that Sunday, in the By Sunday view
+  window.addEventListener("sw:announcements-focus", (e) => { focusDate = e.detail?.date || ""; if (focusDate) view = "list"; render(); }); // opens with the List on top (Jordan, 2026-12-21); the By Sunday cards are under it
   render();
 }
 
@@ -118,7 +118,6 @@ function render() {
       <button type="button" class="an-tflt${fltTemple ? " on" : ""}" id="an-flt-temple" aria-pressed="${fltTemple}" title="Show only the temple days">${TEMPLE} Temple days</button>
       <label class="an-sort"><span class="row-sub">Sort by</span><select id="an-sort"><option value="prints"${sortBy === "prints" ? " selected" : ""}>When it prints</option><option value="date"${sortBy === "date" ? " selected" : ""}>Date</option></select></label></div>` : "";
   const listHtml = `${canStar && rows.length ? `<div class="an-pickhint" title="The main item prints in the black strip on the front of the program and as the bold first line of the announcements. Tap a star again to take it off."><span class="an-pickhint-star">★</span><span><b>Main item:</b> tap a Sunday’s square to star it.</span></div>` : ""}
-    ${filterBar}
     <div class="card an-table">${rows.length ? `<div class="an-row an-one an-one-h"><span>For</span><span>Announcement</span><span class="an-sorth" data-sorth title="The day of the activity — click to sort by date">Activity<br>date${sortBy === "date" ? " ▲" : ""}</span><span class="an-start" title="The first and last day it prints on the program">Prints on<br>program</span><div class="an-weekcells">${strip.map((d) => `<span>${esc(md(d))}</span>`).join("")}<em></em></div></div>${shown.length ? shown.map(rowHtml).join("") : `<p class="row-sub" style="margin:.6rem .4rem">${fltTemple ? (fltOrg ? `No temple day for ${esc(fltOrg)}.` : "No temple day is coming up.") : `Nothing for ${esc(fltOrg)} right now.`}</p>`}`
     : `<p class="row-sub" style="margin:0">Nothing yet. Add the first announcement or activity with “+ Add”.</p>`}</div>
     <p class="row-sub" style="margin:.5rem 0 0">Each square is a Sunday it prints on the program. Anything with a date is an activity and goes on the calendar too.</p>`;
@@ -146,7 +145,6 @@ function render() {
       ${onCal.length ? "" : `<div class="row-sub an-wk-none">Nothing.</div>`}
     </div>`; };
   const weekHtml = `${canStar ? `<div class="an-pickhint" title="The main item prints in the black strip on the front of the program and as the bold first line of the announcements. Tap a star again to take it off."><span class="an-pickhint-star">★</span><span><b>Main item:</b> tap the ☆ beside a line to star it.</span></div>` : ""}
-    ${filterBar}
     <div class="an-weeks">${Array.from({ length: WEEKS }, (_, i) => addDaysISO(first, 7 * i)).concat(focusDate && focusDate > addDaysISO(first, 7 * (WEEKS - 1)) ? [focusDate] : []).map(week).join("")}</div>`;
 
   // The Year view (Jordan, 2026-12-21): two plain lists — the temple days and the ward's activities, this year and on —
@@ -179,7 +177,9 @@ function render() {
         ${orgs.length ? `<button type="button" class="btn btn-primary" id="an-add">+ Add</button>` : ""}</div>
     </div>
     ${focusDate && orgs.length ? `<div class="an-came"><span>A new announcement will start on <b>${esc(dayOf(focusDate))}</b>, the Sunday you came from.</span><button type="button" class="btn btn-sm" id="an-came-x">Use the coming Sunday instead</button></div>` : ""}
-    ${view === "week" ? weekHtml : view === "year" ? yearHtml : listHtml}
+    ${view === "year" ? yearHtml
+      // the List and the By Sunday cards always both show (Jordan, 2026-12-21); the pills choose which is on top
+      : `${filterBar}${(view === "week" ? [["By Sunday", weekHtml], ["List", listHtml]] : [["List", listHtml], ["By Sunday", weekHtml]]).map(([t, h], i) => `<section class="an-sec${i ? " an-sec-2" : ""}"><h3 class="an-sec-h">${t}</h3>${h}</section>`).join("")}`}
     ${archived ? `<p style="margin:1rem 0 0"><button type="button" class="btn btn-sm" id="an-archive">Archived (${archived})</button></p>` : ""}`;
   const start = focusDate && focusDate >= first ? focusDate : first;
   panel.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => { view = b.dataset.view; localStorage.setItem("sw-ann-view", view); render(); }));
