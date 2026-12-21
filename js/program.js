@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797825988";
+import { db } from "./firebase-init.js?v=1797826171";
 import { doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797825988";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797825988";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797826171";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797826171";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -192,7 +192,7 @@ export function openProgramDialog(ctx) {
 // ---- Main announcements (2026-12-20) ----
 // One thing to make sure nobody misses — "Church begins at 11:00 am in 2027", "Stake conference January 10".
 // Entered once with the Sundays it runs from and through, so it repeats on every program in between.
-// It can print as a black strip on the FRONT under the date, as a bold box leading the Announcements, or both.
+// It can print as a black strip on the FRONT above the "Sacrament Meeting" heading, as a bold box leading the Announcements, or both.
 //   settings/mainAnnouncements { list: [{ id, title, note, from, to, front, back }] }   (from / to = "YYYY-MM-DD", inclusive)
 const mainDoc = () => doc(db, "settings", "mainAnnouncements");
 export const cleanMain = (raw) => (Array.isArray(raw) ? raw : []).filter((a) => a && a.title && /^\d{4}-\d{2}-\d{2}$/.test(a.from || "") && /^\d{4}-\d{2}-\d{2}$/.test(a.to || ""))
@@ -238,7 +238,7 @@ export async function mainAnnDialog(dateISO, onDone, open = "", sources = {}) {
         <label class="field ma-wide"><span>Second line (optional)</span><input id="ma-note" value="${esc(a?.note || "")}" placeholder="e.g. Starting Sunday, January 3" autocomplete="off"></label>
         <label class="field"><span>First Sunday it prints</span><input id="ma-from" type="date" value="${esc(a?.from || dateISO)}"></label>
         <label class="field"><span>Last Sunday it prints</span><input id="ma-to" type="date" value="${esc(a?.to || dateISO)}"></label>
-        <div class="ma-where ma-wide"><label class="ma-check"><input type="checkbox" id="ma-front" ${a && !a.front ? "" : "checked"}> <span>On the front, in a black strip under the date</span></label><button class="btn btn-sm" type="button" data-ma-prev="front">Preview</button></div>
+        <div class="ma-where ma-wide"><label class="ma-check"><input type="checkbox" id="ma-front" ${a && !a.front ? "" : "checked"}> <span>On the front, in a black strip above “Sacrament Meeting”</span></label><button class="btn btn-sm" type="button" data-ma-prev="front">Preview</button></div>
         <div class="ma-prev ma-wide hidden" id="ma-prev-front"></div>
         <div class="ma-where ma-wide"><label class="ma-check"><input type="checkbox" id="ma-back" ${a && !a.back ? "" : "checked"}> <span>In a bold box at the top of the Announcements</span></label><button class="btn btn-sm" type="button" data-ma-prev="back">Preview</button></div>
         <div class="ma-prev ma-wide hidden" id="ma-prev-back"></div>
@@ -249,8 +249,8 @@ export async function mainAnnDialog(dateISO, onDone, open = "", sources = {}) {
     const drawPrev = () => {
       const t = esc(box.querySelector("#ma-title").value.trim() || "Your headline"), n = esc(box.querySelector("#ma-note").value.trim());
       const ghost = (w) => `<div class="mp-ghost" style="width:${w}%"></div>`;
-      box.querySelector("#ma-prev-front").innerHTML = `<div class="ma-paper"><div class="mp-ward">${esc(programSettings.wardName || "Ward")}</div><div class="mp-sm">Sacrament Meeting</div><div class="mp-date">${esc(dOf(box.querySelector("#ma-from").value || dateISO).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }))}</div>
-          <div class="mp-strip"><b>${t}</b>${n ? `<span>${n}</span>` : ""}</div>${ghost(86)}${ghost(60)}${ghost(86)}</div><div class="row-sub">Front of the program, right under the date</div>`;
+      box.querySelector("#ma-prev-front").innerHTML = `<div class="ma-paper"><div class="mp-ward">${esc(programSettings.wardName || "Ward")}</div>
+          <div class="mp-strip"><b>${t}</b>${n ? `<span>${n}</span>` : ""}</div><div class="mp-sm">Sacrament Meeting</div><div class="mp-date">${esc(dOf(box.querySelector("#ma-from").value || dateISO).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }))}</div>${ghost(86)}${ghost(60)}${ghost(86)}</div><div class="row-sub">Front of the program, just above “Sacrament Meeting”</div>`;
       box.querySelector("#ma-prev-back").innerHTML = `<div class="ma-paper"><div class="mp-h"><span>Announcements</span></div>
           <div class="mp-box"><i>!</i><div><b>${t}</b>${n ? `<span>${n}</span>` : ""}</div></div>${ghost(92)}${ghost(74)}</div><div class="row-sub">Leads the Announcements — on the back when they print there, otherwise at the bottom of the front</div>`;
     };
@@ -637,9 +637,9 @@ export function buildProgramHtml(ctx, opts = {}) {
         <div class="ward">${esc(s.wardName || "")}</div>
         <div class="stake">${esc(s.stakeName || "")}</div>
       </div>
-      <div class="title">Sacrament Meeting</div>
+      ${mainStrip /* above the meeting's own heading: "Sacrament Meeting" + the date lead the agenda (Jordan, 2026-12-20) */}
+      <div class="title${mainStrip ? " title-after-main" : ""}">Sacrament Meeting</div>
       <div class="date">${esc(ctx.fmtDate(ctx.date))}</div>
-      ${mainStrip}
       ${"" /* the Sunday's theme is not printed (Jordan, 2026-12-20); it stays on the card in the app */}
       <div class="rule"></div><div class="officers${same ? " officers-same" : ""}">${officers}</div><div class="rule"></div>
       <div class="rows">${rows.join("")}</div>
@@ -711,8 +711,9 @@ export function buildProgramHtml(ctx, opts = {}) {
   .bk { height: 100%; display: flex; flex-direction: column; }
   .bk-s { flex: none; }
   .bk-s + .bk-s { margin-top: .26in; }
-  /* main announcement: D = black strip across the front under the date; C = bold box leading the announcements */
-  .main-d { background: #111; color: #fff; margin: .1in -.4in .02in; padding: .075in .3in .085in; text-align: center; }
+  /* main announcement: D = black strip across the front above the meeting heading; C = bold box leading the announcements */
+  .main-d { background: #111; color: #fff; margin: calc(.16in * var(--head)) -.4in 0; padding: .075in .3in .085in; text-align: center; }
+  .title.title-after-main { margin-top: calc(.13in * var(--head)); }
   .main-d + .main-d { margin-top: .03in; }
   .main-d-t { font-size: 12.5pt; font-weight: 700; line-height: 1.2; }
   .main-d-n { font-size: 9.5pt; margin-top: .015in; }

@@ -5,11 +5,11 @@
 // The ward "Birthday List" PDF is read in the browser; only first name, last name and day are kept — phone
 // numbers and addresses are dropped, and the PDF itself is not stored.
 // Shown to anyone with the Sacrament Mtg page; changed by anyone who can edit it.
-import { db } from "./firebase-init.js?v=1797825988";
-import { ctx, can } from "./app.js?v=1797825988";
+import { db } from "./firebase-init.js?v=1797826171";
+import { ctx, can } from "./app.js?v=1797826171";
 import { doc, onSnapshot, setDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, comingSundayISO } from "./ui.js?v=1797825988";
-import { MONTHS, parseBirthdayPages, weekBirthdays, birthdayCount, addDays } from "./birthday-core.js?v=1797825988";
+import { openModal, closeModal, toast, esc, comingSundayISO } from "./ui.js?v=1797826171";
+import { MONTHS, parseBirthdayPages, weekBirthdays, birthdayCount, addDays, yearFor, currentBirthdays } from "./birthday-core.js?v=1797826171";
 
 const PDFJS = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs"; // loaded only when a PDF is picked
 const PDFJS_WORKER = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs";
@@ -17,12 +17,13 @@ const MONTH_FULL = ["January", "February", "March", "April", "May", "June", "Jul
 const DAYS_IN = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 
 let list = [], watching = false, started = false, filter = "", pick = "";
+let tidying = false; // a clean-up save is on its way
 let noMeeting = null; // the Sacrament page says which Sundays have no meeting; until it does, General Conference by the calendar
 const fallbackNoMeeting = (iso) => { const m = Number(iso.slice(5, 7)), d = Number(iso.slice(8, 10)); return (m === 4 || m === 10) && d <= 7; };
 let whyFn = null;     // …and what that Sunday is ("General Conference")
 const canEdit = () => can("sacrament", "edit");
 const newId = () => Math.random().toString(36).slice(2, 10);
-const sortList = (l) => [...l].sort((a, b) => a.m - b.m || a.d - b.d || a.name.localeCompare(b.name));
+const sortList = (l) => [...l].sort((a, b) => (a.y || 0) - (b.y || 0) || a.m - b.m || a.d - b.d || a.name.localeCompare(b.name));
 const keyOf = (m, d, name) => `${m}-${d}-${String(name || "").trim().toLowerCase()}`;
 
 // ---- shared with the Sacrament page (the printed program) ----
@@ -31,7 +32,12 @@ export function watchBirthdays() {
   watching = true;
   onSnapshot(doc(db, "settings", "birthdays"), (snap) => {
     const raw = snap.exists() ? snap.data().list : [];
-    list = sortList((Array.isArray(raw) ? raw : []).filter((b) => b && b.name && b.m && b.d));
+    // A month's birthdays are for one year only (2026-12-20). Once the month is over they are not shown or
+    // printed, and the first person who can edit clears them from what is saved — the ward turns over too
+    // much to reuse last year's names, so each coming month is uploaded fresh.
+    const cur = currentBirthdays(raw, snap.exists() ? snap.data().updatedMs : 0);
+    list = sortList(cur.list);
+    if (cur.changed && canEdit() && !tidying) { tidying = true; save(list, "").finally(() => { tidying = false; }); }
     if (started) render();
   }, () => {});
 }
@@ -80,16 +86,23 @@ function render() {
   const shown = list.filter((b) => !q || b.name.toLowerCase().includes(q));
   const startM = new Date().getMonth() + 1; // the list opens on this month
   const order = Array.from({ length: 12 }, (_, i) => ((startM - 1 + i) % 12) + 1);
+  // which months have names, and the first coming month that has none (the next list to upload)
+  const loaded = order.filter((m) => list.some((b) => b.m === m));
+  const lastM = loaded[loaded.length - 1], gapM = order.find((m) => !loaded.includes(m));
+  const monthYear = (m) => `${MONTH_FULL[m - 1]} ${yearFor(m)}`;
+  const coverHtml = list.length
+    ? `Loaded: ${esc(monthYear(loaded[0]))}${loaded.length > 1 ? " – " + esc(monthYear(lastM)) : ""}.${gapM ? ` Nothing yet for <b>${esc(monthYear(gapM))}</b>.` : ""}`
+    : "";
   const monthsHtml = order.map((m) => {
     const rows = shown.filter((b) => b.m === m);
     if (!rows.length) return "";
-    return `<div class="bd-month"><div class="bd-month-h">${MONTH_FULL[m - 1]} <span class="row-sub">${rows.length}</span></div>
+    return `<div class="bd-month"><div class="bd-month-h">${MONTH_FULL[m - 1]} ${rows[0].y || ""} <span class="row-sub">${rows.length}</span></div>
       ${rows.map((b) => `<div class="bd-row${ed ? " bd-row-ed" : ""}"${ed ? ` data-edit="${esc(b.id)}" title="Click to change"` : ""}><span class="bd-d">${b.d}</span><span class="bd-n">${esc(b.name)}</span></div>`).join("")}</div>`;
   }).join("");
 
   panel.innerHTML = `
     <div class="panel-head">
-      <div><h2>Birthdays</h2><p class="panel-sub">First name, last name and birthday — printed on the back of the Sunday program.</p></div>
+      <div><h2>Birthdays</h2><p class="panel-sub">First name, last name and birthday — printed on the back of the Sunday program. A month's birthdays are cleared when the month ends, so upload the Birthday List again for the months ahead.</p></div>
       <div class="panel-actions">${ed ? `<button type="button" class="btn" id="bd-add">+ Add a birthday</button><button type="button" class="btn btn-primary" id="bd-upload">⬆ Upload the Birthday List (PDF)</button>` : ""}</div>
     </div>
     <div class="card bd-prog">
@@ -101,7 +114,7 @@ function render() {
       ${noMtg ? "" : weeks.map(weekHtml).join("")}
     </div>
     <div class="card">
-      <div class="bd-list-h"><b>${list.length} birthday${list.length === 1 ? "" : "s"}</b><input class="src-in bd-filter" id="bd-filter" placeholder="Find a name…" value="${esc(filter)}" autocomplete="off"></div>
+      <div class="bd-list-h"><b>${list.length} birthday${list.length === 1 ? "" : "s"}</b><span class="row-sub bd-cover">${coverHtml}</span><input class="src-in bd-filter" id="bd-filter" placeholder="Find a name…" value="${esc(filter)}" autocomplete="off"></div>
       ${list.length ? (monthsHtml ? `<div class="bd-months">${monthsHtml}</div>` : `<p class="row-sub">Nothing matches.</p>`)
         : `<p class="row-sub">${ed ? "No birthdays yet. Upload the ward's Birthday List PDF (Leader and Clerk Resources ▸ Reports ▸ Birthday List), or add them one at a time." : "No birthdays yet."}</p>`}
     </div>
@@ -139,7 +152,8 @@ function editModal(b) {
     const m = Number(el.querySelector("#bd-m").value), d = Number(el.querySelector("#bd-d").value);
     if (!name) return toast("Type the name");
     if (!Number.isInteger(d) || d < 1 || d > DAYS_IN[m - 1]) return toast(`${MONTH_FULL[m - 1]} has days 1–${DAYS_IN[m - 1]}`);
-    const next = b ? list.map((x) => (x.id === b.id ? { ...x, name, m, d } : x)) : [...list, { id: newId(), name, m, d }];
+    const y = yearFor(m); // this year's, or next year's when that month is already over
+    const next = b ? list.map((x) => (x.id === b.id ? { ...x, name, m, d, y } : x)) : [...list, { id: newId(), name, m, d, y }];
     if (await save(next, "Saved")) closeModal();
   };
   el.querySelector("#bd-save").addEventListener("click", go);
@@ -199,7 +213,7 @@ function importModal(rows, fileName) {
   el.querySelector("#bd-cancel").addEventListener("click", closeModal);
   el.querySelector("#bd-save").addEventListener("click", async () => {
     const rm = el.querySelector("#bd-rm")?.checked ? new Set(gone.map((b) => b.id)) : new Set();
-    const next = [...list.filter((b) => !rm.has(b.id)), ...fresh.map((r) => ({ id: newId(), name: r.name, m: r.m, d: r.d, src: r.name }))];
+    const next = [...list.filter((b) => !rm.has(b.id)), ...fresh.map((r) => ({ id: newId(), name: r.name, m: r.m, d: r.d, y: yearFor(r.m), src: r.name }))]; // each month is for its coming year only
     if (await save(next, `${fresh.length} added${rm.size ? `, ${rm.size} removed` : ""}`)) closeModal();
   });
 }

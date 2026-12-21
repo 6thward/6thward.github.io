@@ -3036,7 +3036,7 @@ table.sheet2 td.grp-p .cell-in { color: #5c4300; } table.sheet2 td.grp-ym .cell-
 .ma-prev { margin: -.15rem 0 .2rem; } .ma-prev .row-sub { margin: .25rem 0 0; text-align: center; }
 .ma-paper { background: #fff; color: #111; border: 1px solid #cfd5dd; box-shadow: 0 1px 4px rgba(0,0,0,.08); width: min(100%, 19rem); margin: 0 auto; padding: .7rem 1.1rem .8rem; font-family: Georgia, "Times New Roman", serif; text-align: center; overflow: hidden; }
 .mp-ward { font-weight: 700; font-size: .95rem; } .mp-sm { font-variant: small-caps; font-size: .9rem; letter-spacing: .03em; } .mp-date { font-size: .68rem; color: #444; }
-.mp-strip { background: #111; color: #fff; margin: .4rem -1.1rem .5rem; padding: .35rem .8rem .4rem; }
+.mp-strip { background: #111; color: #fff; margin: .4rem -1.1rem .45rem; padding: .35rem .8rem .4rem; } .mp-date { margin-bottom: .35rem; }
 .mp-strip b, .mp-box b { display: block; font-size: .92rem; line-height: 1.2; } .mp-strip span, .mp-box span { display: block; font-size: .7rem; margin-top: .05rem; }
 .mp-h { display: flex; align-items: center; gap: .5rem; font-variant: small-caps; font-weight: 700; font-size: .8rem; letter-spacing: .05em; margin-bottom: .4rem; }
 .mp-h::before, .mp-h::after { content: ""; flex: 1; border-top: 1px solid #999; }

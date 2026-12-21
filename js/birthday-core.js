@@ -89,16 +89,19 @@ const isLeap = (y) => (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
 // stake conference), that week's birthdays are printed too — otherwise those names would never be on a program.
 // noMeeting(isoSunday) → true when there is no ward sacrament meeting that Sunday.
 // → [{ from, to, extra, days: [{ date, names: [] }] }] — the program's own week first, then any conference weeks
+// A birthday with a year (y) prints only in that year (2026-12-20: the list is re-uploaded for the months ahead,
+// last year's names are never reused); one without a year prints every year.
 export function weekBirthdays(list, sundayISO, noMeeting = () => false) {
-  const byDay = new Map();
-  (list || []).forEach((b) => { const k = b.m + "-" + b.d; if (!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(b.name); });
+  const all = new Map();
+  (list || []).forEach((b) => { const k = b.m + "-" + b.d; if (!all.has(k)) all.set(k, []); all.get(k).push(b); });
+  const byDay = { get: (k, y) => (all.get(k) || []).filter((b) => !b.y || b.y === y).map((b) => b.name) };
   const week = (start, extra) => {
     const days = [];
     for (let i = 0; i < 7; i++) {
       const date = addDays(start, i);
       const y = Number(date.slice(0, 4)), m = Number(date.slice(5, 7)), d = Number(date.slice(8, 10));
-      const names = [...(byDay.get(m + "-" + d) || [])];
-      if (m === 2 && d === 28 && !isLeap(y)) names.push(...(byDay.get("2-29") || [])); // Feb 29 birthdays, in a year without one
+      const names = [...byDay.get(m + "-" + d, y)];
+      if (m === 2 && d === 28 && !isLeap(y)) names.push(...byDay.get("2-29", y)); // Feb 29 birthdays, in a year without one
       if (names.length) days.push({ date, names: names.sort((a, b) => a.localeCompare(b)) });
     }
     return { from: start, to: addDays(start, 6), extra, days };
@@ -109,3 +112,18 @@ export function weekBirthdays(list, sundayISO, noMeeting = () => false) {
   return out;
 }
 export const birthdayCount = (weeks) => (weeks || []).reduce((n, w) => n + w.days.reduce((k, d) => k + d.names.length, 0), 0);
+
+// ---- one year at a time (2026-12-20) ----
+// The year a month's birthdays are for: this month and the ones ahead are this year's, the months already over
+// are next year's. So a list uploaded in December for December–February is Dec this year, Jan + Feb next year.
+export const yearFor = (m, now = new Date()) => now.getFullYear() + (m < now.getMonth() + 1 ? 1 : 0);
+// over = its month has ended. Those are dropped: never shown, never printed, and cleared from what is saved.
+export const monthOver = (b, now = new Date()) => !!b.y && (b.y < now.getFullYear() || (b.y === now.getFullYear() && b.m < now.getMonth() + 1));
+// what is kept from a saved list: every row stamped with its year (rows saved before years were kept get the
+// year that fit when the list was saved), minus the months that are over.
+export function currentBirthdays(raw, savedMs, now = new Date()) {
+  const savedAt = savedMs ? new Date(savedMs) : now;
+  const rows = (Array.isArray(raw) ? raw : []).filter((b) => b && b.name && b.m && b.d).map((b) => (b.y ? b : { ...b, y: yearFor(b.m, savedAt) }));
+  const list = rows.filter((b) => !monthOver(b, now));
+  return { list, changed: list.length !== (Array.isArray(raw) ? raw.length : 0) || (Array.isArray(raw) ? raw : []).some((b) => b && !b.y) };
+}
