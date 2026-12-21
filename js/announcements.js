@@ -9,12 +9,12 @@
 //     listed at the foot of the page so it can be changed.
 // Shown to anyone with the Sacrament Mtg page or the Activities page. A leader with only the Activities page adds
 // and changes their own organization's; the people who run the program, anyone's.
-import { can, ctx } from "./app.js?v=1797837384";
-import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO, sessionSpan, sessionLabels } from "./ui.js?v=1797837384";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797837384";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797837384";
-import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797837384";
-import { orgColor } from "./org-colors.js?v=1797837384";
+import { can, ctx } from "./app.js?v=1797837622";
+import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO, sessionSpan, sessionLabels } from "./ui.js?v=1797837622";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797837622";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797837622";
+import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797837622";
+import { orgColor } from "./org-colors.js?v=1797837622";
 
 const ORG_SHORT = {}; // organization names are spelled out on the pills (Jordan, 2026-12-20; were RS / EQ / YW / YM)
 const WHO_CLS = { Main: "w-main", Ward: "w-ward" };
@@ -33,7 +33,7 @@ const md = (s) => dOf(s).toLocaleDateString("en-US", { month: "short", day: "num
 const dayOf = (s) => dOf(s).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 const whoTag = (who) => (WHO_CLS[who || "Ward"] ? `<span class="an-who-tag ${WHO_CLS[who || "Ward"]}">${esc(who || "Ward")}</span>`
   : `<span class="an-who-tag w-org" style="--org:${whoColor(who)}">${esc(ORG_SHORT[who] || who)}</span>`);
-const sundaysIn = (from, to) => Math.floor((dOf(to) - dOf(from)) / 6048e5) + 1;
+const sundaysIn = (from, to) => Math.floor((dOf(to) - dOf(from) + 72e5) / 6048e5) + 1; // + two hours: a week with the clock change is an hour short
 const myOrgs = () => annOrgsAllowed(can("sacrament", "edit"), can("activities", "edit"), ctx.profile?.organization);
 // may this person change it? their own organization's; the people who run the program, anything
 const mine = (org, orgs) => orgs.includes(org || "Ward") || orgs.includes("Ward");
@@ -93,7 +93,7 @@ function render() {
   const rows = [
     ...cal.map((a) => { const runs = (d) => a.printsFrom <= d && d <= a.end;
       const wd = dOf(a.date).toLocaleDateString("en-US", { weekday: "long" });
-      return { multi: a.sessions.length > 0, sessline: a.sessions.length ? sessionLabels(a.sessions).join(" · ") : "", starts: a.printsFrom, ends: a.end, dkey: a.occ.find((d) => d >= today) || a.date, key: a.printsFrom < first ? first : a.printsFrom, key2: a.date, ok: mine(a.org, orgs), attr: `data-act="${esc(a.id)}"`, org: a.org, text: a.title, sub: a.place || "", subtext: a.note || "",
+      return { multi: a.sessions.length > 0, sessline: a.sessions.length ? sessionLabels(a.sessions).join(" · ") : "", starts: a.printsFrom, ends: a.end, dkey: a.occ.find((d) => d >= today) || a.date, key: a.printsFrom < first ? first : a.printsFrom, key2: a.date, ok: mine(a.org, orgs), attr: `data-act="${esc(a.id)}"`, org: a.org, text: a.title, sub: [a.place, a.youthBap ? `Youth baptisms ${dayOf(a.youthBap.date)}${a.youthBap.time ? " · " + fmtTime(a.youthBap.time) : ""}` : ""].filter(Boolean).join(" · "), subtext: a.note || "",
         feat: a.feature === "activity" ? "banner" : "",
         when: a.sessions.length ? `${CAL}<b>${esc(sessionSpan(a.sessions))}</b><span class="an-sessions">${sessionLabels(a.sessions).map((x) => `<span>${esc(x)}</span>`).join("")}</span>`
           : a.until ? `${CAL}<b>${esc(wd)}s</b>${timeHtml(a.time)}<span class="an-rep">${esc(md(a.date))} – ${esc(md(a.until))}</span>` : `${CAL}<b>${esc(dayOf(a.date))}</b>${timeHtml(a.time)}`,

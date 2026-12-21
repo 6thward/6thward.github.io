@@ -2,16 +2,16 @@
 // 2026-10-11 — events belong to the Ward calendar or the Bishop's calendar (cal: "ward" | "bishop").
 // Bishop's events block tithing-declaration sign-up times they overlap (tithing/{token}.busy), and
 // tithing availability + booked appointments show here as calendar items of their own.
-import { db } from "./firebase-init.js?v=1797837384";
-import { ctx, hasRole, can, goTab } from "./app.js?v=1797837384";
+import { db } from "./firebase-init.js?v=1797837622";
+import { ctx, hasRole, can, goTab } from "./app.js?v=1797837622";
 import {
   collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { slotsOf, slotMap, busyFromEvents, sameBusy, fmtClock, parseSlotId, offList, isPriority, PRIORITY_TEXT, slotId } from "./tithing-shared.js?v=1797837384";
-import { watchBishopCal, bishopCalConfig, standingEvents, WEEKDAYS } from "./bishop-cal.js?v=1797837384";
-import { openCouncilDate } from "./council.js?v=1797837384";
-import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797837384";
-import { openModal, closeModal, toast, esc, fmtDate, fmtTime, todayISO } from "./ui.js?v=1797837384";
+import { slotsOf, slotMap, busyFromEvents, sameBusy, fmtClock, parseSlotId, offList, isPriority, PRIORITY_TEXT, slotId } from "./tithing-shared.js?v=1797837622";
+import { watchBishopCal, bishopCalConfig, standingEvents, WEEKDAYS } from "./bishop-cal.js?v=1797837622";
+import { openCouncilDate } from "./council.js?v=1797837622";
+import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797837622";
+import { openModal, closeModal, toast, esc, fmtDate, fmtTime, todayISO } from "./ui.js?v=1797837622";
 
 let events = [];
 let users = []; // app users, for the People picker on an event (2026-10-19)
@@ -130,7 +130,8 @@ function activityItems(dates) {
   if (calView === "bishop") return [];
   const want = dates ? new Set(dates) : null;
   // one with several sessions (stake conference): each session on its own day and time
-  const slots = (a) => (a.sessions?.length ? a.sessions.map((x) => ({ d: x.date, t: x.time, name: x.label ? `${a.title} — ${x.label}` : a.title })) : (a.occ || [a.date]).map((d) => ({ d, t: a.time, name: a.title })));
+  const slots = (a) => [...(a.sessions?.length ? a.sessions.map((x) => ({ d: x.date, t: x.time, name: x.label ? `${a.title} — ${x.label}` : a.title })) : (a.occ || [a.date]).map((d) => ({ d, t: a.time, name: a.title }))),
+    ...(a.youthBap ? [{ d: a.youthBap.date, t: a.youthBap.time, name: "Youth baptisms" }] : [])]; // a temple day's youth baptisms on their own day
   return allActivities().flatMap((a) => slots(a).filter((x) => !want || want.has(x.d)).map(({ d, t, name }) => ({ activity: true, id: "a:" + a.id, date: d, startTime: t, cal: "ward", // a repeating one: every week it happens
     title: name, location: a.place, sub: [a.org && a.org !== "Ward" ? a.org : "", a.feature === "temple" ? "temple day" : a.until ? "every week" : "activity"].filter(Boolean).join(" · "), feature: a.feature })));
 }

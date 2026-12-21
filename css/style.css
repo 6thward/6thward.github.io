@@ -3382,3 +3382,8 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 .ya-bwarn { flex: 0 0 100%; margin-top: .3rem; background: #fdecea; color: #8a2a1f; border-radius: 8px; padding: .45rem .6rem; font-size: .82rem; line-height: 1.4; }
 /* the banner tick sits under the day section now, for plain announcements too (Jordan, 2026-12-21) */
 .ya-banner-box .ya-bweeks { padding-left: 1.55rem; }
+/* a temple day's youth baptisms: their own date and time in the form (Jordan, 2026-12-21) */
+.ya-yb { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, .8fr); gap: .4rem; align-items: center; padding-left: 1.55rem; }
+.ya-yb.hidden { display: none; } .ya-yb-l { font-size: .82rem; font-weight: 600; color: var(--ink-soft); }
+.ya-yb input { width: 100%; min-width: 0; font: inherit; font-size: .9rem; padding: .38rem .45rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; }
+@media (max-width: 560px) { .ya-yb { grid-template-columns: 1fr 1fr; } .ya-yb-l { grid-column: 1 / 3; } }

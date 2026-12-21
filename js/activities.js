@@ -3,11 +3,11 @@
 // before it (1–4, set on each activity; 2 unless changed), with no one having to retype it.
 //   activities/{id}  { org, title, date: "YYYY-MM-DD", time: "HH:MM" | "", place, note, weeks: 1–4, by, updatedMs }
 // Shown to anyone given the Activities page; the Sacrament page reads it for the program.
-import { db } from "./firebase-init.js?v=1797837384";
-import { ctx, can } from "./app.js?v=1797837384";
+import { db } from "./firebase-init.js?v=1797837622";
+import { ctx, can } from "./app.js?v=1797837622";
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, todayISO, comingSundayISO, cleanSessions } from "./ui.js?v=1797837384";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, setBannerCounter, BANNER_MAX } from "./program.js?v=1797837384";
+import { openModal, closeModal, toast, esc, fmtTime, todayISO, comingSundayISO, cleanSessions } from "./ui.js?v=1797837622";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, setBannerCounter, BANNER_MAX } from "./program.js?v=1797837622";
 
 const ORGS = ["Ward", "Relief Society", "Elders Quorum", "Young Women", "Young Men", "Primary", "Sunday School", "Stake"];
 const DEFAULT_WEEKS = 2; // most activities show about two weeks out (Jordan, 2026-12-20; was 3)
@@ -41,7 +41,7 @@ export function watchActivities() {
 const watchers = [];
 export const onActivitiesChange = (fn) => { watchers.push(fn); };
 export const allActivities = () => list.map((a) => ({ id: a.id, date: a.date, time: a.time || "", org: a.org || "", title: a.title, place: a.place || "", note: a.note || "", feature: a.feature || "", weeks: weeksOf(a), printsFrom: firstSunday(a),
-  until: !sess(a).length && endOf(a) > a.date ? endOf(a) : "", end: endOf(a), occ: occurrencesOf(a), sessions: sess(a), bannerOn: bannerDays(a) })); // end = its last day (the same as date unless it repeats)
+  until: !sess(a).length && endOf(a) > a.date ? endOf(a) : "", end: endOf(a), occ: occurrencesOf(a), sessions: sess(a), bannerOn: bannerDays(a), youthBap: youthBapOf(a) })); // end = its last day (the same as date unless it repeats)
 // first Sunday whose program carries the activity: it prints on the last N Sundays up to the activity
 // (N = weeks; a Saturday activity set to 2 prints on the two Sundays before it)
 const firstSunday = (a) => addDays(addDays(a.date, -dOf(a.date).getDay()), -7 * (weeksOf(a) - 1));
@@ -49,6 +49,8 @@ const firstSunday = (a) => addDays(addDays(a.date, -dOf(a.date).getDay()), -7 * 
 // date = its first day, until = its last; it happens every week on that weekday in between.
 // Several sessions (stake conference: two meetings Saturday, one Sunday) are one activity too: its days are the sessions' days.
 const sess = (a) => cleanSessions(a.sessions);
+// a ward temple day can carry a second, earlier date for the youth baptisms (Jordan, 2026-12-21): youthBap { date, time }
+const youthBapOf = (a) => (a.feature === "temple" && a.youthBap && /^\d{4}-\d{2}-\d{2}$/.test(a.youthBap.date || "") ? { date: a.youthBap.date, time: /^\d{2}:\d{2}$/.test(a.youthBap.time || "") ? a.youthBap.time : "" } : null);
 // the Sundays a banner activity is featured (Jordan, 2026-12-20): none listed = every Sunday it prints
 const bannerDays = (a) => (Array.isArray(a.bannerOn) ? a.bannerOn.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)) : []);
 const endOf = (a) => { const s = sess(a); return s.length ? s[s.length - 1].date : a.until && a.until > a.date ? a.until : a.date; };
@@ -62,7 +64,8 @@ export function programActivities(sundayISO) {
     .sort((x, y) => x.next.localeCompare(y.next) || (x.a.time || "").localeCompare(y.a.time || ""))
     .map(({ a, next }) => ({ date: next, time: a.time || "", org: a.org || "", title: a.title, place: a.place || "", note: [repeatNote(a, next), a.note || ""].filter(Boolean).join(" · "),
       feature: !FEATURES.some(([k]) => k === a.feature) ? "" : a.feature === "activity" && bannerDays(a).length && !bannerDays(a).includes(sundayISO) ? "" : a.feature, inWindow: true, // a banner only on its picked Sundays
-      sessions: sess(a).filter((x) => x.date >= sundayISO) })) // the sessions still to come that Sunday
+      sessions: sess(a).filter((x) => x.date >= sundayISO), // the sessions still to come that Sunday
+      youthBap: youthBapOf(a) && youthBapOf(a).date >= sundayISO ? youthBapOf(a) : null })) // the youth baptisms, until their day has passed
     // at most three banners a Sunday (Jordan, 2026-12-21): the soonest are the banners, any beyond that print as a normal line
     .map(((n) => (x) => (x.feature === "activity" && ++n > BANNER_MAX ? { ...x, feature: "" } : x))(0));
 }
