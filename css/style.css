@@ -3300,3 +3300,13 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
   .an-row.an-one.an-one-h { align-items: end; } .an-row.an-one.an-one-h > span { white-space: normal; line-height: 1.25; }
   .an-row.an-one .an-weekcells { grid-template-columns: repeat(6, 2.65rem); } .an-row.an-one .an-weekcells em { display: none; }
 }
+/* narrower columns on a desktop (Jordan, 2026-12-20): a tighter "For" pill, the activity's time under its date,
+   two-line headings — the announcement itself gets the room */
+.an-row.an-one .an-time i { font-style: normal; }
+@media (min-width: 901px) {
+  .an-row.an-one { grid-template-columns: 6.5rem minmax(0, 1fr) 5.6rem 6.5rem auto; gap: .65rem; }
+  .an-row.an-one .an-who-tag, .an-row.an-one .an-temple-tag { font-size: .6rem; letter-spacing: .03em; padding: .12rem .42rem; }
+  .an-row.an-one .an-when { line-height: 1.25; } .an-row.an-one .an-time { display: block; font-size: .78rem; color: var(--ink-soft); } .an-row.an-one .an-time i { display: none; }
+  .an-row.an-one .an-rep { display: block; margin-left: 0; white-space: nowrap; }
+  .an-row.an-one .an-start { font-size: .8rem; }
+}
