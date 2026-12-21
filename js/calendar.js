@@ -2,15 +2,16 @@
 // 2026-10-11 — events belong to the Ward calendar or the Bishop's calendar (cal: "ward" | "bishop").
 // Bishop's events block tithing-declaration sign-up times they overlap (tithing/{token}.busy), and
 // tithing availability + booked appointments show here as calendar items of their own.
-import { db } from "./firebase-init.js?v=1797824990";
-import { ctx, hasRole, can, goTab } from "./app.js?v=1797824990";
+import { db } from "./firebase-init.js?v=1797825414";
+import { ctx, hasRole, can, goTab } from "./app.js?v=1797825414";
 import {
   collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { slotsOf, slotMap, busyFromEvents, sameBusy, fmtClock, parseSlotId, offList, isPriority, PRIORITY_TEXT, slotId } from "./tithing-shared.js?v=1797824990";
-import { watchBishopCal, bishopCalConfig, standingEvents, WEEKDAYS } from "./bishop-cal.js?v=1797824990";
-import { openCouncilDate } from "./council.js?v=1797824990";
-import { openModal, closeModal, toast, esc, fmtDate, fmtTime, todayISO } from "./ui.js?v=1797824990";
+import { slotsOf, slotMap, busyFromEvents, sameBusy, fmtClock, parseSlotId, offList, isPriority, PRIORITY_TEXT, slotId } from "./tithing-shared.js?v=1797825414";
+import { watchBishopCal, bishopCalConfig, standingEvents, WEEKDAYS } from "./bishop-cal.js?v=1797825414";
+import { openCouncilDate } from "./council.js?v=1797825414";
+import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797825414";
+import { openModal, closeModal, toast, esc, fmtDate, fmtTime, todayISO } from "./ui.js?v=1797825414";
 
 let events = [];
 let users = []; // app users, for the People picker on an event (2026-10-19)
@@ -94,6 +95,7 @@ export function initCalendar() {
     events = qs.docs.map((d) => ({ id: d.id, ...d.data() }));
     render();
   });
+  watchActivities(); onActivitiesChange(render); // activities + temple days show on the Ward calendar (2026-12-20)
   // tithing declaration sign-ups, for people allowed to see them (the rules say who)
   onSnapshot(collection(db, "tithing"), (qs) => {
     const all = qs.docs.map((d) => ({ token: d.id, ...d.data() })).sort((a, b) => String(b.created || "").localeCompare(String(a.created || "")));
@@ -120,6 +122,21 @@ function tithingItems(date) {
       title: `Tithing declaration${isPriority(w) ? " — Priority" : ""}`, sub: `${booked.length} of ${mine.filter((s) => !s.blocked || signups[s.id]).length} booked${w.place === "home" ? " · home visits" : ""}`,
       booked: booked.map((s) => ({ min: s.min, name: signups[s.id].name })) };
   });
+}
+// ---- activities and temple days on the calendar (2026-12-20) ----
+// They are entered once, on the Activities / Temple Days pages (which is also what prints them on the Sunday
+// program), and show here as Ward items. Read-only here: clicking one opens its own page.
+function activityItems(dates) {
+  if (calView === "bishop") return [];
+  const want = dates ? new Set(dates) : null;
+  return allActivities().filter((a) => !want || want.has(a.date)).map((a) => ({ activity: true, id: "a:" + a.id, date: a.date, startTime: a.time, cal: "ward",
+    title: a.title, location: a.place, sub: [a.org && a.org !== "Ward" ? a.org : "", a.feature === "temple" ? "temple day" : "activity"].filter(Boolean).join(" · "), feature: a.feature }));
+}
+function openActivity(id) {
+  const a = allActivities().find((x) => x.id === id);
+  if (!a) return;
+  if (can("activities")) { closeModal(); goTab(a.feature === "temple" ? "templedays" : "activities"); return; }
+  toast([a.title, fmtDate(a.date) + (a.time ? " " + fmtTime(a.time) : ""), a.place, a.note].filter(Boolean).join(" · "));
 }
 const showIt = (e) => calView === "all" || calOf(e) === calView;
 // which booked appointments a bishop's event would sit on top of
@@ -167,7 +184,7 @@ function render() {
 
   const today = todayISO();
   const byDate = {};
-  [...events, ...standingEvents(gridDates)].filter(showIt).forEach((e) => (byDate[e.date] = byDate[e.date] || []).push(e));
+  [...events, ...standingEvents(gridDates), ...activityItems(gridDates)].filter(showIt).forEach((e) => (byDate[e.date] = byDate[e.date] || []).push(e));
   if (calView !== "ward" && season) (season.windows || []).forEach((w) => { if (!byDate[w.date] || !byDate[w.date].some((x) => x.tithing)) tithingItems(w.date).forEach((t) => (byDate[w.date] = byDate[w.date] || []).push(t)); });
   Object.values(byDate).forEach((l) => l.sort((a, b) => (a.startTime || "") < (b.startTime || "") ? -1 : 1));
 
@@ -185,7 +202,7 @@ function render() {
       <div class="cal-cell ${cellDate < today ? "other-month" : ""} ${cellDate === today ? "today" : ""}" data-date="${cellDate}">
         <span class="cal-daynum">${displayNum}</span>
         ${evs.slice(0, 7).map((e) => `
-          <div class="cal-event ${isSunday ? "ev-sunday" : ""}${e.tithing ? " ev-tithing" : calOf(e) === "bishop" ? " ev-bishop" : ""}${e.standing ? " ev-standing" : ""}${e.kind === "blocked" ? " ev-blocked" : ""}${e.color ? " ev-colored" : ""}"${evStyle(e)} title="${esc(e.title)}${e.sub ? " · " + esc(e.sub) : ""}">
+          <div class="cal-event ${isSunday ? "ev-sunday" : ""}${e.activity ? " ev-activity" : e.tithing ? " ev-tithing" : calOf(e) === "bishop" ? " ev-bishop" : ""}${e.standing ? " ev-standing" : ""}${e.kind === "blocked" ? " ev-blocked" : ""}${e.color ? " ev-colored" : ""}"${evStyle(e)} title="${esc(e.title)}${e.sub ? " · " + esc(e.sub) : ""}">
             ${e.startTime ? fmtTime(e.startTime) + " " : ""}${esc(e.title)}
           </div>`).join("")}
         ${evs.length > 7 ? `<div class="cal-event">+${evs.length - 7} more</div>` : ""}
@@ -200,7 +217,7 @@ function render() {
   const horizon = new Date(); horizon.setDate(horizon.getDate() + 30);
   const horizonISO = iso(horizon.getFullYear(), horizon.getMonth(), horizon.getDate());
   const soon = []; { const d = new Date(); for (let i = 0; i <= 30; i++) { soon.push(iso(d.getFullYear(), d.getMonth(), d.getDate())); d.setDate(d.getDate() + 1); } }
-  const up = [...events.filter(showIt), ...standingEvents(soon).filter(showIt), ...(calView !== "ward" && season ? (season.windows || []).filter((w) => w.date >= today && w.date <= horizonISO).flatMap((w) => tithingItems(w.date).filter((t) => t.id === "t:" + w.id)) : [])]
+  const up = [...events.filter(showIt), ...standingEvents(soon).filter(showIt), ...activityItems(soon), ...(calView !== "ward" && season ? (season.windows || []).filter((w) => w.date >= today && w.date <= horizonISO).flatMap((w) => tithingItems(w.date).filter((t) => t.id === "t:" + w.id)) : [])]
     .filter((e) => e.date >= today && e.date <= horizonISO)
     .sort((a, b) => (a.date + (a.startTime || "")) < (b.date + (b.startTime || "")) ? -1 : 1);
   // grouped by day (2026-10-18): a date heading, then that day's items in a compact column
@@ -212,7 +229,7 @@ function render() {
       <div class="up-day">
         <div class="up-day-h"><b>${esc(dayLabel(g.date))}</b><span class="row-sub">${esc(new Date(g.date + "T12:00:00").toLocaleDateString("en-US", { weekday: "long" }))}</span></div>
         ${g.items.map((e) => `
-        <div class="list-row up-row${e.tithing ? " list-row-tithing" : ""}${e.color ? " list-row-colored" : ""}" data-id="${e.id}"${evStyle(e)}>
+        <div class="list-row up-row${e.tithing ? " list-row-tithing" : ""}${e.activity ? " list-row-activity" : ""}${e.color ? " list-row-colored" : ""}" data-id="${e.id}"${evStyle(e)}>
           <div class="row-main">
             <div class="row-title">${e.tithing ? "🗓 " : calOf(e) === "bishop" ? `<span class="cal-tag cal-tag-bishop"${evStyle(e)}>Bishop</span> ` : ""}${esc(e.title)}</div>
             <div class="row-sub">${e.startTime ? fmtTime(e.startTime) : "All day"}${e.endTime ? "–" + fmtTime(e.endTime) : ""}${e.location ? " · " + esc(e.location) : ""}${e.sub ? " · " + esc(e.sub) : ""}${peopleNames(e.people) ? " · with " + esc(peopleNames(e.people)) : ""}</div>
@@ -223,6 +240,7 @@ function render() {
   document.querySelectorAll("#upcoming-list .list-row").forEach((row) =>
     row.addEventListener("click", () => {
       if (row.dataset.id.startsWith("t:")) return dayView(up.find((x) => x.id === row.dataset.id)?.date);
+      if (row.dataset.id.startsWith("a:")) return openActivity(row.dataset.id.slice(2));
       if (/^s[cb]:/.test(row.dataset.id)) return standingDialog(row.dataset.id);
       const e = events.find((x) => x.id === row.dataset.id);
       if (e) editEvent(e);
@@ -303,6 +321,7 @@ function dayBlocks(date, who) { // who: a schedule tab's owner — ward items + 
   const out = [];
   events.filter((e) => e.date === date && showIt(e) && (!who || calOf(e) !== "bishop" || ownerOf(e) === who || attends(e, who))).forEach((e) => out.push({ kind: e.kind === "interviews" ? "interviews" : "event", id: e.id, title: e.title, start: e.startTime ? toMinutes(e.startTime) : null, end: e.endTime ? toMinutes(e.endTime) : (e.startTime ? toMinutes(e.startTime) + 60 : null), cal: calOf(e), ev: e }));
   standingEvents([date]).filter(showIt).forEach((e) => out.push({ kind: "standing", id: e.id, title: e.title, start: toMinutes(e.startTime), end: toMinutes(e.endTime), cal: "bishop", ev: { color: e.color || "" }, standing: e.standing }));
+  activityItems([date]).forEach((a) => { const st = a.startTime ? toMinutes(a.startTime) : null; out.push({ kind: "activity", id: a.id.slice(2), title: a.title, start: st, end: st == null ? null : st + 60, cal: "ward", ev: { location: a.location } }); });
   if (season && calView !== "ward" && (!who || who === "bishop")) {
     const slots = slotsOf(season.windows, offList(season), season.spacers || []).filter((s) => s.date === date);
     (season.windows || []).filter((w) => w.date === date).forEach((w) => {
@@ -328,7 +347,7 @@ const layoutCols = (timed) => {
   return most;
 };
 // ✕ on a block (Jordan 10/25): a quick way to delete a meeting or a tithing block right from the timeline
-const blockX = (b) => (b.kind === "standing" ? "" : `<button type="button" class="dv-block-x" data-xblock="${b.kind === "tithing" ? "t" : "e"}:${esc(b.id)}" title="${b.kind === "tithing" ? "Remove this tithing declaration block" : "Delete this meeting"}">✕</button>`);
+const blockX = (b) => (b.kind === "standing" || b.kind === "activity" ? "" : `<button type="button" class="dv-block-x" data-xblock="${b.kind === "tithing" ? "t" : "e"}:${esc(b.id)}" title="${b.kind === "tithing" ? "Remove this tithing declaration block" : "Delete this meeting"}">✕</button>`);
 function blockMarkup(b, style) {
 if (b.kind === "tithing") {
     // every sign-up time is its own row: "11:05 (10 min) The Smiths" as people book, "open" until they do (Jordan 10/18)
@@ -341,10 +360,10 @@ if (b.kind === "tithing") {
     for (let m = b.start; m + len <= b.end; m += len) { const k = hhmmOf(m); ticks.push(`<div class="dv-slot${names[k] ? " booked" : ""}" data-islot="${k}" style="top:${(m - b.start) * PX_MIN}px;height:${len * PX_MIN}px" title="${fmtClock(m)}${names[k] ? " · " + esc(names[k]) : " · open — click to add a name"}"><b>${fmtClock(m).replace(/ [AP]M$/, "")}</b> <i>(${len} min)</i> <span>${names[k] ? esc(names[k]) : "open"}</span></div>`); }
     return `<div class="dv-block dv-interviews dv-slotted${dvFocus === "e:" + b.id ? " dv-focus" : ""}${b.ev.color ? " dv-colored" : ""}" data-block="e:${esc(b.id)}" style="${style}${b.ev.color ? `;--evc:${b.ev.color}` : ""}">${blockX(b)}<div class="dv-block-tag">${esc(b.title)} · ${Object.keys(names).length}/${ticks.length} filled</div><div class="dv-slots">${ticks.join("")}</div></div>`;
   }
-  const cls = b.kind === "standing" ? "dv-standing" : b.ev?.kind === "blocked" ? "dv-blocked" : b.cal === "bishop" ? "dv-bishop" : "dv-ward";
+  const cls = b.kind === "standing" ? "dv-standing" : b.kind === "activity" ? "dv-activity" : b.ev?.kind === "blocked" ? "dv-blocked" : b.cal === "bishop" ? "dv-bishop" : "dv-ward";
   const colored = b.ev?.color ? `;--evc:${b.ev.color}` : "";
   const who = peopleNames(b.ev?.people), own = b.kind === "event" && b.cal === "bishop" && ownerOf(b.ev) !== "bishop" ? ownerLabel(ownerOf(b.ev)) : "";
-  return `<div class="dv-block ${cls}${colored ? " dv-colored" : ""}" data-block="${b.kind === "standing" ? "s:" : "e:"}${esc(b.id)}" style="${style}${colored}" title="${esc(b.title)}${own ? " · " + own : ""}${who ? " · with " + esc(who) : ""}">${blockX(b)}<div class="dv-block-title">${esc(b.title)} <span>${fmtClock(b.start)}–${fmtClock(b.end)}</span>${own ? `<span class="dv-block-who">· ${own}</span>` : ""}${who ? `<span class="dv-block-who">· ${esc(who)}</span>` : ""}</div></div>`;
+  return `<div class="dv-block ${cls}${colored ? " dv-colored" : ""}" data-block="${b.kind === "standing" ? "s:" : b.kind === "activity" ? "a:" : "e:"}${esc(b.id)}" style="${style}${colored}" title="${esc(b.title)}${own ? " · " + own : ""}${who ? " · with " + esc(who) : ""}">${blockX(b)}<div class="dv-block-title">${esc(b.title)} <span>${fmtClock(b.start)}–${fmtClock(b.end)}</span>${own ? `<span class="dv-block-who">· ${own}</span>` : ""}${who ? `<span class="dv-block-who">· ${esc(who)}</span>` : ""}</div></div>`;
 }
 function drawDay() {
   const grid = document.getElementById("dv-grid"), side = document.getElementById("dv-side");
@@ -368,6 +387,7 @@ function drawDay() {
     if (dragJustHappened) { dragJustHappened = false; return; }
     const [t, id] = [n.dataset.block.slice(0, 1), n.dataset.block.slice(2)];
     if (t === "s") return standingDialog(id);
+    if (t === "a") return openActivity(id);
     if (t === "t") { dvFocus = "t:" + id; dvSel = null; drawDay(); return; }
     const ev = events.find((x) => x.id === id);
     if (ev && ev.kind === "interviews") { const k = e.target.closest("[data-islot]")?.dataset.islot; dvFocus = "e:" + id; dvSel = null; drawDay(); if (k) document.getElementById("dv-side")?.querySelector(`[data-iname="${k}"]`)?.focus(); return; }
@@ -383,7 +403,7 @@ function drawDay() {
 function listHtml(date, blocks, allDay) {
   const all = [...allDay, ...blocks.filter((b) => b.start != null)].sort((a, b) => (a.start ?? -1) - (b.start ?? -1));
   if (!all.length) return `<div class="empty-note">Nothing on this day yet.${can("calendar", "edit") ? "<br>Drag across the timeline to add something." : ""}</div>`;
-  return `<h4 class="dv-side-h">This day</h4>${all.map((b) => `<div class="dv-item dv-item-click dv-item-${b.kind === "tithing" ? "tithing" : b.kind === "standing" ? "standing" : b.cal}" data-open="${b.kind === "tithing" ? "t:" : b.kind === "standing" ? "s:" : "e:"}${esc(b.id)}" title="Click to open"${b.ev?.color ? ` style="border-left-color:${esc(b.ev.color)}"` : ""}><b>${esc(b.title)}</b>${b.kind === "tithing" && isPriority(b.win) ? `<span class="td-tag td-tag-note">🔒 Priority</span>` : ""}<span class="row-sub">${b.start == null ? "All day" : `${fmtClock(b.start)}–${fmtClock(b.end)}`}${b.kind === "tithing" ? ` · ${b.slots.filter((s) => signups[s.id]).length} booked` : ""}${peopleNames(b.ev?.people) ? ` · with ${esc(peopleNames(b.ev.people))}` : ""}</span></div>`).join("")}`;
+  return `<h4 class="dv-side-h">This day</h4>${all.map((b) => `<div class="dv-item dv-item-click dv-item-${b.kind === "tithing" ? "tithing" : b.kind === "standing" ? "standing" : b.kind === "activity" ? "activity" : b.cal}" data-open="${b.kind === "tithing" ? "t:" : b.kind === "standing" ? "s:" : b.kind === "activity" ? "a:" : "e:"}${esc(b.id)}" title="Click to open"${b.ev?.color ? ` style="border-left-color:${esc(b.ev.color)}"` : ""}><b>${esc(b.title)}</b>${b.kind === "tithing" && isPriority(b.win) ? `<span class="td-tag td-tag-note">🔒 Priority</span>` : ""}<span class="row-sub">${b.start == null ? "All day" : `${fmtClock(b.start)}–${fmtClock(b.end)}`}${b.kind === "tithing" ? ` · ${b.slots.filter((s) => signups[s.id]).length} booked` : ""}${peopleNames(b.ev?.people) ? ` · with ${esc(peopleNames(b.ev.people))}` : ""}</span></div>`).join("")}`;
 }
 function designateHtml(date) {
   const kinds = KINDS.filter(([k]) => k !== "tithing" || can("tithing", "edit"));
@@ -476,6 +496,7 @@ function wireSide(date, blocks, keep) {
   side.querySelectorAll("[data-open]").forEach((row) => row.addEventListener("click", () => {
     const [t, id] = [row.dataset.open.slice(0, 1), row.dataset.open.slice(2)];
     if (t === "s") return standingDialog(id);
+    if (t === "a") return openActivity(id);
     if (t === "t") { dvFocus = "t:" + id; dvSel = null; drawDay(); return; }
     const ev = events.find((x) => x.id === id);
     if (ev && ev.kind === "interviews") { dvFocus = "e:" + id; dvSel = null; drawDay(); return; }
@@ -706,6 +727,7 @@ function drawSchedule(pid, who) {
     if (dragJustHappened) { dragJustHappened = false; return; }
     const date = n.closest("[data-sv-date]").dataset.svDate, [t, id] = [n.dataset.block.slice(0, 1), n.dataset.block.slice(2)];
     if (t === "s") return standingDialog(id);
+    if (t === "a") return openActivity(id);
     if (t === "t") return openAt(date, "t:" + id);
     const ev = events.find((x) => x.id === id);
     if (ev && ev.kind === "interviews") return openAt(date, "e:" + id);

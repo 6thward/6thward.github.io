@@ -3105,3 +3105,8 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 .an-week.an-off { background: transparent; border-style: dashed; }
 .an-week-h { display: flex; align-items: baseline; gap: .45rem; margin-bottom: .3rem; } .an-week-h b { font-size: 1.02rem; white-space: nowrap; } .an-week-h .btn { white-space: nowrap; flex: none; } .an-week-h .btn { margin-left: auto; align-self: center; }
 .an-line { font-size: .92rem; line-height: 1.4; padding: .08rem 0; } .an-main { font-weight: 600; }
+/* activities + temple days on the calendar (2026-12-20): violet, so they read apart from ward meetings */
+.cal-event.ev-activity { background: var(--violet-soft); color: #3f3378; border-left: 3px solid var(--violet); }
+.list-row-activity { background: var(--violet-soft); border-radius: 8px; }
+.dv-activity { background: var(--violet-soft); border-color: #cfc5ec; color: #3f3378; cursor: pointer; }
+.dv-item-activity { border-left-color: var(--violet); }

@@ -3,10 +3,10 @@
 // before it (1–4, set on each activity; 3 unless changed), with no one having to retype it.
 //   activities/{id}  { org, title, date: "YYYY-MM-DD", time: "HH:MM" | "", place, note, weeks: 1–4, by, updatedMs }
 // Shown to anyone given the Activities page; the Sacrament page reads it for the program.
-import { db } from "./firebase-init.js?v=1797824990";
-import { ctx, can } from "./app.js?v=1797824990";
+import { db } from "./firebase-init.js?v=1797825414";
+import { ctx, can } from "./app.js?v=1797825414";
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, todayISO } from "./ui.js?v=1797824990";
+import { openModal, closeModal, toast, esc, fmtTime, todayISO } from "./ui.js?v=1797825414";
 
 const ORGS = ["Ward", "Relief Society", "Elders Quorum", "Young Women", "Young Men", "Primary", "Sunday School", "Stake"];
 const DEFAULT_WEEKS = 3;
@@ -28,8 +28,13 @@ export function watchActivities() {
     list = qs.docs.map((d) => ({ id: d.id, ...d.data() })).filter((a) => a.title && /^\d{4}-\d{2}-\d{2}$/.test(a.date || ""))
       .sort((a, b) => a.date.localeCompare(b.date) || (a.time || "").localeCompare(b.time || "") || a.title.localeCompare(b.title));
     if (started) render();
+    watchers.forEach((fn) => { try { fn(); } catch (e) { console.warn("[activities] watcher", e); } });
   }, () => {});
 }
+// For the Calendar (2026-12-20): activities and temple days show there too, straight from this list.
+const watchers = [];
+export const onActivitiesChange = (fn) => { watchers.push(fn); };
+export const allActivities = () => list.map((a) => ({ id: a.id, date: a.date, time: a.time || "", org: a.org || "", title: a.title, place: a.place || "", note: a.note || "", feature: a.feature || "" }));
 // first Sunday whose program carries the activity: it prints on the last N Sundays up to the activity
 // (N = weeks; a Saturday activity set to 2 prints on the two Sundays before it)
 const firstSunday = (a) => addDays(addDays(a.date, -dOf(a.date).getDay()), -7 * (weeksOf(a) - 1));

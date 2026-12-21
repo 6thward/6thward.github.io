@@ -255,7 +255,7 @@ service cloud.firestore {
     // ---- Activities (2026-12-20): each organization lists its coming activities; the Sacrament page reads
     // them for the back of the printed program
     match /activities/{id} {
-      allow read: if canView('activities') || canView('sacrament');
+      allow read: if canView('activities') || canView('sacrament') || canView('calendar'); // the Calendar shows them too (2026-12-20)
       allow write: if canEdit('activities') || canEdit('sacrament');
     }
 
