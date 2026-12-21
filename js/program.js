@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797828407";
+import { db } from "./firebase-init.js?v=1797829030";
 import { doc, getDoc, setDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797828407";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797828407";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797829030";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797829030";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -579,11 +579,16 @@ function backPage({ ann, acts, weeks, council, mainBox = "", youth = [] }) {
   // (Jordan picked the combined, tagged layout 2026-12-20). The Youth keep their own box — more will go in it.
   const tagOf = { "Relief Society": "RS", "Elders Quorum": "EQ", "Primary": "Primary" };
   const taggedLines = ANN_ORGS.filter((o) => tagOf[o]).flatMap((o) => youth.filter((y) => y.org === o).map((y) => `<div><span class="bk-tag">${tagOf[o]}</span>${esc(y.text)}</div>`)).join("");
-  if (ann.length || mainBox || taggedLines) parts.push(sec("Announcements", "", `${mainBox}${ann.length ? `<div class="bk-ann">${ann.map((l) => `<div>${esc(l)}</div>`).join("")}</div>` : ""}${taggedLines ? `<div class="bk-ann bk-tagged">${taggedLines}</div>` : ""}`));
+  // Two headings (wireframe 1, Jordan 2026-12-20): "Announcements" — the plain ones, as bullets — then
+  // "On the Calendar" — the things with a date, the date in a column on the left (was "Coming Up").
+  const actTag = (o) => tagOf[o] || (/young women/i.test(o) ? "YW" : /young men/i.test(o) ? "YM" : "");
+  const calRows = acts.map((a) => { const t = actTag(a.org || ""), org = !t && a.org && a.org !== "Ward" ? a.org : "";
+    return `<div class="bk-cal"><div class="bk-cal-d">${esc(day(a.date))}${a.time ? `<span>${esc(fmtTime(a.time))}</span>` : ""}</div><div class="bk-cal-w">${t ? `<span class="bk-tag">${t}</span>` : ""}<b>${esc(a.title)}</b>${org || a.place || a.note ? `<span>${esc([org, a.place, a.note].filter(Boolean).join(" · "))}</span>` : ""}</div></div>`; }).join("");
+  const notices = `${ann.length ? `<div class="bk-ann">${ann.map((l) => `<div>${esc(l)}</div>`).join("")}</div>` : ""}${taggedLines ? `<div class="bk-ann bk-tagged">${taggedLines}</div>` : ""}`;
+  if (mainBox || notices) parts.push(sec("Announcements", "", mainBox + notices));
+  if (calRows) parts.push(sec("On the Calendar", "", calRows));
   const youthLines = youth.filter((y) => y.org === "Youth");
   if (youthLines.length) parts.push(`<div class="bk-s bk-orgs"><div class="bk-org"><div class="bk-org-h">Youth</div><div class="bk-ann">${youthLines.map((y) => `<div>${esc(y.text)}</div>`).join("")}</div></div></div>`);
-  if (acts.length) parts.push(sec("Coming Up", "", acts.map((a) => `<div class="bk-act"><div class="bk-act-d">${esc(day(a.date))}${a.time ? `<span>${esc(fmtTime(a.time))}</span>` : ""}</div>
-      <div class="bk-act-w"><b>${esc(a.title)}</b><span>${esc([a.org, a.place, a.note].filter(Boolean).join(" · "))}</span></div></div>`).join("")));
   const withDays = weeks.filter((w) => w.days.length);
   if (withDays.length) {
     // one running paragraph — "Jan 17 Name, Name · Jan 18 Name · …" — not a row for each day: a full week of
@@ -815,6 +820,11 @@ export function buildProgramHtml(ctx, opts = {}) {
   .bk-org:last-child { margin-bottom: 0; }
   .bk-org-h { font-variant: small-caps; font-weight: 700; font-size: 10.5pt; letter-spacing: .06em; margin-bottom: .025in; }
   .bk-org .bk-ann div { font-size: 9.5pt; }
+  .bk-cal { display: flex; gap: .1in; font-size: 10pt; line-height: 1.3; padding-bottom: .065in; }
+  .bk-cal-d { flex: 0 0 .8in; font-size: 9pt; font-weight: 700; }
+  .bk-cal-d span { display: block; font-weight: 400; color: #444; }
+  .bk-cal-w { flex: 1; min-width: 0; }
+  .bk-cal-w > span:not(.bk-tag) { display: block; font-size: 9pt; color: #444; }
   .bk-act { display: flex; gap: .14in; font-size: 10pt; line-height: 1.3; padding-bottom: .07in; }
   .bk-act-d { flex: 0 0 .98in; font-size: 9.5pt; color: #222; }
   .bk-act-d span { display: block; font-size: 9pt; color: #444; }
