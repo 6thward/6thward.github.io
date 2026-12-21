@@ -3,11 +3,11 @@
 // before it (1–4, set on each activity; 2 unless changed), with no one having to retype it.
 //   activities/{id}  { org, title, date: "YYYY-MM-DD", time: "HH:MM" | "", place, note, weeks: 1–4, by, updatedMs }
 // Shown to anyone given the Activities page; the Sacrament page reads it for the program.
-import { db } from "./firebase-init.js?v=1797833204";
-import { ctx, can } from "./app.js?v=1797833204";
+import { db } from "./firebase-init.js?v=1797833538";
+import { ctx, can } from "./app.js?v=1797833538";
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797833204";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797833204";
+import { openModal, closeModal, toast, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797833538";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797833538";
 
 const ORGS = ["Ward", "Relief Society", "Elders Quorum", "Young Women", "Young Men", "Primary", "Sunday School", "Stake"];
 const DEFAULT_WEEKS = 2; // most activities show about two weeks out (Jordan, 2026-12-20; was 3)
@@ -24,7 +24,7 @@ const addDays = (iso, n) => { const d = dOf(iso); d.setDate(d.getDate() + n); re
 // organization's activity about two weeks out; a ward activity and a ward temple day about two months out.
 export const LONG_WEEKS = 8;
 export const defaultWeeks = (org, feature) => (feature === "temple" || !org || org === "Ward" ? LONG_WEEKS : DEFAULT_WEEKS);
-const weeksOf = (a) => (Number(a.weeks) >= 1 && Number(a.weeks) <= 8 ? Number(a.weeks) : defaultWeeks(a.org, a.feature));
+const weeksOf = (a) => (Number(a.weeks) >= 1 && Number(a.weeks) <= 26 ? Number(a.weeks) : defaultWeeks(a.org, a.feature)); // the form's "Start showing" date sets it
 const longDay = (iso) => dOf(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 
 export function watchActivities() {
