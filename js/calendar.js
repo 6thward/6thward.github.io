@@ -2,16 +2,16 @@
 // 2026-10-11 — events belong to the Ward calendar or the Bishop's calendar (cal: "ward" | "bishop").
 // Bishop's events block tithing-declaration sign-up times they overlap (tithing/{token}.busy), and
 // tithing availability + booked appointments show here as calendar items of their own.
-import { db } from "./firebase-init.js?v=1797837690";
-import { ctx, hasRole, can, goTab } from "./app.js?v=1797837690";
+import { db } from "./firebase-init.js?v=1797837873";
+import { ctx, hasRole, can, goTab } from "./app.js?v=1797837873";
 import {
   collection, onSnapshot, addDoc, updateDoc, deleteDoc, doc, setDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { slotsOf, slotMap, busyFromEvents, sameBusy, fmtClock, parseSlotId, offList, isPriority, PRIORITY_TEXT, slotId } from "./tithing-shared.js?v=1797837690";
-import { watchBishopCal, bishopCalConfig, standingEvents, WEEKDAYS } from "./bishop-cal.js?v=1797837690";
-import { openCouncilDate } from "./council.js?v=1797837690";
-import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797837690";
-import { openModal, closeModal, toast, esc, fmtDate, fmtTime, todayISO } from "./ui.js?v=1797837690";
+import { slotsOf, slotMap, busyFromEvents, sameBusy, fmtClock, parseSlotId, offList, isPriority, PRIORITY_TEXT, slotId } from "./tithing-shared.js?v=1797837873";
+import { watchBishopCal, bishopCalConfig, standingEvents, WEEKDAYS } from "./bishop-cal.js?v=1797837873";
+import { openCouncilDate } from "./council.js?v=1797837873";
+import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797837873";
+import { openModal, closeModal, toast, esc, fmtDate, fmtTime, todayISO } from "./ui.js?v=1797837873";
 
 let events = [];
 let users = []; // app users, for the People picker on an event (2026-10-19)
@@ -138,7 +138,7 @@ function activityItems(dates) {
 function openActivity(id) {
   const a = allActivities().find((x) => x.id === id);
   if (!a) return;
-  if (can("activities") || can("sacrament")) { closeModal(); goTab(a.feature === "temple" && can("activities") ? "templedays" : "announcements"); return; } // activities live on the Announcements & Activities page
+  if (can("activities") || can("sacrament")) { closeModal(); goTab("announcements"); return; } // activities live on the Announcements & Activities page
   toast([a.title, fmtDate(a.date) + (a.time ? " " + fmtTime(a.time) : ""), a.place, a.note].filter(Boolean).join(" · "));
 }
 const showIt = (e) => calView === "all" || calOf(e) === calView;
