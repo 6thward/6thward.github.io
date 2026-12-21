@@ -9,12 +9,12 @@
 //     listed at the foot of the page so it can be changed.
 // Shown to anyone with the Sacrament Mtg page or the Activities page. A leader with only the Activities page adds
 // and changes their own organization's; the people who run the program, anyone's.
-import { can, ctx } from "./app.js?v=1797836899";
-import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO, sessionSpan, sessionLabels } from "./ui.js?v=1797836899";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797836899";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797836899";
-import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797836899";
-import { orgColor } from "./org-colors.js?v=1797836899";
+import { can, ctx } from "./app.js?v=1797837155";
+import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO, sessionSpan, sessionLabels } from "./ui.js?v=1797837155";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797837155";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797837155";
+import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797837155";
+import { orgColor } from "./org-colors.js?v=1797837155";
 
 const ORG_SHORT = {}; // organization names are spelled out on the pills (Jordan, 2026-12-20; were RS / EQ / YW / YM)
 const WHO_CLS = { Main: "w-main", Ward: "w-ward" };
@@ -99,7 +99,7 @@ function render() {
           : a.until ? `${CAL}<b>${esc(wd)}s</b>${timeHtml(a.time)}<span class="an-rep">${esc(md(a.date))} – ${esc(md(a.until))}</span>` : `${CAL}<b>${esc(dayOf(a.date))}</b>${timeHtml(a.time)}`,
         temple: a.feature === "temple", cells: cellsFor("act", a.id, runs, a.feature === "temple"), more: a.end > addDaysISO(strip[STRIP - 1], 6) ? `→ ${esc(md(a.end))}` : "", anyMain: strip.some((d) => runs(d) && isMain("act", a.id, d)) }; }),
     ...running.map((a) => { const runs = (d) => a.from <= d && d <= a.to;
-      return { plain: true, starts: a.from, ends: a.to, dkey: a.to, key: a.from < first ? first : a.from, key2: a.to, ok: mine(a.org, orgs), attr: `data-ann="${esc(a.id)}"`, org: a.org, text: a.text, sub: "", subtext: a.sub || "", feat: "",
+      return { plain: true, starts: a.from, ends: a.to, dkey: a.to, key: a.from < first ? first : a.from, key2: a.to, ok: mine(a.org, orgs), attr: `data-ann="${esc(a.id)}"`, org: a.org, text: a.text, sub: "", subtext: a.sub || "", feat: a.banner ? "banner" : "",
         when: `<span class="an-nodate an-until" title="An announcement, not an activity: it shows from ${esc(md(a.from))} until ${esc(md(a.to))}">until ${esc(md(a.to))}</span><span class="an-nodate an-dash" title="An announcement — it has no date of its own">—</span>`, cells: cellsFor("ann", a.id, runs), more: a.to > strip[STRIP - 1] ? `→ ${esc(md(a.to))}` : "", anyMain: strip.some((d) => runs(d) && isMain("ann", a.id, d)) }; }),
     ...legacy.flatMap((x) => x.lines.map((l) => ({ plain: true, starts: x.date, ends: x.date, dkey: x.date, key: x.date, key2: x.date, ok: orgs.includes("Ward"), attr: `data-legacy="${x.date}"`, org: "Ward", text: l, sub: "this Sunday only", feat: "", when: `<span class="an-nodate an-until">until ${esc(md(x.date))}</span><span class="an-nodate an-dash">—</span>`,
       cells: strip.map((d) => (d !== x.date ? GONE : `<span class="on">✓</span>`)).join(""), more: "", anyMain: false }))),

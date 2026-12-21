@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797836899";
+import { db } from "./firebase-init.js?v=1797837155";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1797836899";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797836899";
+import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1797837155";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797837155";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -217,7 +217,8 @@ export const annOrgsAllowed = (sacEdit, actEdit, organization) => (sacEdit ? [AN
 // As the main item the subtext is the smaller line under the title; in the list it follows the title after a dash.
 export const annLine = (a) => (a.sub ? `${a.text} — ${a.sub}` : a.text);
 export const cleanYouth = (raw) => (Array.isArray(raw) ? raw : []).filter((a) => a && a.text && /^\d{4}-\d{2}-\d{2}$/.test(a.from || "") && /^\d{4}-\d{2}-\d{2}$/.test(a.to || ""))
-  .map((a) => ({ id: a.id || "", org: a.org === ANN_WARD || ANN_ORGS.includes(a.org) ? a.org : "Youth", text: String(a.text), sub: String(a.sub || a.main?.note || "").trim(), from: a.from, to: a.to, main: cleanTag(a), box: a.box !== false })); // box: a youth one prints in the Youth box (false = with the general announcements)
+  .map((a) => ({ id: a.id || "", org: a.org === ANN_WARD || ANN_ORGS.includes(a.org) ? a.org : "Youth", text: String(a.text), sub: String(a.sub || a.main?.note || "").trim(), from: a.from, to: a.to, main: cleanTag(a), box: a.box !== false,
+    banner: a.banner === true, bannerOn: Array.isArray(a.bannerOn) ? a.bannerOn.filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d)) : [] })); // banner: featured at the top of the back page (Jordan, 2026-12-21) // box: a youth one prints in the Youth box (false = with the general announcements)
 // "Main" is a tag on an announcement (Jordan, 2026-12-20), not a separate kind: main { on, from, to, front, back, note }.
 // Empty from / to = every Sunday the announcement runs; the dates are kept inside its run.
 function cleanTag(a) {
@@ -348,13 +349,13 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
             <label class="ma-check ya-wide2" id="ya-repeat-row"><input type="checkbox" id="ya-repeat" ${act?.until ? "checked" : ""}> <span>It repeats every week</span></label>
             <label class="field ya-wide2${act?.until ? "" : " hidden"}" id="ya-until-row"><span>Through — its last day</span><input id="ya-until" type="date" value="${esc(act && !rerun && act.until ? act.until : "")}"></label>
             ${canMain ? `<input type="hidden" id="ya-feature" value="${esc(act?.feature || "")}">
-            <label class="ma-check ya-wide2" id="ya-banner-row"><input type="checkbox" id="ya-banner" ${act?.feature === "activity" ? "checked" : ""}> <span>Feature as banner on the program</span></label>
-            <div class="ya-wide2 ya-bweeks hidden" id="ya-bweeks"></div>
             <label class="ma-check ya-wide2 hidden" id="ya-temple-row"><input type="checkbox" id="ya-temple" ${act?.feature === "temple" ? "checked" : ""}> <span>Ward temple day — prints in the temple box</span></label>` : ""}
           </div>
         </div>
       </div>
 
+      ${canMain ? `<div class="ma-wide ya-banner-box"><label class="ma-check" id="ya-banner-row"><input type="checkbox" id="ya-banner" ${act?.feature === "activity" || a?.banner ? "checked" : ""}> <span>Feature as banner on the program</span></label>
+        <div class="ya-bweeks hidden" id="ya-bweeks"></div></div>` : ""}
       <label class="field"><span>Start showing on the program</span><input id="ya-from" type="date" value="${esc(from0)}"></label>
       <label class="field"><span>Show until</span><input id="ya-to" type="date" value="${esc(to0)}"></label>
       <div class="ma-wide row-sub" id="ya-count" style="margin-top:-.3rem"></div>
@@ -409,21 +410,23 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
   // "On the Calendar"; a tick features it as the banner; and one named "… temple day" is taken to be the ward temple day
   // (its box, with the temple drawing) — that tick can be taken off. The hidden box carries the result.
   // which Sundays the banner shows (Jordan, 2026-12-20): every Sunday it prints, or just the ones picked — never past the activity
-  let bannerAll = !(act && !rerun && act.bannerOn?.length); const bannerSet = new Set(act && !rerun ? act.bannerOn || [] : []);
-  const printSundays = () => { const out = []; if (!dateEl.value || !fromEl.value) return out;
+  const was0 = rerun ? null : act || a; // the one being changed, an activity or a plain announcement
+  let bannerAll = !was0?.bannerOn?.length; const bannerSet = new Set(was0?.bannerOn || []);
+  const lastShown = () => (isDated() ? lastDay() : toEl.value); // the last day it prints: the activity's day, or "Show until"
+  const printSundays = () => { const out = []; if (!fromEl.value || !lastShown()) return out;
     const today0 = iso(new Date()); // Sundays already gone are not offered
-    for (let d = sunBefore(fromEl.value), n = 0; d <= lastDay() && n < 26; d = plus(d, 7), n++) if (d >= today0) out.push(d); return out; };
-  const isFull = (d) => bannerCounter(d, act?.id || "").length >= BANNER_MAX; // that Sunday already has three other banners
+    for (let d = sunBefore(fromEl.value), n = 0; d <= lastShown() && n < 26; d = plus(d, 7), n++) if (d >= today0) out.push(d); return out; };
+  const isFull = (d) => bannerCounter(d, was?.id || "").length >= BANNER_MAX; // that Sunday already has three other banners
   const drawBanner = () => { const box = $("#ya-bweeks"); if (!box) return;
-    const on = $("#ya-banner").checked && !$("#ya-banner").disabled && isDated(), suns = printSundays();
+    const on = $("#ya-banner").checked && !$("#ya-banner").disabled, suns = printSundays();
     box.classList.toggle("hidden", !on || !suns.length); if (!on) return;
     const md2 = (d) => dOf(d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
     const fullDays = suns.filter(isFull), list2 = (l) => (l.length > 1 ? `${l.slice(0, -1).join(", ")} and ${l[l.length - 1]}` : l[0] || "");
-    const names = [...new Set(fullDays.flatMap((d) => bannerCounter(d, act?.id || "")))];
+    const names = [...new Set(fullDays.flatMap((d) => bannerCounter(d, was?.id || "")))];
     box.innerHTML = `<span class="ya-bweeks-l">Banner on</span><button type="button" class="chip${bannerAll ? " active" : ""}" data-ball>Every Sunday</button>${suns.map((d) => (isFull(d)
       ? `<button type="button" class="chip ya-bfull" disabled title="This Sunday already has ${BANNER_MAX} banners">${esc(md2(d))}</button>`
       : `<button type="button" class="chip${!bannerAll && bannerSet.has(d) ? " active" : ""}" data-bday="${d}">${esc(md2(d))}</button>`)).join("")}${fullDays.length
-      ? `<div class="ya-bwarn"><b>${esc(list2(fullDays.map(md2)))} already ${fullDays.length > 1 ? "have" : "has"} ${BANNER_MAX} banners</b> (${esc(names.join(", "))}). This one will print as a normal calendar line ${fullDays.length === suns.length ? "every Sunday" : fullDays.length > 1 ? "on those Sundays" : "that Sunday"}.</div>` : ""}`;
+      ? `<div class="ya-bwarn"><b>${esc(list2(fullDays.map(md2)))} already ${fullDays.length > 1 ? "have" : "has"} ${BANNER_MAX} banners</b> (${esc(names.join(", "))}). This one will print as a normal line ${fullDays.length === suns.length ? "every Sunday" : fullDays.length > 1 ? "on those Sundays" : "that Sunday"}.</div>` : ""}`;
     box.querySelector("[data-ball]").addEventListener("click", () => { bannerAll = true; bannerSet.clear(); drawBanner(); });
     box.querySelectorAll("[data-bday]").forEach((b) => b.addEventListener("click", () => { const d = b.dataset.bday;
       bannerAll = false; if (bannerSet.has(d)) bannerSet.delete(d); else bannerSet.add(d);
@@ -434,9 +437,11 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
     const title = $("#ya-text").value, named = /temple\s*day/i.test(title), tEl = $("#ya-temple"), bEl = $("#ya-banner");
     if (!templeTouched) tEl.checked = named;
     $("#ya-temple-row").classList.toggle("hidden", !(tEl.checked || /temple/i.test(title)));
-    bEl.disabled = tEl.checked; if (tEl.checked) bEl.checked = false; // the temple box is its own highlight
-    const was0 = $("#ya-feature").value; $("#ya-feature").value = tEl.checked ? "temple" : bEl.checked ? "activity" : "";
-    if ($("#ya-feature").value === "temple" && was0 !== "temple" && !$("#ya-place").value.trim()) $("#ya-place").value = "St. George Temple"; };
+    const temple = tEl.checked && !$("#ya-nodate").checked; // a temple day needs a day
+    bEl.disabled = temple; if (temple) bEl.checked = false; // the temple box is its own highlight
+    const f0 = $("#ya-feature").value; $("#ya-feature").value = temple ? "temple" : bEl.checked ? "activity" : "";
+    if ($("#ya-feature").value === "temple" && f0 !== "temple" && !$("#ya-place").value.trim()) $("#ya-place").value = "St. George Temple"; };
+  $("#ya-nodate").addEventListener("change", () => { setFeature(); sync(); });
   $("#ya-temple")?.addEventListener("change", () => { templeTouched = true; setFeature(); sync(); });
   $("#ya-banner")?.addEventListener("change", () => { setFeature(); sync(); });
   $("#ya-text").addEventListener("input", () => { setFeature(); sync(); });
@@ -458,6 +463,12 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
     showCur();
   }
   sync();
+  // the Sundays it is a banner: none listed = every Sunday it prints; a Sunday that already has three is left out;
+  // when every one of its Sundays is full it is not a banner at all
+  const bannerPick = (ticked) => { if (!ticked) return { on: false, days: [] };
+    const all = printSundays(), open = all.filter((d) => !isFull(d)), anyFull = open.length < all.length;
+    const days = bannerAll ? (anyFull ? open : []) : [...bannerSet].filter((d) => open.includes(d)).sort();
+    return { on: !(anyFull && !days.length), days }; };
   const fail = (err) => toast(err.code === "permission-denied" ? "You can only add things for your own organization" : "Couldn't save: " + (err.code || err.message));
   const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
   $("#ya-text").focus();
@@ -485,10 +496,7 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
           rec.until = u;
         }
         if (canMain) { rec.feature = $("#ya-feature").value || "";
-          // the Sundays it is a banner: none listed = every Sunday it prints; a Sunday that already has three is left out
-          const open = printSundays().filter((d) => !isFull(d)), anyFull = open.length < printSundays().length;
-          rec.bannerOn = rec.feature !== "activity" ? [] : bannerAll ? (anyFull ? open : []) : [...bannerSet].filter((d) => open.includes(d)).sort();
-          if (rec.feature === "activity" && anyFull && !rec.bannerOn.length) rec.feature = ""; } // every Sunday is full: a normal line
+          const b = bannerPick(rec.feature === "activity"); rec.bannerOn = b.days; if (rec.feature === "activity" && !b.on) rec.feature = ""; }
         const ref = doc(db, "activities", act?.id || newId());
         if (act && !canMain) await updateDoc(ref, rec); // a leader: how it shows (banner / temple box) stays as the bishopric set it
         else await setDoc(ref, canMain ? rec : { ...rec, feature: "" });
@@ -500,6 +508,7 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
         if (!rec.from || !rec.to) return toast("Pick when to start showing it and when to show it until");
         if (rec.to < rec.from) return toast("“Show until” is before “Start showing”");
         if (YOUTH_ORGS.includes(org)) rec.box = $("#ya-box").checked;
+        if (canMain) { const b = bannerPick($("#ya-banner").checked); rec.banner = b.on; rec.bannerOn = b.days; } // a plain announcement can be a banner too
         // The main item is picked on the table now (a star under the Sunday), not here (Jordan, 2026-12-20). One that was
         // ticked as main before keeps that, with its second line, until the stars say otherwise.
         if (a?.main) rec.main = { on: true, from: a.main.whole ? "" : a.main.from, to: a.main.whole ? "" : a.main.to, front: a.main.front, back: a.main.back, note: rec.sub };
@@ -823,7 +832,7 @@ const annLines = (m) => ((m?.items || []).find((it) => it.kind === "announcement
 // A line drawing of the St. George Temple's east front (drawn for this app from a photograph; Jordan picked this
 // one of five, 2026-12-20): stepped battlements, arched and round windows, the two staircases, the three-stage tower.
 const TEMPLE_SVG = `<svg class="bk-temple-i" viewBox="0 0 100 118" fill="none" stroke="#111" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 114h92"/><path d="M12 114l4-60h22M62 54h22l4 60"/><path d="M16 54v-4h3v4"/><path d="M22.5 54v-4h3v4"/><path d="M29 54v-4h3v4"/><path d="M35 54v-4h3v4"/><path d="M62 54v-4h3v4"/><path d="M68.5 54v-4h3v4"/><path d="M75 54v-4h3v4"/><path d="M81 54v-4h3v4"/><path d="M38 114V54M62 114V54M38 54h24"/><path d="M15 80h70M16.5 58h21.5M62 58h21.5"/><circle cx="22.5" cy="62.5" r="1.8"/><circle cx="31.5" cy="62.5" r="1.8"/><circle cx="68.5" cy="62.5" r="1.8"/><circle cx="77.5" cy="62.5" r="1.8"/><path d="M20.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M29.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M66.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M75.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M46.5 77V61.5a3.5 3.5 0 0 1 7 0V77z"/><path d="M50 58.5V77M46.5 68h7"/><path d="M46.5 104V87.5a3.5 3.5 0 0 1 7 0V104z"/><path d="M50 84.5V104M46.5 94h7"/><path d="M19.8 98V88.2a2.2 2.2 0 0 1 4.4 0V98z"/><path d="M75.8 98V88.2a2.2 2.2 0 0 1 4.4 0V98z"/><circle cx="31.5" cy="86" r="1.8"/><circle cx="68.5" cy="86" r="1.8"/><path d="M28.8 104V94.7a2.7 2.7 0 0 1 5.4 0V104z"/><path d="M65.8 104V94.7a2.7 2.7 0 0 1 5.4 0V104z"/><path d="M28 104h7l4 10H21zM24.5 109h13M65 104h7l7 10H61zM62.5 109h13"/><path d="M44 114v-4a6 3 0 0 1 12 0v4"/><path d="M38 54V37h24v17"/><path d="M36 37h28"/><path d="M41 52V43.5a2.5 2.5 0 0 1 5 0V52z"/><path d="M47.5 52V43.5a2.5 2.5 0 0 1 5 0V52z"/><path d="M54 52V43.5a2.5 2.5 0 0 1 5 0V52z"/><path d="M39 37v-4h22v4M39 35h22M43 33v4M47 33v4M53 33v4M57 33v4"/><path d="M43 33V20h14v13"/><path d="M41 20h18"/><path d="M47 33V20M53 33V20"/><path d="M44.5 29v-4M49 29v-4h2v4M55.5 29v-4"/><path d="M46 20v-8h8v8"/><path d="M45 12h10"/><path d="M46 12a4 5 0 0 1 8 0"/><path d="M50 7V1.5"/><circle cx="50" cy="2.2" r="1" fill="#111" stroke="none"/></svg>`;
-function backPage({ ann, acts, weeks, council, mainBox = "", youth = [] }) {
+function backPage({ ann, acts, weeks, council, mainBox = "", youth = [], annBanners = [] }) {
   const sec = (title, sub, body) => `<div class="bk-s${title === "Ward Council" ? " bk-s-council" : ""}"><div class="bk-h"><span>${esc(title)}</span></div>${sub ? `<div class="bk-sub">${esc(sub)}</div>` : ""}${body}</div>`;
   const day = (iso) => dOf(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
   const parts = [];
@@ -833,14 +842,17 @@ function backPage({ ann, acts, weeks, council, mainBox = "", youth = [] }) {
     : dOf(a.date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }) + (a.time ? " · " + fmtTime(a.time) : ""));
   // Up to three banners (Jordan, 2026-12-21; the soonest first): one is the full-width banner; two sit side by side; with
   // three the first is the full-width one with its extra line and the second and third are squares under it without theirs.
-  const banners = acts.filter((a) => a.feature === "activity").slice(0, BANNER_MAX), banner = banners[0], temple = acts.find((a) => a.feature === "temple");
+  // An announcement with no date can be a banner too: it ranks by the day it stops showing.
+  const actBanners = acts.filter((a) => a.feature === "activity");
+  const banners = [...actBanners.map((a) => ({ ...a, bkey: a.date })), ...annBanners.map((b) => ({ ann: true, org: b.org, title: b.title, note: b.sub || "", place: "", bkey: b.to }))]
+    .sort((x, y) => x.bkey.localeCompare(y.bkey)).slice(0, BANNER_MAX), banner = banners[0], temple = acts.find((a) => a.feature === "temple");
   const whenShort = (a) => (a.sessions?.length ? sessionSpan(a.sessions, true) : dOf(a.date).toLocaleDateString("en-US", { weekday: "short", month: "long", day: "numeric" }) + (a.time ? " · " + fmtTime(a.time) : ""));
-  const kicker = (a) => (a.org && a.org !== "Ward" ? a.org : "Ward Activity");
-  const bigBan = (a) => `<div class="bk-ban"><div class="bk-ban-k">${esc(kicker(a))}</div><div class="bk-ban-t">${esc(a.title)}</div><div class="bk-ban-w">${esc(when(a))}</div>${a.place || a.note ? `<div class="bk-ban-n">${esc([a.place, a.note].filter(Boolean).join(" · "))}</div>` : ""}</div>`;
-  const square = (a, extra) => `<div class="bk-ban"><div class="bk-ban-k">${esc(kicker(a))}</div><div class="bk-ban-t">${esc(a.title)}</div><div class="bk-ban-w">${esc(whenShort(a))}</div>${extra && a.place ? `<div class="bk-ban-n">${esc(a.place)}</div>` : ""}</div>`;
+  const kicker = (a) => (a.org && a.org !== "Ward" ? a.org : a.ann ? "Announcement" : "Ward Activity");
+  const bigBan = (a) => `<div class="bk-ban"><div class="bk-ban-k">${esc(kicker(a))}</div><div class="bk-ban-t">${esc(a.title)}</div>${a.ann ? "" : `<div class="bk-ban-w">${esc(when(a))}</div>`}${a.place || a.note ? `<div class="bk-ban-n">${esc([a.place, a.note].filter(Boolean).join(" · "))}</div>` : ""}</div>`;
+  const square = (a, extra) => `<div class="bk-ban"><div class="bk-ban-k">${esc(kicker(a))}</div><div class="bk-ban-t">${esc(a.title)}</div>${a.ann ? "" : `<div class="bk-ban-w">${esc(whenShort(a))}</div>`}${extra && (a.place || (a.ann && a.note)) ? `<div class="bk-ban-n">${esc(a.place || a.note)}</div>` : ""}</div>`;
   const bannerHtml = banners.length === 1 ? bigBan(banner) : banners.length === 2 ? `<div class="bk-ban2">${banners.map((a) => square(a, true)).join("")}</div>`
     : banners.length === 3 ? `${bigBan(banner)}<div class="bk-ban2">${banners.slice(1).map((a) => square(a, false)).join("")}</div>` : "";
-  acts = acts.filter((a) => (!banners.includes(a) && a !== temple) || a.inWindow); // highlighted on top, and still listed under On the Calendar for the Sundays it would normally print (Jordan, 2026-12-20)
+  acts = acts.filter((a) => (!actBanners.includes(a) && a !== temple) || a.inWindow); // highlighted on top, and still listed under On the Calendar for the Sundays it would normally print (Jordan, 2026-12-20)
   if (banner || temple) parts.push(`<div class="bk-s bk-feat">
       ${bannerHtml}
       ${temple ? `<div class="bk-temple">${TEMPLE_SVG}<div class="bk-temple-x"><div class="bk-temple-h">${esc(temple.title || "Ward Temple Day")}</div><div class="bk-temple-w">${esc(when(temple))}</div>${temple.place || temple.note ? `<div class="bk-temple-n">${esc([temple.place, temple.note].filter(Boolean).join(" · "))}</div>` : ""}</div></div>` : ""}
@@ -975,6 +987,7 @@ export function buildProgramHtml(ctx, opts = {}) {
     ann: o.backAnn === true ? wardLines.filter((l) => !boxed.has(l)) : [],
     youth: o.backYouth === true ? cleanYouth(ctx.youth) : [],
     acts: o.backAct === true ? (ctx.activities || []) : [],
+    annBanners: o.backAnn === true ? (ctx.bannerAnn || []) : [],
     weeks: o.birthdays === true ? (ctx.birthdays || []) : [],
     council: o.backCouncil === true ? (ctx.council || []) : [],
   });
