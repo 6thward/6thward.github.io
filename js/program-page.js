@@ -2,12 +2,12 @@
 // front and back as they will print, built from the plan, the announcements, the activities and the birthdays.
 // "Next" = the coming Sunday that has a sacrament meeting; on a Sunday it becomes the following one at 2:00 pm.
 // Rides on the Sacrament Mtg page's access.
-import { goTab, can } from "./app.js?v=1797826652";
-import { esc, comingSundayISO, closeModal } from "./ui.js?v=1797826652";
-import { programCtx, sundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797826652";
-import { buildProgramHtml, openProgramDialog, programSettings, DEFAULT_OPTS, mainAnnDialog } from "./program.js?v=1797826652";
-import { editSundayAnnouncements } from "./announcements.js?v=1797826652";
-import { addActivity, comingActivities, onActivitiesChange } from "./activities.js?v=1797826652";
+import { goTab, can } from "./app.js?v=1797826897";
+import { esc, comingSundayISO, closeModal } from "./ui.js?v=1797826897";
+import { programCtx, sundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797826897";
+import { buildProgramHtml, openProgramDialog, programSettings, DEFAULT_OPTS, mainAnnDialog, youthAnnDialog } from "./program.js?v=1797826897";
+import { editSundayAnnouncements } from "./announcements.js?v=1797826897";
+import { addActivity, comingActivities, onActivitiesChange } from "./activities.js?v=1797826897";
 
 let started = false, offset = 0; // offset: Sundays forward or back from the next program
 const dOf = (iso) => new Date(iso + "T12:00:00");
@@ -40,7 +40,7 @@ function render() {
   const info = sundayAnnouncements(date), ctx = programCtx(date);
   const long = dOf(date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
   const opts = { ...DEFAULT_OPTS, ...programSettings.opts };
-  const hasBack = opts.backAnn || opts.backAct || opts.birthdays || opts.backCouncil;
+  const hasBack = opts.backAnn || opts.backAct || opts.birthdays || opts.backCouncil || opts.backYouth;
   const edSac = can("sacrament", "edit"), edAct = edSac || can("activities", "edit");
   // the Sacrament Mtg page, at this Sunday's card
   const openPlan = () => { goTab("sacrament"); setTimeout(() => document.querySelector(`#sunday-list [data-date="${date}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 80); };
@@ -58,7 +58,8 @@ function render() {
     ${!info.noMeeting && (edSac || edAct) ? `<div class="pp-tools">
         <span class="row-sub">To change what's on it:</span>
         ${edSac ? `<button type="button" class="btn btn-sm" id="pp-plan2" title="Speakers, hymns, prayers and the rest of this Sunday's plan">✎ Open the Sacrament Mtg page</button>
-        <button type="button" class="btn btn-sm" id="pp-add-ann">+ Add announcement</button>` : ""}
+        <button type="button" class="btn btn-sm" id="pp-add-ann">+ Add announcement</button>
+        <button type="button" class="btn btn-sm" id="pp-add-youth">+ Add youth announcement</button>` : ""}
         ${edAct ? `<button type="button" class="btn btn-sm" id="pp-add-act">+ Add an activity</button>` : ""}
         ${edSac ? `<button type="button" class="btn btn-sm" id="pp-add-main">+ Add Main Announcement</button>` : ""}
       </div>` : ""}
@@ -71,6 +72,7 @@ function render() {
   panel.querySelector("#pp-plan")?.addEventListener("click", openPlan);
   panel.querySelector("#pp-plan2")?.addEventListener("click", openPlan);
   panel.querySelector("#pp-add-ann")?.addEventListener("click", () => editSundayAnnouncements(date));
+  panel.querySelector("#pp-add-youth")?.addEventListener("click", () => youthAnnDialog(date));
   panel.querySelector("#pp-add-act")?.addEventListener("click", () => addActivity());
   panel.querySelector("#pp-add-main")?.addEventListener("click", () => mainAnnDialog(date, closeModal, "new", { ann: info.lines, acts: comingActivities(date) }));
   panel.querySelector("#pp-print")?.addEventListener("click", () => openProgramDialog(programCtx(date)));

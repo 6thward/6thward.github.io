@@ -6,16 +6,16 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797826652";
+import { db } from "./firebase-init.js?v=1797826897";
 import { doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797826652";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797826652";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797826897";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797826897";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
 // topics and ward-business names never, announcements always at the bottom.
 // The only choice left is the optional line at the very bottom.
-export const DEFAULT_OPTS = { footer: "", birthdays: true, backAnn: true, backAct: true, backCouncil: true }; // what goes on the back: birthdays (2026-12-13), announcements + activities + ward council (2026-12-20)
+export const DEFAULT_OPTS = { footer: "", birthdays: true, backAnn: true, backAct: true, backCouncil: true, backYouth: true }; // what goes on the back: birthdays (2026-12-13), announcements + activities + ward council (2026-12-20)
 
 // ---- Pictures to choose from for the top of a program (2026-12-20) ----
 // A small library kept with the ward's settings (not in the app's code): settings/programPics { list: [{ id, name }] }
@@ -137,6 +137,7 @@ export function openProgramDialog(ctx) {
   const o = { ...DEFAULT_OPTS, ...programSettings.opts };
   const bdayN = bdayCount(ctx.birthdays);
   const bdayRange = bdayN ? ctx.birthdays.map((w) => rangeLabel(w.from, w.to)).join(" and ") : "";
+  const youthN = (ctx.youth || []).length;
   const annN = annLines(ctx.m).length, actN = (ctx.activities || []).length, councilN = (ctx.council || []).length;
   // A picture for this one Sunday (2026-12-20) — a nativity on Christmas Sunday, say — kept on that Sunday's plan
   // (meetings/{date}.logo). Every other Sunday keeps the logo from ⚙ Settings.
@@ -162,6 +163,7 @@ export function openProgramDialog(ctx) {
       <label class="field pg-foot"><span><b>Add a message to the bottom of the front of the program</b> <span class="row-sub">· optional · prints every week until you clear it</span></span><input id="pg-o-footer" value="${esc(o.footer || "")}" placeholder="e.g. Please silence phones · Nursery is in room 12"></label>
       <div style="margin-top:.5rem"><b>On the back</b> <span class="row-sub">· print double-sided</span></div>
       ${backBox("pg-o-ann", o.backAnn, annN, "Announcements", `${annN}, moved off the front`, "none on this Sunday")}
+      ${backBox("pg-o-youth", o.backYouth, youthN, "Youth", `${youthN} announcement${youthN === 1 ? "" : "s"}`, "none for this Sunday (they are added on the Announcements page)")}
       ${backBox("pg-o-act", o.backAct, actN, "Activities", `${actN} coming up`, "none coming up (they are added on the Activities page)")}
       ${backBox("pg-o-bday", o.birthdays, bdayN, "Birthdays", `${bdayN} name${bdayN === 1 ? "" : "s"}, ${esc(bdayRange)}`, "none for this week (the list is on the Birthdays tab)")}
       ${backBox("pg-o-council", o.backCouncil, councilN, "Ward council", `${councilN} ${councilN === 1 ? "person" : "people"}, with phone numbers`, "nobody is marked as a council member on the Users page")}
@@ -183,9 +185,47 @@ export function openProgramDialog(ctx) {
   el.querySelector("#pg-cancel").addEventListener("click", closeModal);
   el.querySelector("#pg-go").addEventListener("click", async () => {
     const box = (id, was) => { const b = el.querySelector(id); return b.disabled ? was !== false : b.checked; }; // a week with none doesn't change the remembered choice
-    const opts = { footer: el.querySelector("#pg-o-footer").value.trim(), birthdays: box("#pg-o-bday", o.birthdays), backAnn: box("#pg-o-ann", o.backAnn), backAct: box("#pg-o-act", o.backAct), backCouncil: box("#pg-o-council", o.backCouncil) };
+    const opts = { footer: el.querySelector("#pg-o-footer").value.trim(), birthdays: box("#pg-o-bday", o.birthdays), backAnn: box("#pg-o-ann", o.backAnn), backAct: box("#pg-o-act", o.backAct), backYouth: box("#pg-o-youth", o.backYouth), backCouncil: box("#pg-o-council", o.backCouncil) };
     try { await persist({ opts }); } catch { /* still print */ }
     openProgramWindow(buildProgramHtml({ ...ctx, m: { ...ctx.m, logo: pic } }, opts));
+  });
+}
+
+// ---- Youth announcements (2026-12-20) ----
+// For the youth organizations: coming events, FSY and camp sign-ups. Like the ordinary announcements, but each one
+// is entered once with the Sundays it runs, and they print together under "Youth" on the back of the program.
+//   settings/youthAnnouncements { list: [{ id, text, from, to }] }   (from / to = "YYYY-MM-DD", inclusive)
+const youthDoc = () => doc(db, "settings", "youthAnnouncements");
+export const cleanYouth = (raw) => (Array.isArray(raw) ? raw : []).filter((a) => a && a.text && /^\d{4}-\d{2}-\d{2}$/.test(a.from || "") && /^\d{4}-\d{2}-\d{2}$/.test(a.to || ""))
+  .map((a) => ({ id: a.id || "", text: String(a.text), from: a.from, to: a.to }));
+export const activeYouth = (list, dateISO) => cleanYouth(list).filter((a) => a.from <= dateISO && dateISO <= a.to);
+// add one (id = "") or change / remove one; dateISO = the Sunday it starts on unless changed
+export async function youthAnnDialog(dateISO, id = "", onDone = () => {}) {
+  let list = [];
+  try { const snap = await getDoc(youthDoc()); list = cleanYouth(snap.exists() ? snap.data().list : []); } catch { /* start empty */ }
+  const a = list.find((x) => x.id === id) || null;
+  const plus = (iso, days) => { const d = dOf(iso); d.setDate(d.getDate() + days); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
+  const el = openModal(`<h3 style="margin-bottom:.2rem">${a ? "Change a youth announcement" : "Add a youth announcement"}</h3>
+    <p class="row-sub" style="margin:0 0 .6rem">Prints under “Youth” on the back of the program, every Sunday from the first one through the last.</p>
+    <div class="ma-form" style="margin-top:0">
+      <label class="field ma-wide"><span>Announcement</span><textarea id="ya-text" rows="2" placeholder="e.g. FSY registration is open — sign up by March 1">${esc(a?.text || "")}</textarea></label>
+      <label class="field"><span>First Sunday it prints</span><input id="ya-from" type="date" value="${esc(a?.from || dateISO)}"></label>
+      <label class="field"><span>Last Sunday it prints</span><input id="ya-to" type="date" value="${esc(a?.to || plus(dateISO, 14))}"></label>
+    </div>
+    <div class="modal-actions">${a ? `<button class="btn btn-danger" id="ya-del" type="button">Remove</button>` : "<span></span>"}
+      <div class="right"><button class="btn" id="ya-cancel" type="button">Cancel</button><button class="btn btn-primary" id="ya-save" type="button">Save</button></div></div>`);
+  const put = async (next, msg) => {
+    try { await setDoc(youthDoc(), { list: next }); toast(msg); closeModal(); onDone(); } catch (err) { toast("Couldn't save: " + (err.code || err.message)); }
+  };
+  el.querySelector("#ya-text").focus();
+  el.querySelector("#ya-cancel").addEventListener("click", closeModal);
+  el.querySelector("#ya-del")?.addEventListener("click", () => put(list.filter((x) => x.id !== a.id), "Removed"));
+  el.querySelector("#ya-save").addEventListener("click", () => {
+    const rec = { id: a?.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6), text: el.querySelector("#ya-text").value.replace(/\s+/g, " ").trim(), from: el.querySelector("#ya-from").value, to: el.querySelector("#ya-to").value };
+    if (!rec.text) return toast("Type the announcement");
+    if (!rec.from || !rec.to) return toast("Pick the first and last Sunday");
+    if (rec.to < rec.from) return toast("The last Sunday is before the first one");
+    put(a ? list.map((x) => (x.id === a.id ? rec : x)) : [...list, rec], "Saved");
   });
 }
 
@@ -498,7 +538,7 @@ const annLines = (m) => ((m?.items || []).find((it) => it.kind === "announcement
 // A line drawing of the St. George Temple's east front (drawn for this app from a photograph; Jordan picked this
 // one of five, 2026-12-20): stepped battlements, arched and round windows, the two staircases, the three-stage tower.
 const TEMPLE_SVG = `<svg class="bk-temple-i" viewBox="0 0 100 118" fill="none" stroke="#111" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 114h92"/><path d="M12 114l4-60h22M62 54h22l4 60"/><path d="M16 54v-4h3v4"/><path d="M22.5 54v-4h3v4"/><path d="M29 54v-4h3v4"/><path d="M35 54v-4h3v4"/><path d="M62 54v-4h3v4"/><path d="M68.5 54v-4h3v4"/><path d="M75 54v-4h3v4"/><path d="M81 54v-4h3v4"/><path d="M38 114V54M62 114V54M38 54h24"/><path d="M15 80h70M16.5 58h21.5M62 58h21.5"/><circle cx="22.5" cy="62.5" r="1.8"/><circle cx="31.5" cy="62.5" r="1.8"/><circle cx="68.5" cy="62.5" r="1.8"/><circle cx="77.5" cy="62.5" r="1.8"/><path d="M20.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M29.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M66.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M75.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M46.5 77V61.5a3.5 3.5 0 0 1 7 0V77z"/><path d="M50 58.5V77M46.5 68h7"/><path d="M46.5 104V87.5a3.5 3.5 0 0 1 7 0V104z"/><path d="M50 84.5V104M46.5 94h7"/><path d="M19.8 98V88.2a2.2 2.2 0 0 1 4.4 0V98z"/><path d="M75.8 98V88.2a2.2 2.2 0 0 1 4.4 0V98z"/><circle cx="31.5" cy="86" r="1.8"/><circle cx="68.5" cy="86" r="1.8"/><path d="M28.8 104V94.7a2.7 2.7 0 0 1 5.4 0V104z"/><path d="M65.8 104V94.7a2.7 2.7 0 0 1 5.4 0V104z"/><path d="M28 104h7l4 10H21zM24.5 109h13M65 104h7l7 10H61zM62.5 109h13"/><path d="M44 114v-4a6 3 0 0 1 12 0v4"/><path d="M38 54V37h24v17"/><path d="M36 37h28"/><path d="M41 52V43.5a2.5 2.5 0 0 1 5 0V52z"/><path d="M47.5 52V43.5a2.5 2.5 0 0 1 5 0V52z"/><path d="M54 52V43.5a2.5 2.5 0 0 1 5 0V52z"/><path d="M39 37v-4h22v4M39 35h22M43 33v4M47 33v4M53 33v4M57 33v4"/><path d="M43 33V20h14v13"/><path d="M41 20h18"/><path d="M47 33V20M53 33V20"/><path d="M44.5 29v-4M49 29v-4h2v4M55.5 29v-4"/><path d="M46 20v-8h8v8"/><path d="M45 12h10"/><path d="M46 12a4 5 0 0 1 8 0"/><path d="M50 7V1.5"/><circle cx="50" cy="2.2" r="1" fill="#111" stroke="none"/></svg>`;
-function backPage({ ann, acts, weeks, council, mainBox = "" }) {
+function backPage({ ann, acts, weeks, council, mainBox = "", youth = [] }) {
   const sec = (title, sub, body) => `<div class="bk-s${title === "Ward Council" ? " bk-s-council" : ""}"><div class="bk-h"><span>${esc(title)}</span></div>${sub ? `<div class="bk-sub">${esc(sub)}</div>` : ""}${body}</div>`;
   const day = (iso) => dOf(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
   const parts = [];
@@ -512,6 +552,7 @@ function backPage({ ann, acts, weeks, council, mainBox = "" }) {
       ${temple ? `<div class="bk-temple">${TEMPLE_SVG}<div class="bk-temple-x"><div class="bk-temple-h">${esc(temple.title || "Ward Temple Day")}</div><div class="bk-temple-w">${esc(when(temple))}</div>${temple.place || temple.note ? `<div class="bk-temple-n">${esc([temple.place, temple.note].filter(Boolean).join(" · "))}</div>` : ""}</div></div>` : ""}
     </div>`);
   if (ann.length || mainBox) parts.push(sec("Announcements", "", `${mainBox}<div class="bk-ann">${ann.map((l) => `<div>${esc(l)}</div>`).join("")}</div>`));
+  if (youth.length) parts.push(sec("Youth", "", `<div class="bk-ann">${youth.map((l) => `<div>${esc(l)}</div>`).join("")}</div>`)); // youth organizations' own announcements
   if (acts.length) parts.push(sec("Coming Up", "", acts.map((a) => `<div class="bk-act"><div class="bk-act-d">${esc(day(a.date))}${a.time ? `<span>${esc(fmtTime(a.time))}</span>` : ""}</div>
       <div class="bk-act-w"><b>${esc(a.title)}</b><span>${esc([a.org, a.place, a.note].filter(Boolean).join(" · "))}</span></div></div>`).join("")));
   const withDays = weeks.filter((w) => w.days.length);
@@ -622,6 +663,7 @@ export function buildProgramHtml(ctx, opts = {}) {
   const back = backPage({
     mainBox: o.backAnn === true ? mainBox : "",
     ann: o.backAnn === true ? annLines(m).filter((l) => !boxed.has(l)) : [],
+    youth: o.backYouth === true ? cleanYouth(ctx.youth).map((y) => y.text) : [],
     acts: o.backAct === true ? (ctx.activities || []) : [],
     weeks: o.birthdays === true ? (ctx.birthdays || []) : [],
     council: o.backCouncil === true ? (ctx.council || []) : [],

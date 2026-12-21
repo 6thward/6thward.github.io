@@ -3118,3 +3118,5 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 .pp-wrap { background: #e9ecef; border: 1px solid var(--line); border-radius: var(--radius); padding: .6rem; }
 .pp-frame { display: block; width: 100%; height: 60vh; border: 0; background: transparent; }
 .pp-tools { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; margin: -.3rem 0 .7rem; }
+.an-h-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; flex-wrap: wrap; }
+.an-youth-tag { background: var(--violet); }
