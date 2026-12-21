@@ -4,14 +4,15 @@
 //   • Each coming Sunday's ordinary announcements — the same lines as on the Sacrament Mtg page
 //     (meetings/{date} → the "announcements" item), so a change in either place shows in both.
 // Rides on the Sacrament Mtg page's access.
-import { db } from "./firebase-init.js?v=1797827042";
-import { can } from "./app.js?v=1797827042";
+import { db } from "./firebase-init.js?v=1797827192";
+import { can, ctx } from "./app.js?v=1797827192";
 import { doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, comingSundayISO } from "./ui.js?v=1797827042";
-import { mainAnnDialog, cleanMain, cleanYouth, youthAnnDialog } from "./program.js?v=1797827042";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797827042";
-import { comingActivities } from "./activities.js?v=1797827042";
+import { openModal, closeModal, toast, esc, comingSundayISO } from "./ui.js?v=1797827192";
+import { mainAnnDialog, cleanMain, cleanYouth, youthAnnDialog, annOrgFor } from "./program.js?v=1797827192";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797827192";
+import { comingActivities } from "./activities.js?v=1797827192";
 
+const ORG_SHORT = { "Relief Society": "RS", "Elders Quorum": "EQ" };
 const WEEKS = 8; // how many coming Sundays are listed
 let main = [], youth = [], started = false;
 const canEdit = () => can("sacrament", "edit");
@@ -47,7 +48,7 @@ function render() {
   const edYouth = ed || can("activities", "edit"); // youth leaders (people who can edit Activities) add their own
   const youthRow = (a) => `<div class="act-row${edYouth ? " act-row-ed" : ""}"${edYouth ? ` data-youth="${esc(a.id)}" title="Click to change"` : ""}>
       <div class="act-when"><b>${esc(md(a.from))}${a.to !== a.from ? " – " + esc(md(a.to)) : ""}</b></div>
-      <div class="act-what"><div>${esc(a.text)} ${a.from <= first ? `<span class="pg-main-tag an-youth-tag">On now</span>` : `<span class="act-feat">starts ${esc(md(a.from))}</span>`}</div></div>
+      <div class="act-what"><div><span class="act-org">${esc(a.org)}</span> ${esc(a.text)} ${a.from <= first ? `<span class="pg-main-tag an-youth-tag">On now</span>` : `<span class="act-feat">starts ${esc(md(a.from))}</span>`}</div></div>
     </div>`;
   const week = (date) => {
     const s = sundayAnnouncements(date), on = main.filter((a) => a.from <= date && date <= a.to), yo = youth.filter((a) => a.from <= date && date <= a.to);
@@ -58,7 +59,7 @@ function render() {
       ${s.noMeeting ? `<div class="row-sub">No sacrament meeting, so no program.</div>`
         : s.lines.length ? s.lines.map((l) => `<div class="an-line">• ${esc(l)}</div>`).join("")
         : on.length || yo.length ? "" : `<div class="row-sub">No announcements yet.</div>`}
-      ${s.noMeeting ? "" : yo.map((a) => `<div class="an-line"><span class="pg-main-tag an-youth-tag">Youth</span> ${esc(a.text)}</div>`).join("")}
+      ${s.noMeeting ? "" : yo.map((a) => `<div class="an-line"><span class="pg-main-tag an-youth-tag">${esc(ORG_SHORT[a.org] || a.org)}</span> ${esc(a.text)}</div>`).join("")}
     </div>`;
   };
   panel.innerHTML = `
@@ -68,14 +69,14 @@ function render() {
     </div>
     <h3 class="an-h">Main announcements <span class="row-sub">· the one thing nobody should miss — printed big, every Sunday between its two dates</span></h3>
     <div class="card">${running.length ? running.map(mainRow).join("") : `<p class="row-sub" style="margin:0">None right now.</p>`}</div>
-    <h3 class="an-h an-h-row"><span>Youth announcements <span class="row-sub">· coming events, FSY and camp sign-ups — printed under “Youth” on the back</span></span>${edYouth ? `<button type="button" class="btn btn-sm" id="an-youth-add">+ Add Youth Announcement</button>` : ""}</h3>
+    <h3 class="an-h an-h-row"><span>Organization announcements <span class="row-sub">· Relief Society, Elders Quorum, Primary and youth — each gets its own box on the back</span></span>${edYouth ? `<button type="button" class="btn btn-sm" id="an-youth-add">+ Add an Organization's Announcement</button>` : ""}</h3>
     <div class="card">${youthRunning.length ? youthRunning.map(youthRow).join("") : `<p class="row-sub" style="margin:0">None right now.</p>`}</div>
     <h3 class="an-h">By Sunday <span class="row-sub">· the ordinary announcements, one line each</span></h3>
     <div class="an-weeks">${sundays.map(week).join("")}</div>`;
   const sources = () => ({ ann: sundayAnnouncements(first).lines, acts: comingActivities(first) });
   panel.querySelector("#an-main-add")?.addEventListener("click", () => mainAnnDialog(first, closeModal, "new", sources()));
   panel.querySelectorAll("[data-main]").forEach((r) => r.addEventListener("click", () => mainAnnDialog(first, closeModal, r.dataset.main, sources())));
-  panel.querySelector("#an-youth-add")?.addEventListener("click", () => youthAnnDialog(first));
+  panel.querySelector("#an-youth-add")?.addEventListener("click", () => youthAnnDialog(first, "", () => {}, annOrgFor(ctx.profile?.organization)));
   panel.querySelectorAll("[data-youth]").forEach((r) => r.addEventListener("click", () => youthAnnDialog(first, r.dataset.youth)));
   panel.querySelectorAll("[data-week]").forEach((b) => b.addEventListener("click", () => weekModal(b.dataset.week)));
 }
