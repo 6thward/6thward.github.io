@@ -4,13 +4,13 @@
 //   • Each coming Sunday's ordinary announcements — the same lines as on the Sacrament Mtg page
 //     (meetings/{date} → the "announcements" item), so a change in either place shows in both.
 // Rides on the Sacrament Mtg page's access.
-import { db } from "./firebase-init.js?v=1797826897";
-import { can } from "./app.js?v=1797826897";
+import { db } from "./firebase-init.js?v=1797827042";
+import { can } from "./app.js?v=1797827042";
 import { doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, comingSundayISO } from "./ui.js?v=1797826897";
-import { mainAnnDialog, cleanMain, cleanYouth, youthAnnDialog } from "./program.js?v=1797826897";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797826897";
-import { comingActivities } from "./activities.js?v=1797826897";
+import { openModal, closeModal, toast, esc, comingSundayISO } from "./ui.js?v=1797827042";
+import { mainAnnDialog, cleanMain, cleanYouth, youthAnnDialog } from "./program.js?v=1797827042";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797827042";
+import { comingActivities } from "./activities.js?v=1797827042";
 
 const WEEKS = 8; // how many coming Sundays are listed
 let main = [], youth = [], started = false;
@@ -44,7 +44,8 @@ function render() {
       <div class="act-print row-sub">${where(a)}</div>
     </div>`;
   const youthRunning = youth.filter((a) => a.to >= first).sort((a, b) => a.from.localeCompare(b.from));
-  const youthRow = (a) => `<div class="act-row${ed ? " act-row-ed" : ""}"${ed ? ` data-youth="${esc(a.id)}" title="Click to change"` : ""}>
+  const edYouth = ed || can("activities", "edit"); // youth leaders (people who can edit Activities) add their own
+  const youthRow = (a) => `<div class="act-row${edYouth ? " act-row-ed" : ""}"${edYouth ? ` data-youth="${esc(a.id)}" title="Click to change"` : ""}>
       <div class="act-when"><b>${esc(md(a.from))}${a.to !== a.from ? " – " + esc(md(a.to)) : ""}</b></div>
       <div class="act-what"><div>${esc(a.text)} ${a.from <= first ? `<span class="pg-main-tag an-youth-tag">On now</span>` : `<span class="act-feat">starts ${esc(md(a.from))}</span>`}</div></div>
     </div>`;
@@ -67,7 +68,7 @@ function render() {
     </div>
     <h3 class="an-h">Main announcements <span class="row-sub">· the one thing nobody should miss — printed big, every Sunday between its two dates</span></h3>
     <div class="card">${running.length ? running.map(mainRow).join("") : `<p class="row-sub" style="margin:0">None right now.</p>`}</div>
-    <h3 class="an-h an-h-row"><span>Youth announcements <span class="row-sub">· coming events, FSY and camp sign-ups — printed under “Youth” on the back</span></span>${ed ? `<button type="button" class="btn btn-sm" id="an-youth-add">+ Add Youth Announcement</button>` : ""}</h3>
+    <h3 class="an-h an-h-row"><span>Youth announcements <span class="row-sub">· coming events, FSY and camp sign-ups — printed under “Youth” on the back</span></span>${edYouth ? `<button type="button" class="btn btn-sm" id="an-youth-add">+ Add Youth Announcement</button>` : ""}</h3>
     <div class="card">${youthRunning.length ? youthRunning.map(youthRow).join("") : `<p class="row-sub" style="margin:0">None right now.</p>`}</div>
     <h3 class="an-h">By Sunday <span class="row-sub">· the ordinary announcements, one line each</span></h3>
     <div class="an-weeks">${sundays.map(week).join("")}</div>`;

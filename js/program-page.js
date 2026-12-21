@@ -2,12 +2,12 @@
 // front and back as they will print, built from the plan, the announcements, the activities and the birthdays.
 // "Next" = the coming Sunday that has a sacrament meeting; on a Sunday it becomes the following one at 2:00 pm.
 // Rides on the Sacrament Mtg page's access.
-import { goTab, can } from "./app.js?v=1797826897";
-import { esc, comingSundayISO, closeModal } from "./ui.js?v=1797826897";
-import { programCtx, sundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797826897";
-import { buildProgramHtml, openProgramDialog, programSettings, DEFAULT_OPTS, mainAnnDialog, youthAnnDialog } from "./program.js?v=1797826897";
-import { editSundayAnnouncements } from "./announcements.js?v=1797826897";
-import { addActivity, comingActivities, onActivitiesChange } from "./activities.js?v=1797826897";
+import { goTab, can } from "./app.js?v=1797827042";
+import { esc, comingSundayISO, closeModal } from "./ui.js?v=1797827042";
+import { programCtx, sundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797827042";
+import { buildProgramHtml, openProgramDialog, programSettings, DEFAULT_OPTS, mainAnnDialog, youthAnnDialog } from "./program.js?v=1797827042";
+import { editSundayAnnouncements } from "./announcements.js?v=1797827042";
+import { addActivity, comingActivities, onActivitiesChange } from "./activities.js?v=1797827042";
 
 let started = false, offset = 0; // offset: Sundays forward or back from the next program
 const dOf = (iso) => new Date(iso + "T12:00:00");
@@ -59,8 +59,9 @@ function render() {
         <span class="row-sub">To change what's on it:</span>
         ${edSac ? `<button type="button" class="btn btn-sm" id="pp-plan2" title="Speakers, hymns, prayers and the rest of this Sunday's plan">✎ Open the Sacrament Mtg page</button>
         <button type="button" class="btn btn-sm" id="pp-add-ann">+ Add announcement</button>
-        <button type="button" class="btn btn-sm" id="pp-add-youth">+ Add youth announcement</button>` : ""}
-        ${edAct ? `<button type="button" class="btn btn-sm" id="pp-add-act">+ Add an activity</button>` : ""}
+` : ""}
+        ${edAct ? `<button type="button" class="btn btn-sm" id="pp-add-youth">+ Add youth announcement</button>
+        <button type="button" class="btn btn-sm" id="pp-add-act">+ Add an activity</button>` : ""}
         ${edSac ? `<button type="button" class="btn btn-sm" id="pp-add-main">+ Add Main Announcement</button>` : ""}
       </div>` : ""}
     ${info.noMeeting ? `<div class="card"><p class="row-sub" style="margin:0">${esc(info.label)} — no sacrament meeting this Sunday, so there is no program.</p></div>`
