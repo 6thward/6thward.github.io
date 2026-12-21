@@ -2,17 +2,17 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1797832954";
-import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1797832954";
+import { db } from "./firebase-init.js?v=1797833029";
+import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1797833029";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1797832954";
-import { HYMNS } from "./hymns.js?v=1797832954";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797832954";
-import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1797832954";
-import { fmtPhone } from "./phone.js?v=1797832954";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday } from "./program.js?v=1797832954";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1797833029";
+import { HYMNS } from "./hymns.js?v=1797833029";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797833029";
+import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1797833029";
+import { fmtPhone } from "./phone.js?v=1797833029";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday } from "./program.js?v=1797833029";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -1279,7 +1279,7 @@ function statusChips(m, date) {
   // everything the Announcements page holds for this Sunday: the main ones, the ward's lines, each organization's
   const annMain = mainsFor(date, mainAnnList, allActivities()), annMainIds = new Set(annMain.filter((x) => x.kind === "ann").map((x) => x.id));
   const annOrg = activeYouth(orgAnnouncements(), date).filter((a) => !annMainIds.has(a.id)); // a main one shows once, as Main
-  const orgTag = { "Relief Society": "RS", "Elders Quorum": "EQ", "Young Women": "YW", "Young Men": "YM" };
+  const orgTag = {}; // spelled out, as on the program
   const annAll = [
     ...annMain.map((a) => `<li><span class="st-ann-tag st-ann-main">Main</span> <b>${esc(a.title)}</b>${a.note ? ` <span>${esc(a.note)}</span>` : ""}</li>`),
     ...annOrg.filter((a) => a.org === "Ward").map((a) => `<li>${headline(a.text)}</li>`),

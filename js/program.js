@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797832954";
+import { db } from "./firebase-init.js?v=1797833029";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797832954";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797832954";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797833029";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797833029";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -756,20 +756,21 @@ function backPage({ ann, acts, weeks, council, mainBox = "", youth = [] }) {
     </div>`);
   // Relief Society, Elders Quorum and Primary lines join the one Announcements list, each led by a small tag
   // (Jordan picked the combined, tagged layout 2026-12-20). The Youth keep their own box — more will go in it.
-  const tagOf = { "Relief Society": "RS", "Elders Quorum": "EQ", "Primary": "Primary" };
-  const genTag = { ...tagOf, "Young Women": "YW", "Young Men": "YM", "Youth": "Youth" };
+  // organization names are spelled out on the program (Jordan, 2026-12-20; were RS / EQ / YW / YM)
+  const tagOf = { "Relief Society": "Relief Society", "Elders Quorum": "Elders Quorum", "Primary": "Primary" };
+  const genTag = { ...tagOf, "Young Women": "Young Women", "Young Men": "Young Men", "Youth": "Youth" };
   // a youth one goes in the Youth box when its box is ticked, otherwise with the general ones like any other organization's
   const inBox = (y) => YOUTH_ORGS.includes(y.org) && y.box !== false;
   const taggedLines = ANN_ORGS.flatMap((o) => youth.filter((y) => y.org === o && !inBox(y)).map((y) => `<div><span class="bk-tag">${genTag[o]}</span>${esc(y.text)}</div>`)).join("");
   // Two headings (wireframe 1, Jordan 2026-12-20): "Announcements" — the plain ones, as bullets — then
   // "On the Calendar" — the things with a date, the date in a column on the left (was "Coming Up").
-  const actTag = (o) => tagOf[o] || (o === "Youth" ? "Youth" : /young women/i.test(o) ? "YW" : /young men/i.test(o) ? "YM" : "");
+  const actTag = (o) => genTag[o] || "";
   const calRows = acts.map((a) => { const t = actTag(a.org || ""), org = !t && a.org && a.org !== "Ward" ? a.org : "";
     return `<div class="bk-cal"><div class="bk-cal-d">${esc(day(a.date))}${a.time ? `<span>${esc(fmtTime(a.time))}</span>` : ""}</div><div class="bk-cal-w">${t ? `<span class="bk-tag">${t}</span>` : ""}<b>${esc(a.title)}</b>${org || a.place || a.note ? `<span>${esc([org, a.place, a.note].filter(Boolean).join(" · "))}</span>` : ""}</div></div>`; }).join("");
   const notices = `${ann.length ? `<div class="bk-ann">${ann.map((l) => `<div>${esc(l)}</div>`).join("")}</div>` : ""}${taggedLines ? `<div class="bk-ann bk-tagged">${taggedLines}</div>` : ""}`;
   if (mainBox || notices) parts.push(sec("Announcements", "", mainBox + notices));
   if (calRows) parts.push(sec("On the Calendar", "", calRows));
-  const youthTag = { "Young Women": "YW", "Young Men": "YM" }; // inside the Youth box, a line for just one of the two says which
+  const youthTag = { "Young Women": "Young Women", "Young Men": "Young Men" }; // inside the Youth box, a line for just one of the two says which
   const youthLines = youth.filter(inBox);
   if (youthLines.length) parts.push(`<div class="bk-s bk-orgs"><div class="bk-org"><div class="bk-org-h">Youth</div><div class="bk-ann">${youthLines.map((y) => `<div>${youthTag[y.org] ? `<span class="bk-tag">${youthTag[y.org]}</span>` : ""}${esc(y.text)}</div>`).join("")}</div></div></div>`);
   const withDays = weeks.filter((w) => w.days.length);
