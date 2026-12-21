@@ -9,12 +9,12 @@
 //     listed at the foot of the page so it can be changed.
 // Shown to anyone with the Sacrament Mtg page or the Activities page. A leader with only the Activities page adds
 // and changes their own organization's; the people who run the program, anyone's.
-import { can, ctx } from "./app.js?v=1797834616";
-import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797834616";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797834616";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797834616";
-import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797834616";
-import { orgColor } from "./org-colors.js?v=1797834616";
+import { can, ctx } from "./app.js?v=1797834721";
+import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797834721";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1797834721";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797834721";
+import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797834721";
+import { orgColor } from "./org-colors.js?v=1797834721";
 
 const ORG_SHORT = {}; // organization names are spelled out on the pills (Jordan, 2026-12-20; were RS / EQ / YW / YM)
 const WHO_CLS = { Main: "w-main", Ward: "w-ward" };
@@ -111,7 +111,7 @@ function render() {
       <label class="an-sort"><span class="row-sub">Sort by</span><select id="an-sort"><option value="prints"${sortBy === "prints" ? " selected" : ""}>When it prints</option><option value="date"${sortBy === "date" ? " selected" : ""}>Date</option></select></label></div>` : "";
   const listHtml = `${canStar && rows.length ? `<div class="an-pickhint"><span class="an-pickhint-star">★</span><span><b>Pick one each week to be the main item.</b> Click its square under that Sunday and it turns into a gold star: the black strip on the front of the program and the bold first line. Click the star again to take it off.</span></div>` : ""}
     ${filterBar}
-    <div class="card an-table">${rows.length ? `<div class="an-row an-one an-one-h"><span>For</span><span>Announcement</span><span class="an-sorth" data-sorth title="The day of the activity — click to sort by date">Activity date${sortBy === "date" ? " ▲" : ""}</span><span class="an-start" title="The first and last day it prints on the program">Program printing dates</span><div class="an-weekcells">${strip.map((d) => `<span>${esc(md(d))}</span>`).join("")}<em></em></div></div>${shown.length ? shown.map(rowHtml).join("") : `<p class="row-sub" style="margin:.6rem .4rem">Nothing for ${esc(fltOrg)} right now.</p>`}`
+    <div class="card an-table">${rows.length ? `<div class="an-row an-one an-one-h"><span>For</span><span>Announcement</span><span class="an-sorth" data-sorth title="The day of the activity — click to sort by date">Activity date${sortBy === "date" ? " ▲" : ""}</span><span class="an-start" title="The first and last day it prints on the program">Prints on program</span><div class="an-weekcells">${strip.map((d) => `<span>${esc(md(d))}</span>`).join("")}<em></em></div></div>${shown.length ? shown.map(rowHtml).join("") : `<p class="row-sub" style="margin:.6rem .4rem">Nothing for ${esc(fltOrg)} right now.</p>`}`
     : `<p class="row-sub" style="margin:0">Nothing yet. Add the first announcement or activity with “+ Add”.</p>`}</div>
     <p class="row-sub" style="margin:.5rem 0 0">The squares are the coming Sundays each one prints on. Something with a day and time is an activity and prints under “On the Calendar”; “until …” is a plain announcement and the last Sunday it shows.</p>`;
 
