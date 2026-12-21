@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797836251";
+import { db } from "./firebase-init.js?v=1797836343";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1797836251";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797836251";
+import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1797836343";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797836343";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -342,7 +342,9 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
             <label class="field ya-wide2"><span>Place (optional)</span><input id="ya-place" value="${esc(act?.place || "")}" autocomplete="off"></label>
             <label class="ma-check ya-wide2" id="ya-repeat-row"><input type="checkbox" id="ya-repeat" ${act?.until ? "checked" : ""}> <span>It repeats every week</span></label>
             <label class="field ya-wide2${act?.until ? "" : " hidden"}" id="ya-until-row"><span>Through — its last day</span><input id="ya-until" type="date" value="${esc(act && !rerun && act.until ? act.until : "")}"></label>
-            ${canMain ? `<label class="field ya-wide2"><span>How it shows on the program</span><select id="ya-feature"><option value="">A line under “On the Calendar”</option><option value="activity"${act?.feature === "activity" ? " selected" : ""}>A big banner — a ward activity to advertise</option><option value="temple"${act?.feature === "temple" ? " selected" : ""}>The Ward Temple Day box</option></select></label>` : ""}
+            ${canMain ? `<input type="hidden" id="ya-feature" value="${esc(act?.feature || "")}">
+            <label class="ma-check ya-wide2" id="ya-banner-row"><input type="checkbox" id="ya-banner" ${act?.feature === "activity" ? "checked" : ""}> <span>Feature as banner on the program</span></label>
+            <label class="ma-check ya-wide2 hidden" id="ya-temple-row"><input type="checkbox" id="ya-temple" ${act?.feature === "temple" ? "checked" : ""}> <span>Ward temple day — prints in the temple box</span></label>` : ""}
           </div>
         </div>
       </div>
@@ -396,9 +398,21 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
   toEl.addEventListener("input", () => { if (!isDated()) annTo = toEl.value; sync(); });
   $("#ya-repeat").addEventListener("change", (e) => { $("#ya-until-row").classList.toggle("hidden", !e.target.checked);
     if (e.target.checked && !$("#ya-until").value && dateEl.value) $("#ya-until").value = plus(dateEl.value, 21); sync(); }); // four weeks to start with
-  $("#ya-feature")?.addEventListener("change", (e) => { // the temple day fills in its usual name and place
-    if (e.target.value === "temple") { if (!$("#ya-text").value.trim()) $("#ya-text").value = "Ward Temple Day"; if (!$("#ya-place").value.trim()) $("#ya-place").value = "St. George Temple"; }
-    sync(); });
+  // How it shows on the program follows rules now (Jordan, 2026-12-20), not a drop-down: anything with a date is a line under
+  // "On the Calendar"; a tick features it as the banner; and one named "… temple day" is taken to be the ward temple day
+  // (its box, with the temple drawing) — that tick can be taken off. The hidden box carries the result.
+  let templeTouched = !!act; // an existing one keeps what was saved; a tick someone changed is left alone
+  const setFeature = () => { if (!$("#ya-feature")) return;
+    const title = $("#ya-text").value, named = /temple\s*day/i.test(title), tEl = $("#ya-temple"), bEl = $("#ya-banner");
+    if (!templeTouched) tEl.checked = named;
+    $("#ya-temple-row").classList.toggle("hidden", !(tEl.checked || /temple/i.test(title)));
+    bEl.disabled = tEl.checked; if (tEl.checked) bEl.checked = false; // the temple box is its own highlight
+    const was0 = $("#ya-feature").value; $("#ya-feature").value = tEl.checked ? "temple" : bEl.checked ? "activity" : "";
+    if ($("#ya-feature").value === "temple" && was0 !== "temple" && !$("#ya-place").value.trim()) $("#ya-place").value = "St. George Temple"; };
+  $("#ya-temple")?.addEventListener("change", () => { templeTouched = true; setFeature(); sync(); });
+  $("#ya-banner")?.addEventListener("change", () => { setFeature(); sync(); });
+  $("#ya-text").addEventListener("input", () => { setFeature(); sync(); });
+  setFeature();
   // who it is for: a drop-down that keeps each organization's colour (Jordan, 2026-12-20; a plain <select> cannot colour
   // its choices, so this is a button and a small menu). The hidden box carries the pick.
   const ddBtn = $("#ya-dd-btn"), ddMenu = $("#ya-dd-menu");
