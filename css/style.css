@@ -3310,3 +3310,7 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
   .an-row.an-one .an-rep { display: block; margin-left: 0; white-space: nowrap; }
   .an-row.an-one .an-start { font-size: .8rem; }
 }
+/* the subtext sits on its own indented line under the announcement, labelled (Jordan, 2026-12-20) */
+.an-row.an-one .an-subtext { display: block; margin: .1rem 0 0 .9rem; font-size: .8rem; line-height: 1.35; color: var(--ink-soft); }
+.an-row.an-one .an-subtext i { font-style: normal; font-weight: 600; color: #8a93a1; }
+@media (max-width: 560px) { .an-row.an-one .an-weekcells { margin-top: .7rem; } } /* room for the star badge above the square */
