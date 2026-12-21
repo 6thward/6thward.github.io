@@ -3265,3 +3265,29 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 .an-row.an-one .an-weekcells span.gone { visibility: hidden; } /* Sundays after it has expired: blank */
 /* no "Main" tag by the title now (Jordan, 2026-12-20): the gold square carries the star, on a phone too */
 @media (max-width: 900px) { .an-row.an-one .an-weekcells span.star { white-space: nowrap; } .an-row.an-one .an-weekcells span.star::after { content: "★" attr(data-d); font-size: .6rem; letter-spacing: -.01em; } }
+/* the start date has its own column on a desktop (Jordan, 2026-12-20); narrower screens leave it to the squares */
+.an-row.an-one .an-start { display: none; }
+@media (min-width: 901px) {
+  .an-row.an-one { grid-template-columns: 8.2rem minmax(0, 1fr) 4.2rem 9.2rem auto; }
+  .an-row.an-one .an-start { display: block; font-size: .86rem; color: var(--ink-soft); white-space: nowrap; }
+}
+.an-row.an-one.an-one-h .an-start { font-size: inherit; }
+/* a phone, tidied (Jordan, 2026-12-20): who it is for sits on its own line so every title starts at the left edge;
+   the main Sunday keeps its date and wears the star as a small badge (the star and the date did not both fit) */
+@media (max-width: 560px) {
+  .an-row.an-one { grid-template-columns: minmax(0, 1fr); grid-template-areas: "for" "text" "when" "cells"; gap: .22rem; padding: .65rem .3rem; }
+  .an-row.an-one.an-plain { grid-template-areas: "for" "text" "cells"; }
+  .an-row.an-one .an-for { padding-top: 0; } .an-row.an-one .an-who-tag, .an-row.an-one .an-temple-tag { font-size: .62rem; }
+  .an-row.an-one .an-weekcells { margin-top: .15rem; }
+  .an-row.an-one .an-weekcells span.star { position: relative; overflow: visible; }
+  .an-row.an-one .an-weekcells span.star::after { content: attr(data-d); font-size: .66rem; letter-spacing: 0; }
+  .an-row.an-one .an-weekcells span.star::before { content: "★"; position: absolute; top: -.5rem; right: -.3rem; width: 1rem; height: 1rem; line-height: 1rem; border-radius: 50%;
+    background: #fff; color: var(--accent); font-size: .62rem; box-shadow: 0 0 0 1.5px var(--accent); }
+}
+@media (max-width: 560px) { /* the badge rides the top corner, clear of the date */
+  .an-row.an-one .an-weekcells { margin-top: .4rem; }
+  .an-row.an-one .an-weekcells span.star::before { top: -.68rem; right: -.42rem; width: .9rem; height: .9rem; line-height: .9rem; font-size: .56rem; }
+}
+/* no column headings below 900px, and each square carries its own date: skip the blank places so the squares start at the left */
+@media (max-width: 900px) { .an-row.an-one .an-weekcells span.gone { display: none; } }
+@media (max-width: 560px) { .an-row.an-one.an-plain .an-weekcells em { display: none; } } /* "until Feb 28" already says it */
