@@ -3373,3 +3373,7 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 @media (max-width: 900px) { .an-row.an-one .an-sessions span { display: inline-block; white-space: nowrap; } .an-row.an-one .an-sessions span + span::before { content: "· "; margin: 0 .15rem 0 .3rem; } }
 .ya-sess { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.05fr) minmax(0, 1.15fr) auto; }
 @media (max-width: 900px) { .an-row.an-one .an-sessions span + span::before { content: none; margin: 0; } .an-row.an-one .an-sessions span:not(:last-child)::after { content: " ·"; margin-right: .35rem; } }
+/* which Sundays the banner shows, under the "Feature as banner" tick (Jordan, 2026-12-20) */
+.ya-bweeks { display: flex; flex-wrap: wrap; align-items: center; gap: .3rem; padding: .1rem 0 .2rem 1.55rem; }
+.ya-bweeks.hidden { display: none; } .ya-bweeks-l { font-size: .8rem; color: var(--ink-soft); margin-right: .15rem; }
+.ya-bweeks .chip { font-size: .78rem; padding: .16rem .55rem; }

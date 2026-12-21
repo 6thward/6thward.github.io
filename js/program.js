@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797836343";
+import { db } from "./firebase-init.js?v=1797836464";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1797836343";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797836343";
+import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1797836464";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797836464";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -344,6 +344,7 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
             <label class="field ya-wide2${act?.until ? "" : " hidden"}" id="ya-until-row"><span>Through — its last day</span><input id="ya-until" type="date" value="${esc(act && !rerun && act.until ? act.until : "")}"></label>
             ${canMain ? `<input type="hidden" id="ya-feature" value="${esc(act?.feature || "")}">
             <label class="ma-check ya-wide2" id="ya-banner-row"><input type="checkbox" id="ya-banner" ${act?.feature === "activity" ? "checked" : ""}> <span>Feature as banner on the program</span></label>
+            <div class="ya-wide2 ya-bweeks hidden" id="ya-bweeks"></div>
             <label class="ma-check ya-wide2 hidden" id="ya-temple-row"><input type="checkbox" id="ya-temple" ${act?.feature === "temple" ? "checked" : ""}> <span>Ward temple day — prints in the temple box</span></label>` : ""}
           </div>
         </div>
@@ -389,6 +390,7 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
     } else { toEl.disabled = false; toEl.value = annTo; if (!fromTouched) fromEl.value = annFrom; }
     const f = fromEl.value, t = toEl.value, n = f && t && t >= f ? Math.floor((dOf(sunBefore(t)) - dOf(sunBefore(f))) / 6048e5) + 1 : 0;
     $("#ya-count").textContent = !n ? "" : dated ? `It is on the calendar, and prints on the program for ${n} Sunday${n === 1 ? "" : "s"} before it.` : `It prints on ${n} Sunday${n === 1 ? "" : "s"}.`;
+    drawBanner();
     $("#ya-h").innerHTML = `${was ? (rerun ? "Use it again" : "Change an announcement") : "Add an announcement"}${orgs.length === 1 ? ` <span class="row-sub">· ${esc(orgs[0])}</span>` : ""}`; };
   ["#ya-nodate", "#ya-date", "#ya-until", "#ya-org"].forEach((id2) => $(id2).addEventListener("change", sync));
   dateEl.addEventListener("input", sync);
@@ -401,6 +403,21 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
   // How it shows on the program follows rules now (Jordan, 2026-12-20), not a drop-down: anything with a date is a line under
   // "On the Calendar"; a tick features it as the banner; and one named "… temple day" is taken to be the ward temple day
   // (its box, with the temple drawing) — that tick can be taken off. The hidden box carries the result.
+  // which Sundays the banner shows (Jordan, 2026-12-20): every Sunday it prints, or just the ones picked — never past the activity
+  let bannerAll = !(act && !rerun && act.bannerOn?.length); const bannerSet = new Set(act && !rerun ? act.bannerOn || [] : []);
+  const printSundays = () => { const out = []; if (!dateEl.value || !fromEl.value) return out;
+    const today0 = iso(new Date()); // Sundays already gone are not offered
+    for (let d = sunBefore(fromEl.value), n = 0; d <= lastDay() && n < 26; d = plus(d, 7), n++) if (d >= today0) out.push(d); return out; };
+  const drawBanner = () => { const box = $("#ya-bweeks"); if (!box) return;
+    const on = $("#ya-banner").checked && !$("#ya-banner").disabled && isDated(), suns = printSundays();
+    box.classList.toggle("hidden", !on || !suns.length); if (!on) return;
+    const md2 = (d) => dOf(d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    box.innerHTML = `<span class="ya-bweeks-l">Banner on</span><button type="button" class="chip${bannerAll ? " active" : ""}" data-ball>Every Sunday</button>${suns.map((d) => `<button type="button" class="chip${!bannerAll && bannerSet.has(d) ? " active" : ""}" data-bday="${d}">${esc(md2(d))}</button>`).join("")}`;
+    box.querySelector("[data-ball]").addEventListener("click", () => { bannerAll = true; bannerSet.clear(); drawBanner(); });
+    box.querySelectorAll("[data-bday]").forEach((b) => b.addEventListener("click", () => { const d = b.dataset.bday;
+      bannerAll = false; if (bannerSet.has(d)) bannerSet.delete(d); else bannerSet.add(d);
+      if (![...bannerSet].some((x) => suns.includes(x))) bannerAll = true; // none left picked: back to every Sunday
+      drawBanner(); })); };
   let templeTouched = !!act; // an existing one keeps what was saved; a tick someone changed is left alone
   const setFeature = () => { if (!$("#ya-feature")) return;
     const title = $("#ya-text").value, named = /temple\s*day/i.test(title), tEl = $("#ya-temple"), bEl = $("#ya-banner");
@@ -456,7 +473,8 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
           if (u > plus(date, 366)) return toast("That is more than a year of repeats — pick an earlier last day");
           rec.until = u;
         }
-        if (canMain) rec.feature = $("#ya-feature").value || "";
+        if (canMain) { rec.feature = $("#ya-feature").value || "";
+          rec.bannerOn = rec.feature === "activity" && !bannerAll ? [...bannerSet].filter((d) => printSundays().includes(d)).sort() : []; }
         const ref = doc(db, "activities", act?.id || newId());
         if (act && !canMain) await updateDoc(ref, rec); // a leader: how it shows (banner / temple box) stays as the bishopric set it
         else await setDoc(ref, canMain ? rec : { ...rec, feature: "" });
