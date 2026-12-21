@@ -3,10 +3,10 @@
 // before it (1–4, set on each activity; 3 unless changed), with no one having to retype it.
 //   activities/{id}  { org, title, date: "YYYY-MM-DD", time: "HH:MM" | "", place, note, weeks: 1–4, by, updatedMs }
 // Shown to anyone given the Activities page; the Sacrament page reads it for the program.
-import { db } from "./firebase-init.js?v=1797823977";
-import { ctx, can } from "./app.js?v=1797823977";
+import { db } from "./firebase-init.js?v=1797824279";
+import { ctx, can } from "./app.js?v=1797824279";
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, todayISO } from "./ui.js?v=1797823977";
+import { openModal, closeModal, toast, esc, fmtTime, todayISO } from "./ui.js?v=1797824279";
 
 const ORGS = ["Ward", "Relief Society", "Elders Quorum", "Young Women", "Young Men", "Primary", "Sunday School", "Stake"];
 const DEFAULT_WEEKS = 3;
@@ -39,6 +39,11 @@ export function programActivities(sundayISO) {
   const nextTemple = coming.find((a) => a.feature === "temple"); // the next ward temple day is always highlighted, however far off
   return coming.filter((a) => firstSunday(a) <= sundayISO || a === nextTemple)
     .map((a) => ({ date: a.date, time: a.time || "", org: a.org || "", title: a.title, place: a.place || "", note: a.note || "", feature: FEATURES.some(([k]) => k === a.feature) ? a.feature : "" }));
+}
+
+// every activity from that day on, whether or not its printing weeks have started (to pick one as a main announcement)
+export function comingActivities(fromISO) {
+  return list.filter((a) => a.date >= fromISO).map((a) => ({ date: a.date, time: a.time || "", org: a.org || "", title: a.title, place: a.place || "" }));
 }
 
 export function initActivities() {

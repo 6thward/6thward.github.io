@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797823977";
+import { db } from "./firebase-init.js?v=1797824279";
 import { doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797823977";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797823977";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797824279";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797824279";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -177,8 +177,9 @@ export function openProgramDialog(ctx) {
     const fresh = ctx.refresh ? ctx.refresh() : ctx;
     openProgramDialog({ ...fresh, m: { ...(fresh.m || ctx.m), logo: next } }); // shows the pick even if the saved plan hasn't come back yet
   }));
-  el.querySelector("#pg-main-add").addEventListener("click", () => mainAnnDialog(ctx.date, reopen, "new"));
-  el.querySelectorAll("[data-main-edit]").forEach((b) => b.addEventListener("click", () => mainAnnDialog(ctx.date, reopen, b.dataset.mainEdit)));
+  const mainSources = { ann: annLines(ctx.m), acts: ctx.comingActivities || ctx.activities || [] }; // what is already in the system, to pick from
+  el.querySelector("#pg-main-add").addEventListener("click", () => mainAnnDialog(ctx.date, reopen, "new", mainSources));
+  el.querySelectorAll("[data-main-edit]").forEach((b) => b.addEventListener("click", () => mainAnnDialog(ctx.date, reopen, b.dataset.mainEdit, mainSources)));
   el.querySelector("#pg-cancel").addEventListener("click", closeModal);
   el.querySelector("#pg-go").addEventListener("click", async () => {
     const box = (id, was) => { const b = el.querySelector(id); return b.disabled ? was !== false : b.checked; }; // a week with none doesn't change the remembered choice
@@ -195,12 +196,17 @@ export function openProgramDialog(ctx) {
 //   settings/mainAnnouncements { list: [{ id, title, note, from, to, front, back }] }   (from / to = "YYYY-MM-DD", inclusive)
 const mainDoc = () => doc(db, "settings", "mainAnnouncements");
 export const cleanMain = (raw) => (Array.isArray(raw) ? raw : []).filter((a) => a && a.title && /^\d{4}-\d{2}-\d{2}$/.test(a.from || "") && /^\d{4}-\d{2}-\d{2}$/.test(a.to || ""))
-  .map((a) => ({ id: a.id || "", title: String(a.title), note: String(a.note || ""), from: a.from, to: a.to, front: a.front !== false, back: a.back !== false }));
+  .map((a) => ({ id: a.id || "", title: String(a.title), note: String(a.note || ""), from: a.from, to: a.to, front: a.front !== false, back: a.back !== false, src: String(a.src || "") })); // src = the announcement line it was picked from (not printed twice)
 export const activeMain = (list, dateISO) => cleanMain(list).filter((a) => a.from <= dateISO && dateISO <= a.to);
 const mainWhere = (a) => (a.front && a.back ? "front and back" : a.front ? "front" : a.back ? "back" : "not shown");
 const mdShort = (iso) => dOf(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 // open = "new" to start on a blank form, or the id of the one to change
-async function mainAnnDialog(dateISO, onDone, open = "") {
+// sources = { ann: this Sunday's announcement lines, acts: coming activities } — pick one to fill the form (2026-12-20)
+async function mainAnnDialog(dateISO, onDone, open = "", sources = {}) {
+  const srcAnn = sources.ann || [], srcActs = sources.acts || [];
+  const actDay = (a) => dOf(a.date).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+  const actLong = (a) => [dOf(a.date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }), a.time ? fmtTime(a.time) : "", a.place].filter(Boolean).join(" · ");
+  const sundayOnOrBefore = (iso) => { const d = dOf(iso); d.setDate(d.getDate() - d.getDay()); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
   let list = [];
   try { const snap = await getDoc(mainDoc()); list = cleanMain(snap.exists() ? snap.data().list : []); } catch { /* start empty */ }
   const el = openModal(`<h3 style="margin-bottom:.2rem">Main announcements</h3>
@@ -220,20 +226,64 @@ async function mainAnnDialog(dateISO, onDone, open = "") {
   };
   const form = (a) => {
     const box = el.querySelector("#ma-form");
+    let src = a?.src || "";
+    const pick = srcAnn.length || srcActs.length ? `<label class="field ma-wide ma-pick"><span>Use one already in the app (optional — you can still change the wording below)</span><select id="ma-pick">
+          <option value="">Type my own</option>
+          ${srcAnn.length ? `<optgroup label="This Sunday's announcements">${srcAnn.map((l, i) => `<option value="n${i}">${esc(l.length > 70 ? l.slice(0, 68) + "…" : l)}</option>`).join("")}</optgroup>` : ""}
+          ${srcActs.length ? `<optgroup label="Coming activities">${srcActs.map((x, i) => `<option value="a${i}">${esc(actDay(x) + " · " + x.title)}</option>`).join("")}</optgroup>` : ""}
+        </select></label>` : "";
     box.innerHTML = `<div class="ma-form">
+        ${pick}
         <label class="field ma-wide"><span>Headline</span><input id="ma-title" value="${esc(a?.title || "")}" placeholder="e.g. Church begins at 11:00 am in 2027" autocomplete="off"></label>
         <label class="field ma-wide"><span>Second line (optional)</span><input id="ma-note" value="${esc(a?.note || "")}" placeholder="e.g. Starting Sunday, January 3" autocomplete="off"></label>
         <label class="field"><span>First Sunday it prints</span><input id="ma-from" type="date" value="${esc(a?.from || dateISO)}"></label>
         <label class="field"><span>Last Sunday it prints</span><input id="ma-to" type="date" value="${esc(a?.to || dateISO)}"></label>
-        <label class="ma-check ma-wide"><input type="checkbox" id="ma-front" ${a && !a.front ? "" : "checked"}> <span>On the front, in a black strip under the date</span></label>
-        <label class="ma-check ma-wide"><input type="checkbox" id="ma-back" ${a && !a.back ? "" : "checked"}> <span>In a bold box at the top of the Announcements</span></label>
+        <div class="ma-where ma-wide"><label class="ma-check"><input type="checkbox" id="ma-front" ${a && !a.front ? "" : "checked"}> <span>On the front, in a black strip under the date</span></label><button class="btn btn-sm" type="button" data-ma-prev="front">Preview</button></div>
+        <div class="ma-prev ma-wide hidden" id="ma-prev-front"></div>
+        <div class="ma-where ma-wide"><label class="ma-check"><input type="checkbox" id="ma-back" ${a && !a.back ? "" : "checked"}> <span>In a bold box at the top of the Announcements</span></label><button class="btn btn-sm" type="button" data-ma-prev="back">Preview</button></div>
+        <div class="ma-prev ma-wide hidden" id="ma-prev-back"></div>
         <div class="ma-wide" style="display:flex;gap:.5rem;justify-content:flex-end"><button class="btn btn-sm" type="button" id="ma-cancel">Cancel</button><button class="btn btn-sm btn-primary" type="button" id="ma-save">Save</button></div>
       </div>`;
     box.querySelector("#ma-title").focus();
+    // Preview (2026-12-20): a small picture of the strip / the box with the wording typed so far; follows the typing
+    const drawPrev = () => {
+      const t = esc(box.querySelector("#ma-title").value.trim() || "Your headline"), n = esc(box.querySelector("#ma-note").value.trim());
+      const ghost = (w) => `<div class="mp-ghost" style="width:${w}%"></div>`;
+      box.querySelector("#ma-prev-front").innerHTML = `<div class="ma-paper"><div class="mp-ward">${esc(programSettings.wardName || "Ward")}</div><div class="mp-sm">Sacrament Meeting</div><div class="mp-date">${esc(dOf(box.querySelector("#ma-from").value || dateISO).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }))}</div>
+          <div class="mp-strip"><b>${t}</b>${n ? `<span>${n}</span>` : ""}</div>${ghost(86)}${ghost(60)}${ghost(86)}</div><div class="row-sub">Front of the program, right under the date</div>`;
+      box.querySelector("#ma-prev-back").innerHTML = `<div class="ma-paper"><div class="mp-h"><span>Announcements</span></div>
+          <div class="mp-box"><i>!</i><div><b>${t}</b>${n ? `<span>${n}</span>` : ""}</div></div>${ghost(92)}${ghost(74)}</div><div class="row-sub">Leads the Announcements — on the back when they print there, otherwise at the bottom of the front</div>`;
+    };
+    box.querySelectorAll("[data-ma-prev]").forEach((b) => b.addEventListener("click", () => {
+      const pv = box.querySelector("#ma-prev-" + b.dataset.maPrev);
+      drawPrev();
+      b.textContent = pv.classList.toggle("hidden") ? "Preview" : "Hide preview";
+    }));
+    ["#ma-title", "#ma-note", "#ma-from"].forEach((id) => box.querySelector(id).addEventListener("input", drawPrev));
+    const toStart = box.querySelector("#ma-to").value; let toAuto = false; // the last Sunday an activity pick set, undone when the pick changes
+    box.querySelector("#ma-pick")?.addEventListener("change", (e) => {
+      const v = e.target.value, set = (id, val) => { box.querySelector(id).value = val; };
+      if (toAuto) { set("#ma-to", toStart); toAuto = false; }
+      if (!v) { src = ""; return; } // back to typing my own: what is typed stays
+      if (v[0] === "n") {
+        const line = srcAnn[+v.slice(1)] || "";
+        const cut = line.match(/^(.{4,}?)\s+[—–-]\s+(.+)$/); // "Headline — the rest" splits onto the two lines
+        set("#ma-title", cut ? cut[1] : line); set("#ma-note", cut ? cut[2] : "");
+        src = line;
+      } else {
+        const x = srcActs[+v.slice(1)];
+        if (!x) return;
+        set("#ma-title", x.title); set("#ma-note", actLong(x));
+        const last = sundayOnOrBefore(x.date), from = box.querySelector("#ma-from").value || dateISO;
+        set("#ma-to", last < from ? from : last); toAuto = true; // runs through the last Sunday before the activity
+        src = "";
+      }
+      drawPrev();
+    });
     box.querySelector("#ma-cancel").addEventListener("click", () => { box.innerHTML = ""; });
     box.querySelector("#ma-save").addEventListener("click", async () => {
       const v = (id) => box.querySelector(id).value.replace(/\s+/g, " ").trim();
-      const rec = { id: a?.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: v("#ma-title"), note: v("#ma-note"), from: box.querySelector("#ma-from").value, to: box.querySelector("#ma-to").value, front: box.querySelector("#ma-front").checked, back: box.querySelector("#ma-back").checked };
+      const rec = { id: a?.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: v("#ma-title"), note: v("#ma-note"), from: box.querySelector("#ma-from").value, to: box.querySelector("#ma-to").value, front: box.querySelector("#ma-front").checked, back: box.querySelector("#ma-back").checked, src };
       if (!rec.title) return toast("Type the headline");
       if (!rec.from || !rec.to) return toast("Pick the first and last Sunday");
       if (rec.to < rec.from) return toast("The last Sunday is before the first one");
@@ -502,11 +552,14 @@ export function buildProgramHtml(ctx, opts = {}) {
   const babies = (m.items || []).filter((it) => it.kind === "babyBlessing" && (it.name || it.by));
   const babyLines = () => babies.map((b) => centred(babies.length > 1 ? "Baby Blessing" : "Baby Blessing", `<b>${esc(b.name || "—")}</b>`, b.by ? `by ${esc(b.by)}` : "")).join("");
   let announcements = "";
+  // main announcements for this Sunday: a strip on the front, a box leading the announcements, or both
+  const main = cleanMain(ctx.mainAnn || m.mainAnn);
+  const boxed = new Set(main.filter((a) => a.back && a.src).map((a) => a.src)); // lines already in a bold box: not repeated in the list under it
 
   (m.items || []).forEach((it) => {
     const k = it.kind;
     if (k === "announcements") {
-      const lines = (it.text || "").split("\n").map((x) => x.trim()).filter(Boolean);
+      const lines = (it.text || "").split("\n").map((x) => x.trim()).filter((x) => x && !boxed.has(x));
       if (lines.length) announcements = lines.map((l) => `<div>• ${esc(l)}</div>`).join("");
       return;
     }
@@ -564,13 +617,11 @@ export function buildProgramHtml(ctx, opts = {}) {
     + [m.chorister ? ["Music Conductor", m.chorister] : null, m.organist ? ["Organist", m.organist] : null]
         .filter(Boolean).map(([l, v]) => leader(l, esc(v))).join("");
 
-  // main announcements for this Sunday: a strip on the front, a box leading the announcements, or both
-  const main = cleanMain(ctx.mainAnn || m.mainAnn);
   const mainStrip = main.filter((a) => a.front).map((a) => `<div class="main-d"><div class="main-d-t">${esc(a.title)}</div>${a.note ? `<div class="main-d-n">${esc(a.note)}</div>` : ""}</div>`).join("");
   const mainBox = main.filter((a) => a.back).map((a) => `<div class="main-c"><div class="main-c-m">!</div><div><div class="main-c-t">${esc(a.title)}</div>${a.note ? `<div class="main-c-n">${esc(a.note)}</div>` : ""}</div></div>`).join("");
   const back = backPage({
     mainBox: o.backAnn === true ? mainBox : "",
-    ann: o.backAnn === true ? annLines(m) : [],
+    ann: o.backAnn === true ? annLines(m).filter((l) => !boxed.has(l)) : [],
     acts: o.backAct === true ? (ctx.activities || []) : [],
     weeks: o.birthdays === true ? (ctx.birthdays || []) : [],
     council: o.backCouncil === true ? (ctx.council || []) : [],

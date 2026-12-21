@@ -3031,3 +3031,15 @@ table.sheet2 td.grp-p .cell-in { color: #5c4300; } table.sheet2 td.grp-ym .cell-
 .ma-check { display: flex; gap: .5rem; align-items: center; font-size: .92rem; cursor: pointer; } .ma-check input { width: auto; margin: 0; flex: none; }
 
 .pg-pic-now { margin: 0 0 .5rem; } .pg-pic-thumb { width: 4.2rem; height: 4.2rem; }
+.ma-pick select { width: 100%; } .ma-pick { padding-bottom: .5rem; margin-bottom: .1rem; border-bottom: 1px dashed var(--line, #d9dee6); }
+.ma-where { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.ma-prev { margin: -.15rem 0 .2rem; } .ma-prev .row-sub { margin: .25rem 0 0; text-align: center; }
+.ma-paper { background: #fff; color: #111; border: 1px solid #cfd5dd; box-shadow: 0 1px 4px rgba(0,0,0,.08); width: min(100%, 19rem); margin: 0 auto; padding: .7rem 1.1rem .8rem; font-family: Georgia, "Times New Roman", serif; text-align: center; overflow: hidden; }
+.mp-ward { font-weight: 700; font-size: .95rem; } .mp-sm { font-variant: small-caps; font-size: .9rem; letter-spacing: .03em; } .mp-date { font-size: .68rem; color: #444; }
+.mp-strip { background: #111; color: #fff; margin: .4rem -1.1rem .5rem; padding: .35rem .8rem .4rem; }
+.mp-strip b, .mp-box b { display: block; font-size: .92rem; line-height: 1.2; } .mp-strip span, .mp-box span { display: block; font-size: .7rem; margin-top: .05rem; }
+.mp-h { display: flex; align-items: center; gap: .5rem; font-variant: small-caps; font-weight: 700; font-size: .8rem; letter-spacing: .05em; margin-bottom: .4rem; }
+.mp-h::before, .mp-h::after { content: ""; flex: 1; border-top: 1px solid #999; }
+.mp-box { border: 2px solid #111; display: flex; gap: .55rem; align-items: center; text-align: left; padding: .35rem .5rem .4rem; margin-bottom: .45rem; }
+.mp-box i { flex: none; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: #111; color: #fff; font-style: normal; font-weight: 700; line-height: 1.5rem; text-align: center; }
+.mp-ghost { height: .32rem; border-radius: 2px; background: #e3e6ea; margin: .32rem auto 0; } .mp-box ~ .mp-ghost { margin-left: 0; }
