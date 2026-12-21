@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797832647";
+import { db } from "./firebase-init.js?v=1797832708";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797832647";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797832647";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797832708";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797832708";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -327,8 +327,8 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
 
       <div class="ma-wide ya-part" id="ya-ann-part">
         <div class="ya-act-grid">
-          <label class="field"><span>First Sunday it prints</span><input id="ya-from" type="date" value="${esc(a && !rerun ? a.from : dateISO)}"></label>
-          <label class="field"><span>Last Sunday it prints</span><input id="ya-to" type="date" value="${esc(a ? (rerun ? plus(dateISO, Math.round((dOf(a.to) - dOf(a.from)) / 864e5)) : a.to) : (startOrg === ANN_WARD ? dateISO : plus(dateISO, 14)))}"></label>
+          <label class="field"><span>Start showing</span><input id="ya-from" type="date" value="${esc(a && !rerun ? a.from : dateISO)}"></label>
+          <label class="field"><span>Show until</span><input id="ya-to" type="date" value="${esc(a ? (rerun ? plus(dateISO, Math.round((dOf(a.to) - dOf(a.from)) / 864e5)) : a.to) : (startOrg === ANN_WARD ? dateISO : plus(dateISO, 14)))}"></label>
         </div>
         <label class="ma-check hidden" id="ya-box-row"><input type="checkbox" id="ya-box" ${a && a.box === false ? "" : "checked"}> <span>Show it in the <b>Youth box</b> — untick to list it with the general announcements instead</span></label>
         <div class="ya-weeks"><span class="row-sub">How long:</span>${[1, 2, 3, 4, 6, 8].map((n) => `<button type="button" class="chip" data-weeks="${n}">${n} Sunday${n === 1 ? "" : "s"}</button>`).join("")}<span class="row-sub" id="ya-count"></span></div>
@@ -413,8 +413,8 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
         if (YOUTH_ORGS.includes(org)) rec.box = $("#ya-box").checked;
         if (!ANN_ORGS.includes(org) && org !== ANN_WARD) return toast("Pick who the announcement is for from the list");
         if (!rec.text) return toast("Type the announcement");
-        if (!rec.from || !rec.to) return toast("Pick the first and last Sunday");
-        if (rec.to < rec.from) return toast("The last Sunday is before the first one");
+        if (!rec.from || !rec.to) return toast("Pick when to start showing it and when to show it until");
+        if (rec.to < rec.from) return toast("“Show until” is before “Start showing”");
         if (canMain && $("#ya-main").checked) {
           const m = { on: true, from: $("#ya-mfrom").value || "", to: $("#ya-mto").value || "", front: $("#ya-mfront").checked, back: $("#ya-mback").checked, note: v("#ya-mnote") };
           if (m.from && m.to && m.to < m.from) return toast("“Main through” is before “Main from”");
@@ -527,8 +527,8 @@ export async function mainAnnDialog(dateISO, onDone, open = "", sources = {}) {
       const v = (id) => box.querySelector(id).value.replace(/\s+/g, " ").trim();
       const rec = { id: a?.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: v("#ma-title"), note: v("#ma-note"), from: box.querySelector("#ma-from").value, to: box.querySelector("#ma-to").value, front: box.querySelector("#ma-front").checked, back: box.querySelector("#ma-back").checked, src };
       if (!rec.title) return toast("Type the headline");
-      if (!rec.from || !rec.to) return toast("Pick the first and last Sunday");
-      if (rec.to < rec.from) return toast("The last Sunday is before the first one");
+      if (!rec.from || !rec.to) return toast("Pick when to start showing it and when to show it until");
+      if (rec.to < rec.from) return toast("“Show until” is before “Start showing”");
       if (!rec.front && !rec.back) return toast("Tick where it should print");
       if (await save(a ? list.map((x) => (x.id === a.id ? rec : x)) : [...list, rec], "Saved")) { box.innerHTML = ""; draw(); }
     });

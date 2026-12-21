@@ -9,11 +9,11 @@
 //     listed at the foot of the page so it can be changed.
 // Shown to anyone with the Sacrament Mtg page or the Activities page. A leader with only the Activities page adds
 // and changes their own organization's; the people who run the program, anyone's.
-import { can, ctx } from "./app.js?v=1797832647";
-import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797832647";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor } from "./program.js?v=1797832647";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797832647";
-import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797832647";
+import { can, ctx } from "./app.js?v=1797832708";
+import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797832708";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor } from "./program.js?v=1797832708";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797832708";
+import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1797832708";
 
 const ORG_SHORT = { "Relief Society": "RS", "Elders Quorum": "EQ", "Young Women": "YW", "Young Men": "YM" };
 const WHO_CLS = { Main: "w-main", Ward: "w-ward", Youth: "w-youth", "Young Women": "w-youth", "Young Men": "w-youth" };
@@ -80,13 +80,13 @@ function render() {
         cells: cellsFor("act", a.id, runs), more: a.end > addDaysISO(strip[STRIP - 1], 6) ? `→ ${esc(md(a.end))}` : "", anyMain: strip.some((d) => runs(d) && isMain("act", a.id, d)) }; }),
     ...running.map((a) => { const runs = (d) => a.from <= d && d <= a.to;
       return { key: a.from < first ? first : a.from, key2: a.to, ok: mine(a.org, orgs), attr: `data-ann="${esc(a.id)}"`, org: a.org, text: a.text, sub: a.main?.note || "", feat: "",
-        when: `<span class="an-nodate" title="An announcement, not an activity: it runs ${esc(md(a.from))}${a.to !== a.from ? " – " + esc(md(a.to)) : ""}">No date</span>`, cells: cellsFor("ann", a.id, runs), more: a.to > strip[STRIP - 1] ? `→ ${esc(md(a.to))}` : "", anyMain: strip.some((d) => runs(d) && isMain("ann", a.id, d)) }; }),
-    ...legacy.flatMap((x) => x.lines.map((l) => ({ key: x.date, key2: x.date, ok: orgs.includes("Ward"), attr: `data-legacy="${x.date}"`, org: "Ward", text: l, sub: "this Sunday only", feat: "", when: `<span class="an-nodate">No date</span>`,
+        when: `<span class="an-nodate" title="An announcement, not an activity: it shows from ${esc(md(a.from))} until ${esc(md(a.to))}">until ${esc(md(a.to))}</span>`, cells: cellsFor("ann", a.id, runs), more: a.to > strip[STRIP - 1] ? `→ ${esc(md(a.to))}` : "", anyMain: strip.some((d) => runs(d) && isMain("ann", a.id, d)) }; }),
+    ...legacy.flatMap((x) => x.lines.map((l) => ({ key: x.date, key2: x.date, ok: orgs.includes("Ward"), attr: `data-legacy="${x.date}"`, org: "Ward", text: l, sub: "this Sunday only", feat: "", when: `<span class="an-nodate">until ${esc(md(x.date))}</span>`,
       cells: strip.map((d) => `<span class="${d === x.date ? "on" : ""}">${d === x.date ? "✓" : "·"}</span>`).join(""), more: "", anyMain: false }))),
   ].sort((x, y) => x.key.localeCompare(y.key) || x.key2.localeCompare(y.key2));
   const listHtml = `<div class="card an-table">${rows.length ? `<div class="an-row an-one an-one-h"><span>Announcement</span><span>Date</span><div class="an-weekcells">${strip.map((d) => `<span>${esc(md(d))}</span>`).join("")}<em></em></div></div>${rows.map(rowHtml).join("")}`
     : `<p class="row-sub" style="margin:0">Nothing yet. Add the first announcement or activity with “+ Add”.</p>`}</div>
-    <p class="row-sub" style="margin:.5rem 0 0">The squares are the coming Sundays each one prints on. Something with a date is an activity and prints under “On the Calendar”; “No date” is a plain announcement.</p>`;
+    <p class="row-sub" style="margin:.5rem 0 0">The squares are the coming Sundays each one prints on. Something with a day and time is an activity and prints under “On the Calendar”; “until …” is a plain announcement and the last Sunday it shows.</p>`;
 
   // ---- By Sunday: one card per coming Sunday with everything its program carries; ☆ makes a line that Sunday's main item
   const week = (date) => {
