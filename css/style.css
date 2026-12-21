@@ -3219,3 +3219,18 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
 .an-row.an-one .an-weekcells { grid-template-columns: repeat(6, 2.65rem) 3.6rem; gap: .2rem; }
 .an-row.an-one .an-weekcells em { font-size: .68rem; }
 @media (max-width: 900px) { .an-row.an-one { grid-template-columns: 1fr; gap: .25rem; } .an-row.an-one .an-weekcells { grid-template-columns: repeat(6, minmax(0, 1fr)) 3.6rem; } }
+/* the table on a narrow window or a phone (2026-12-20): who it is for beside the wording, the note on its own line,
+   then the date and the Sundays together on one line — not four stacked lines */
+.an-row.an-one .an-sub::before { content: "· "; }
+@media (max-width: 900px) {
+  .an-row.an-one { grid-template-columns: auto minmax(0, 1fr); grid-template-areas: "for text" "when cells"; gap: .3rem .6rem; align-items: start; padding: .6rem .3rem; }
+  .an-row.an-one .an-for { grid-area: for; padding-top: .1rem; } .an-row.an-one .an-text { grid-area: text; }
+  .an-row.an-one .an-when { grid-area: when; align-self: center; font-size: .82rem; } .an-row.an-one .an-weekcells { grid-area: cells; align-self: center; }
+  .an-row.an-one .an-sub { display: block; } .an-row.an-one .an-sub::before { content: ""; }
+  .an-row.an-one .an-weekcells { grid-template-columns: repeat(6, minmax(0, 1fr)) auto; } .an-row.an-one .an-weekcells em:empty { display: none; }
+  .an-rep { display: block; margin-left: 0; }
+}
+@media (max-width: 560px) { /* a phone: the Sundays get the full width */
+  .an-row.an-one { grid-template-areas: "for text" "when when" "cells cells"; }
+  .an-row.an-one .an-when { align-self: start; }
+}
