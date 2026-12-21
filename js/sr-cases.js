@@ -18,18 +18,18 @@
 //   plan[]     — the plan, as dated notes { id, at, text, by } (2026-10-11)
 
 // Same privacy as the rest of this page: only the bishop and people given Self-Reliance.
-import { db } from "./firebase-init.js?v=1797839386";
-import { ctx, can, goTab } from "./app.js?v=1797839386";
+import { db } from "./firebase-init.js?v=1797869068";
+import { ctx, can, goTab } from "./app.js?v=1797869068";
 import {
   collection, onSnapshot, doc, addDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { uploadAttachment, fetchAttachment, openAttachment, deleteAttachment, fmtBytes, fileIcon, MAX_ATTACH_BYTES, ATTACH_ACCEPT } from "./files.js?v=1797839386";
-import { notesHtml, toggleTodoLine, handleNoteKeys, toolbarHtml, wireToolbar, plainLine, inlineFmt } from "./notes.js?v=1797839386";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1797839386";
+import { uploadAttachment, fetchAttachment, openAttachment, deleteAttachment, fmtBytes, fileIcon, MAX_ATTACH_BYTES, ATTACH_ACCEPT } from "./files.js?v=1797869068";
+import { notesHtml, toggleTodoLine, handleNoteKeys, toolbarHtml, wireToolbar, plainLine, inlineFmt } from "./notes.js?v=1797869068";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1797869068";
 import {
   INC, EXP, QA, parseCsv, mapResponses, personKey, respTotals, fmtUsd, isBlank, writeupSections,
   parseBudgetCsv, parseMoney, budgetTotals, fmtUsdC,
-} from "./sr-import.js?v=1797839386";
+} from "./sr-import.js?v=1797869068";
 
 let mount = null, cases = [], started = false, openId = null, openRi = null;
 let loaded = null, markLoaded = null; // resolves once the cards have arrived (for opening one from another page)
@@ -317,10 +317,15 @@ function renderTable(grid, openRows, closedRows) {
       <span class="src-tb-dec" data-l="Decision"><i>—</i></span>
       <span class="src-tb-link" data-l="Documents">${(p.files || []).length ? `📎 ${(p.files || []).length}` : `<i>—</i>`}</span>
       <span class="src-tb-link" data-l="Write-up"><i>—</i></span></div>`;
+  // most recent first (Jordan, 2026-12-21): by the latest day they filled it out — open and closed together, and the
+  // plans with no card in among them; the ones still waiting go by the day the form was sent, else the day the card was started
+  const filledRows = [...done.map((c) => ({ k: filledDates(c)[0], h: row(c) })), ...loose.map((p) => ({ k: planDate(p), h: looseRow(p) }))].sort((x, y) => String(y.k).localeCompare(String(x.k))).map((x) => x.h).join("");
+  const waitKey = (c) => String(c.formSentAt || c.created || "");
+  const waitingRows = [...waiting].sort((x, y) => waitKey(y).localeCompare(waitKey(x))).map(row).join("");
   grid.innerHTML = `<div class="card src-table">
       <h3 class="src-tb-h">People who have filled it out <span class="row-sub">${done.length + loose.length}</span></h3>
-      ${done.length || loose.length ? head + done.map(row).join("") + loose.map(looseRow).join("") : `<p class="row-sub" style="margin:.3rem .3rem .6rem">Nobody yet${q ? " matches" : ""}. Send someone the form link above; when they fill it out they show here.</p>`}
-      ${waiting.length ? `<h3 class="src-tb-h src-tb-h2">Not filled out yet <span class="row-sub">${waiting.length}</span></h3>${head}${waiting.map(row).join("")}` : ""}
+      ${done.length || loose.length ? head + filledRows : `<p class="row-sub" style="margin:.3rem .3rem .6rem">Nobody yet${q ? " matches" : ""}. Send someone the form link above; when they fill it out they show here.</p>`}
+      ${waiting.length ? `<h3 class="src-tb-h src-tb-h2">Not filled out yet <span class="row-sub">${waiting.length}</span></h3>${head}${waitingRows}` : ""}
     </div>`;
   grid.querySelectorAll("[data-toggle]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); const c = cases.find((x) => x.id === b.dataset.toggle); if (c) toggleCardStatus(c); }));
   // "Form sent": click when the link has gone out (stamps today); click again to clear it
