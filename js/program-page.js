@@ -2,10 +2,12 @@
 // front and back as they will print, built from the plan, the announcements, the activities and the birthdays.
 // "Next" = the coming Sunday that has a sacrament meeting; on a Sunday it becomes the following one at 2:00 pm.
 // Rides on the Sacrament Mtg page's access.
-import { goTab } from "./app.js?v=1797826296";
-import { esc, comingSundayISO } from "./ui.js?v=1797826296";
-import { programCtx, sundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797826296";
-import { buildProgramHtml, openProgramDialog, programSettings, DEFAULT_OPTS } from "./program.js?v=1797826296";
+import { goTab, can } from "./app.js?v=1797826652";
+import { esc, comingSundayISO, closeModal } from "./ui.js?v=1797826652";
+import { programCtx, sundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797826652";
+import { buildProgramHtml, openProgramDialog, programSettings, DEFAULT_OPTS, mainAnnDialog } from "./program.js?v=1797826652";
+import { editSundayAnnouncements } from "./announcements.js?v=1797826652";
+import { addActivity, comingActivities, onActivitiesChange } from "./activities.js?v=1797826652";
 
 let started = false, offset = 0; // offset: Sundays forward or back from the next program
 const dOf = (iso) => new Date(iso + "T12:00:00");
@@ -22,6 +24,7 @@ export function initProgramPage() {
   if (started) return;
   started = true;
   onMeetingsChange(() => { if (shown()) render(); });
+  onActivitiesChange(() => { if (shown()) render(); });
   // the page is drawn when it is opened (so it is never stale), and again when a window over it closes
   document.getElementById("main-tabs").addEventListener("click", (e) => { if (e.target.closest('[data-tab="program"]')) { offset = 0; setTimeout(render, 0); } });
   new MutationObserver(() => { if (shown() && document.getElementById("modal-backdrop").classList.contains("hidden")) render(); })
@@ -38,6 +41,9 @@ function render() {
   const long = dOf(date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", year: "numeric" });
   const opts = { ...DEFAULT_OPTS, ...programSettings.opts };
   const hasBack = opts.backAnn || opts.backAct || opts.birthdays || opts.backCouncil;
+  const edSac = can("sacrament", "edit"), edAct = edSac || can("activities", "edit");
+  // the Sacrament Mtg page, at this Sunday's card
+  const openPlan = () => { goTab("sacrament"); setTimeout(() => document.querySelector(`#sunday-list [data-date="${date}"]`)?.scrollIntoView({ block: "start", behavior: "smooth" }), 80); };
   panel.innerHTML = `
     <div class="panel-head">
       <div><h2>Program <span class="row-sub pp-when">· ${esc(long)}${offset === 0 ? ` <span class="pg-main-tag">Next</span>` : ""}</span></h2>
@@ -49,13 +55,24 @@ function render() {
         ${ctx.m && !info.noMeeting ? `<button type="button" class="btn btn-primary" id="pp-print">🖨 Print or change…</button>` : ""}
       </div>
     </div>
+    ${!info.noMeeting && (edSac || edAct) ? `<div class="pp-tools">
+        <span class="row-sub">To change what's on it:</span>
+        ${edSac ? `<button type="button" class="btn btn-sm" id="pp-plan2" title="Speakers, hymns, prayers and the rest of this Sunday's plan">✎ Open the Sacrament Mtg page</button>
+        <button type="button" class="btn btn-sm" id="pp-add-ann">+ Add announcement</button>` : ""}
+        ${edAct ? `<button type="button" class="btn btn-sm" id="pp-add-act">+ Add an activity</button>` : ""}
+        ${edSac ? `<button type="button" class="btn btn-sm" id="pp-add-main">+ Add Main Announcement</button>` : ""}
+      </div>` : ""}
     ${info.noMeeting ? `<div class="card"><p class="row-sub" style="margin:0">${esc(info.label)} — no sacrament meeting this Sunday, so there is no program.</p></div>`
       : !ctx.m ? `<div class="card"><p style="margin:0 0 .6rem">This Sunday isn't planned yet, so there is nothing to preview.</p><button type="button" class="btn" id="pp-plan">Open the Sacrament Mtg page</button></div>`
       : `<div class="pp-wrap"><iframe id="pp-frame" class="pp-frame" title="Program preview"></iframe></div>`}`;
   panel.querySelector("#pp-prev").addEventListener("click", () => { offset--; render(); });
   panel.querySelector("#pp-next").addEventListener("click", () => { offset++; render(); });
   panel.querySelector("#pp-next0")?.addEventListener("click", () => { offset = 0; render(); });
-  panel.querySelector("#pp-plan")?.addEventListener("click", () => goTab("sacrament"));
+  panel.querySelector("#pp-plan")?.addEventListener("click", openPlan);
+  panel.querySelector("#pp-plan2")?.addEventListener("click", openPlan);
+  panel.querySelector("#pp-add-ann")?.addEventListener("click", () => editSundayAnnouncements(date));
+  panel.querySelector("#pp-add-act")?.addEventListener("click", () => addActivity());
+  panel.querySelector("#pp-add-main")?.addEventListener("click", () => mainAnnDialog(date, closeModal, "new", { ann: info.lines, acts: comingActivities(date) }));
   panel.querySelector("#pp-print")?.addEventListener("click", () => openProgramDialog(programCtx(date)));
   const frame = panel.querySelector("#pp-frame");
   if (!frame) return;

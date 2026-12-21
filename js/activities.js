@@ -3,10 +3,10 @@
 // before it (1–4, set on each activity; 3 unless changed), with no one having to retype it.
 //   activities/{id}  { org, title, date: "YYYY-MM-DD", time: "HH:MM" | "", place, note, weeks: 1–4, by, updatedMs }
 // Shown to anyone given the Activities page; the Sacrament page reads it for the program.
-import { db } from "./firebase-init.js?v=1797826296";
-import { ctx, can } from "./app.js?v=1797826296";
+import { db } from "./firebase-init.js?v=1797826652";
+import { ctx, can } from "./app.js?v=1797826652";
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, todayISO } from "./ui.js?v=1797826296";
+import { openModal, closeModal, toast, esc, fmtTime, todayISO } from "./ui.js?v=1797826652";
 
 const ORGS = ["Ward", "Relief Society", "Elders Quorum", "Young Women", "Young Men", "Primary", "Sunday School", "Stake"];
 const DEFAULT_WEEKS = 3;
@@ -119,6 +119,7 @@ function render() {
   panel.querySelectorAll("[data-edit]").forEach((r) => r.addEventListener("click", () => editModal(list.find((a) => a.id === r.dataset.edit))));
 }
 
+export const addActivity = () => editModal(null); // from the Program page
 // temple = a new ward temple day: starts with the name, place and the temple-day box already chosen
 function editModal(a, temple = false) {
   if (!a && temple) return editModalFor({ org: "Ward", title: "Ward Temple Day", place: "St. George Temple", feature: "temple", weeks: DEFAULT_WEEKS }, true);

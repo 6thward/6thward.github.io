@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797826296";
+import { db } from "./firebase-init.js?v=1797826652";
 import { doc, getDoc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797826296";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797826296";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797826652";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797826652";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -457,7 +457,7 @@ export function publicSnapshot(m, ctx) {
   });
   return {
     date: m.date || ctx.date, type: m.type || "sacrament", theme: m.theme || "",
-    presiding: m.presiding || ctx.presidingDefault || "", conducting: m.conducting || "", chorister: m.chorister || "", organist: m.organist || "",
+    presiding: m.presiding || ctx.presidingDefault || "", conducting: m.conducting || ctx.conductingDefault || "", chorister: m.chorister || "", organist: m.organist || "",
     prelude: { who: m.prelude?.who || "", song: m.prelude?.song || "" },
     items,
     settings: { wardName: programSettings.wardName, stakeName: programSettings.stakeName, logo: m.logo || programSettings.logo || "", opts: { footer: programSettings.opts?.footer || "" } }, // m.logo = a picture for this Sunday only
@@ -609,7 +609,7 @@ export function buildProgramHtml(ctx, opts = {}) {
   const rows = blocks.map((b) => `<div class="grp grp-${b.cat}">${b.html.join("")}</div>`);
 
   const presiding = m.presiding || ctx.presidingDefault || "—";
-  const conducting = m.conducting || "—";
+  const conducting = m.conducting || ctx.conductingDefault || "—"; // nobody picked: the month's turn in the conducting rotation
   const same = presiding !== "—" && presiding.trim().toLowerCase() === conducting.trim().toLowerCase();
   const officers = (same
       ? leader("Presiding & Conducting", esc(presiding)) // same person: one line, like the other officers (2026-12-20; was a centred pair of lines)

@@ -4,13 +4,13 @@
 //   • Each coming Sunday's ordinary announcements — the same lines as on the Sacrament Mtg page
 //     (meetings/{date} → the "announcements" item), so a change in either place shows in both.
 // Rides on the Sacrament Mtg page's access.
-import { db } from "./firebase-init.js?v=1797826296";
-import { can } from "./app.js?v=1797826296";
+import { db } from "./firebase-init.js?v=1797826652";
+import { can } from "./app.js?v=1797826652";
 import { doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, comingSundayISO } from "./ui.js?v=1797826296";
-import { mainAnnDialog, cleanMain } from "./program.js?v=1797826296";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797826296";
-import { comingActivities } from "./activities.js?v=1797826296";
+import { openModal, closeModal, toast, esc, comingSundayISO } from "./ui.js?v=1797826652";
+import { mainAnnDialog, cleanMain } from "./program.js?v=1797826652";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797826652";
+import { comingActivities } from "./activities.js?v=1797826652";
 
 const WEEKS = 8; // how many coming Sundays are listed
 let main = [], started = false;
@@ -68,6 +68,8 @@ function render() {
   panel.querySelectorAll("[data-week]").forEach((b) => b.addEventListener("click", () => weekModal(b.dataset.week)));
 }
 
+// also opened from the Program page ("+ Add announcement")
+export const editSundayAnnouncements = (date) => weekModal(date);
 function weekModal(date) {
   const s = sundayAnnouncements(date);
   const el = openModal(`<h3 style="margin-bottom:.2rem">Announcements <span class="row-sub">· ${esc(dOf(date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }))}</span></h3>

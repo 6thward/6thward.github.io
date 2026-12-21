@@ -2,17 +2,17 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1797826296";
-import { ctx, hasRole, can as canDo } from "./app.js?v=1797826296";
+import { db } from "./firebase-init.js?v=1797826652";
+import { ctx, hasRole, can as canDo } from "./app.js?v=1797826652";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1797826296";
-import { HYMNS } from "./hymns.js?v=1797826296";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797826296";
-import { watchActivities, programActivities, comingActivities } from "./activities.js?v=1797826296";
-import { fmtPhone } from "./phone.js?v=1797826296";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain } from "./program.js?v=1797826296";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1797826652";
+import { HYMNS } from "./hymns.js?v=1797826652";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797826652";
+import { watchActivities, programActivities, comingActivities } from "./activities.js?v=1797826652";
+import { fmtPhone } from "./phone.js?v=1797826652";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain } from "./program.js?v=1797826652";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -29,6 +29,19 @@ const ORG_ABBR = { "Relief Society": "RS", "Elders Quorum": "EQ", "Primary": "Pr
 
 const DEFAULT_BISHOPRIC = ["Bishop Christensen", "Brother Bennett", "Brother Beach"];
 let bishopric = [...DEFAULT_BISHOPRIC];
+// Conducting rotates by month (2026-12-20): one person conducts a whole month, then the next in the list, round
+// and round. A Sunday with nobody picked shows the month's person; picking someone on a Sunday overrides it.
+//   settings/leadership.conductRotation { names: [...], start: "YYYY-MM" }   (start = the month the FIRST name conducts)
+const DEFAULT_ROTATION = { names: ["Bishop Christensen", "Brother Beach", "Brother Bennett"], start: "2026-12" };
+let conductRotation = { ...DEFAULT_ROTATION };
+function defaultConducting(dateISO) {
+  const names = (conductRotation.names || []).filter(Boolean);
+  const m = /^(\d{4})-(\d{2})$/.exec(conductRotation.start || "");
+  if (!names.length || !m || !dateISO) return "";
+  const n = (Number(dateISO.slice(0, 4)) - Number(m[1])) * 12 + (Number(dateISO.slice(5, 7)) - Number(m[2]));
+  return n < 0 ? "" : names[n % names.length]; // Sundays before the rotation began stay as they were recorded
+}
+const condOf = (m, date) => m?.conducting || defaultConducting(date);
 let priests = [];    // ward priests, for Blessing the Sacrament dropdowns
 let homebound = [];  // homebound members: {id, name, address} — sacrament taken to them
 let organists = [];  // suggestions for the Organist field
@@ -602,7 +615,7 @@ function agendaText(m, date) {
   L.push(`${fmtDay(date, { year: true })} · ${typeLabel(m, date)}${m.theme ? ` · “${m.theme}”` : ""}`);
   if (NO_MEETING(m.type)) { L.push("No ward sacrament meeting."); return L.join("\n"); }
   if (m.presiding) L.push(`Presiding: ${m.presiding}`);
-  if (m.conducting) L.push(`Conducting: ${m.conducting}`);
+  if (condOf(m, date)) L.push(`Conducting: ${condOf(m, date)}`);
   if (m.chorister) L.push(`Music conductor: ${m.chorister}`);
   if (m.organist) L.push(`Organist: ${m.organist}`);
   if (m.prelude && (m.prelude.who || m.prelude.song)) L.push(`Prelude music: ${[m.prelude.who, m.prelude.song].filter(Boolean).join(" — ")}`);
@@ -685,6 +698,7 @@ async function loadBishopric() {
     if (snap.exists()) {
       const d = snap.data();
       if (Array.isArray(d.bishopric) && d.bishopric.length) bishopric = d.bishopric;
+      if (d.conductRotation && Array.isArray(d.conductRotation.names)) conductRotation = { names: d.conductRotation.names, start: d.conductRotation.start || DEFAULT_ROTATION.start };
       if (Array.isArray(d.priests)) priests = d.priests;
       if (Array.isArray(d.organists)) organists = d.organists;
       if (Array.isArray(d.conductors)) conductors = d.conductors;
@@ -723,6 +737,11 @@ function editBishopric() {
     <p class="row-sub" style="margin:0 0 .5rem">These names fill the Presiding and Conducting dropdowns.</p>
     <div id="bp-rows">${nameRows("bp-name", bishopric)}</div>
     <button class="btn btn-sm" id="bp-add" type="button">+ Add name</button>
+    <div class="mtg-sec-title" style="margin-top:1.1rem">Conducting rotation</div>
+    <p class="row-sub" style="margin:0 0 .5rem">Who conducts each month, in order — one person a month, then round again. A Sunday shows that month's person unless someone else is picked on it.</p>
+    <div id="rot-rows">${nameRows("rot-name", conductRotation.names || [])}</div>
+    <button class="btn btn-sm" id="rot-add" type="button">+ Add name</button>
+    <div class="speaker-row" style="margin-top:.5rem"><span class="row-sub" style="flex:none">The first name conducts in</span><input type="month" id="rot-start" value="${esc(conductRotation.start || "")}" style="flex:0 0 11rem"></div>
     <div class="mtg-sec-title" style="margin-top:1.1rem">Priests</div>
     <p class="row-sub" style="margin:0 0 .5rem">These names fill the "Blessing the Sacrament" dropdowns.</p>
     <div id="pr-rows">${nameRows("pr-name", priests)}</div>
@@ -760,6 +779,7 @@ function editBishopric() {
     `<div class="speaker-row"><input class="${cls}" value=""><button class="btn btn-sm set-del" type="button">✕</button></div>`);
   el.querySelector("#bp-add").addEventListener("click", () => addRow("#bp-rows", "bp-name"));
   el.querySelector("#pr-add").addEventListener("click", () => addRow("#pr-rows", "pr-name"));
+  el.querySelector("#rot-add").addEventListener("click", () => addRow("#rot-rows", "rot-name"));
   el.querySelector("#org-add").addEventListener("click", () => addRow("#org-rows", "org-name"));
   el.querySelector("#cond-add").addEventListener("click", () => addRow("#cond-rows", "cond-name"));
   const saveProgram = wireProgramSettings(el);
@@ -778,6 +798,7 @@ function editBishopric() {
     const priestNames = collect("pr-name");
     const organistNames = collect("org-name");
     const conductorNames = collect("cond-name");
+    const rotation = { names: collect("rot-name"), start: el.querySelector("#rot-start").value || conductRotation.start || DEFAULT_ROTATION.start };
     const hymnRows = [...el.querySelectorAll("#ch-rows .speaker-row")].map((row) => ({
       num: row.querySelector(".ch-num").value.trim(),
       title: row.querySelector(".ch-title").value.trim(),
@@ -788,7 +809,8 @@ function editBishopric() {
       await saveProgram();
       // merge: the hymn-approvals manager keeps blockedHymns/sacramentApproved on this same doc (2026-09-13)
       await setDoc(doc(db, "settings", "leadership"),
-        { bishopric: names, priests: priestNames, organists: organistNames, conductors: conductorNames, customHymns: hymnRows, meetingTime: mtime }, { merge: true });
+        { bishopric: names, priests: priestNames, organists: organistNames, conductors: conductorNames, customHymns: hymnRows, meetingTime: mtime, conductRotation: rotation }, { merge: true });
+      conductRotation = rotation;
       meetingTime = mtime;
       bishopric = names;
       priests = priestNames;
@@ -1341,7 +1363,7 @@ function renderCards(wrap) {
     // conducting is assigned or not — no confirmation step
     // plain text, no pill color — assigned reads quietly on the date line
     const condChip = isConf ? "" : `
-      <span class="cond-inline${m?.conducting ? "" : " cond-empty"}${canEdit ? " st-click" : ""}"${canEdit ? ` data-qe='{"t":"c"}' title="Click to assign"` : ""}>Conducting: ${m?.conducting ? esc(m.conducting) : "—"}</span>`;
+      <span class="cond-inline${condOf(m, date) ? "" : " cond-empty"}${canEdit ? " st-click" : ""}"${canEdit ? ` data-qe='{"t":"c"}' title="${m?.conducting || !condOf(m, date) ? "Click to assign" : "From the monthly rotation — click to change for this Sunday"}"` : ""}>Conducting: ${condOf(m, date) ? esc(condOf(m, date)) : "—"}</span>`;
     // the week strip (2026-10-25, wireframe H5): "Oct 25 · Sunday · 4th Sunday", this week in blue, the others grey
     const dObj = new Date(date + "T12:00:00");
     const typePill = `<span class="wk-type type-${esc(type)}${isConf ? " wk-type-conf" : ""}${canEdit ? " st-click" : ""}"${canEdit ? ` data-type="${date}" title="Click to change the meeting type"` : ""}>${esc(typeLabel(m, date))}</span>`;
@@ -1905,7 +1927,8 @@ function quickEdit(date, q) {
   } else if (q.t === "c") {
     // conducting needs no confirmation step — assigned is assigned
     html = `<h3>Conducting ${dateLabel}</h3>
-      <label class="field">Conducting ${personSelect("qe-cond", cur?.conducting || "")}</label>`;
+      <label class="field">Conducting ${personSelect("qe-cond", condOf(cur, date))}</label>
+      ${!cur?.conducting && defaultConducting(date) ? `<p class="row-sub" style="margin:.3rem 0 0">${esc(defaultConducting(date))} is this month's turn in the rotation (⚙ Settings).</p>` : ""}`;
     onSave = (el) => {
       const val = readPersonSelect(el, "qe-cond");
       return (m) => { m.conducting = val; };
@@ -2589,7 +2612,7 @@ export function programCtx(date) {
   // birthdays for the back (2026-12-13): this Sunday through Saturday, plus the week after when that Sunday has no meeting
   // the back also carries the coming activities (Activities page) and the ward council with phone numbers (Users page) (2026-12-20)
   // …and any main announcement running that Sunday (front strip and / or a box leading the announcements)
-  return { m: meetings[date], date, labels, birthdays: programBirthdays(date), activities: programActivities(date), comingActivities: comingActivities(date), council: councilList(), mainAnn: activeMain(mainAnnList, date), refresh: () => programCtx(date), presidingDefault: bishopric[0] || "Bishop Christensen", fmtDate: (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) };
+  return { m: meetings[date], date, labels, birthdays: programBirthdays(date), activities: programActivities(date), comingActivities: comingActivities(date), council: councilList(), mainAnn: activeMain(mainAnnList, date), refresh: () => programCtx(date), presidingDefault: bishopric[0] || "Bishop Christensen", conductingDefault: defaultConducting(date), fmtDate: (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) };
 }
 function openProgram(date) {
   if (!meetings[date]) return toast("Plan this Sunday first");
@@ -2721,7 +2744,7 @@ function renderAgendaView(m, canEdit = false) {
     `<div class="ag-row${cls ? " " + cls : ""}${dragIdx != null ? " ag-prog" : ""}"${dragIdx != null ? ` draggable="true" data-pidx="${dragIdx}" title="Drag to reorder"` : ""}>${dragIdx != null ? `<span class="ag-grip" aria-hidden="true">⋮⋮</span>` : ""}<span class="ag-label">${esc(label)}:</span><span class="ag-val">${val}</span>${time ? timeCell(time, idx) : ""}</div>`;
   const head = [
     m.presiding ? row("Presiding", esc(m.presiding)) : "",
-    m.conducting ? row("Conducting", esc(m.conducting)) : "",
+    condOf(m, m.date) ? row("Conducting", esc(condOf(m, m.date))) : "",
     row("Music conductor", m.chorister ? esc(m.chorister) : `<span class="row-sub">—</span>`),
     row("Organist", m.organist ? esc(m.organist) : `<span class="row-sub">—</span>`),
     m.prelude && (m.prelude.who || m.prelude.song) ? row("Prelude music", esc([m.prelude.who, m.prelude.song].filter(Boolean).join(" — "))) : "",
@@ -2857,8 +2880,8 @@ function sheetRowHtml(date, cols, canEdit, today, thisWeek) {
     theme: () => `<td><input class="cell-in cell-theme" ${at("theme")} data-cell="theme" value="${esc(m?.theme || "")}" autocomplete="off" ${dis}></td>`,
     conducting: () => `<td><select class="cell-sel" ${at("conducting")} data-cell="conducting" ${dis}>
         <option value="">—</option>
-        ${bishopric.map((n) => `<option value="${esc(n)}" ${m?.conducting === n ? "selected" : ""}>${esc(n)}</option>`).join("")}
-        ${m?.conducting && !bishopric.includes(m.conducting) ? `<option value="${esc(m.conducting)}" selected>${esc(m.conducting)}</option>` : ""}</select></td>`,
+        ${bishopric.map((n) => `<option value="${esc(n)}" ${condOf(m, date) === n ? "selected" : ""}>${esc(n)}</option>`).join("")}
+        ${condOf(m, date) && !bishopric.includes(condOf(m, date)) ? `<option value="${esc(condOf(m, date))}" selected>${esc(condOf(m, date))}</option>` : ""}</select></td>`,
     openingHymn: () => hymnCell("openingHymn"),
     sacramentHymn: () => hymnCell("sacramentHymn"),
     closingHymn: () => hymnCell("closingHymn"),
@@ -3465,7 +3488,7 @@ function editMeeting(date) {
         <input id="mt-theme" placeholder='e.g. "Repentance", "The Restoration"' value="${esc(m.theme || "")}">
       </label>
       <label class="field">Presiding ${personSelect("mt-presiding", m.presiding || (m.items ? "" : bishopric[0] || ""))}</label>
-      <label class="field">Conducting ${personSelect("mt-conducting", m.conducting || "")}</label>
+      <label class="field">Conducting ${personSelect("mt-conducting", m.conducting || defaultConducting(date))}</label>
       <label class="field">Music conductor <input id="mt-chorister" list="dl-conductors" value="${esc(m.chorister || "")}"></label>
       <label class="field">Organist <input id="mt-organist" list="dl-organists" value="${esc(m.organist || "")}"></label>
     </div>
