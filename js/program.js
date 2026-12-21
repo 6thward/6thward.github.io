@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1797829855";
+import { db } from "./firebase-init.js?v=1797830149";
 import { doc, getDoc, setDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797829855";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797829855";
+import { openModal, closeModal, toast, esc, fmtTime } from "./ui.js?v=1797830149";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1797830149";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -138,7 +138,7 @@ export function openProgramDialog(ctx) {
   const bdayN = bdayCount(ctx.birthdays);
   const bdayRange = bdayN ? ctx.birthdays.map((w) => rangeLabel(w.from, w.to)).join(" and ") : "";
   const youthN = (ctx.youth || []).length, youthOrgs = ANN_ORGS.filter((o) => cleanYouth(ctx.youth).some((y) => y.org === o));
-  const annN = annLines(ctx.m).length, actN = (ctx.activities || []).length, councilN = (ctx.council || []).length;
+  const annN = annLines(ctx.m).length + (ctx.wardAnn || []).length, actN = (ctx.activities || []).length, councilN = (ctx.council || []).length;
   // A picture for this one Sunday (2026-12-20) — a nativity on Christmas Sunday, say — kept on that Sunday's plan
   // (meetings/{date}.logo). Every other Sunday keeps the logo from ⚙ Settings.
   const pic = ctx.m?.logo || "";
@@ -179,7 +179,7 @@ export function openProgramDialog(ctx) {
     const fresh = ctx.refresh ? ctx.refresh() : ctx;
     openProgramDialog({ ...fresh, m: { ...(fresh.m || ctx.m), logo: next } }); // shows the pick even if the saved plan hasn't come back yet
   }));
-  const mainSources = { ann: annLines(ctx.m), acts: ctx.comingActivities || ctx.activities || [] }; // what is already in the system, to pick from
+  const mainSources = { ann: [...(ctx.wardAnn || []), ...annLines(ctx.m)], acts: ctx.comingActivities || ctx.activities || [] }; // what is already in the system, to pick from
   el.querySelector("#pg-main-add").addEventListener("click", () => mainAnnDialog(ctx.date, reopen, "new", mainSources));
   el.querySelectorAll("[data-main-edit]").forEach((b) => b.addEventListener("click", () => mainAnnDialog(ctx.date, reopen, b.dataset.mainEdit, mainSources)));
   el.querySelector("#pg-cancel").addEventListener("click", closeModal);
@@ -202,9 +202,11 @@ export const ANN_ORGS = ["Relief Society", "Elders Quorum", "Primary", "Youth"];
 // which of those a person belongs to, from the organization on their Users row ("Young Women" → Youth)
 export const annOrgFor = (organization) => { const o = String(organization || "").toLowerCase(); return /relief/.test(o) ? "Relief Society" : /elder/.test(o) ? "Elders Quorum" : /primary/.test(o) ? "Primary" : /young|youth/.test(o) ? "Youth" : ""; };
 // the organizations someone may write for
-export const annOrgsAllowed = (sacEdit, actEdit, organization) => (sacEdit ? [...ANN_ORGS] : actEdit && annOrgFor(organization) ? [annOrgFor(organization)] : []);
+// "Ward" = the ward's own, ordinary announcements (no tag on the program); only the people who run the program add those
+export const ANN_WARD = "Ward";
+export const annOrgsAllowed = (sacEdit, actEdit, organization) => (sacEdit ? [ANN_WARD, ...ANN_ORGS] : actEdit && annOrgFor(organization) ? [annOrgFor(organization)] : []);
 export const cleanYouth = (raw) => (Array.isArray(raw) ? raw : []).filter((a) => a && a.text && /^\d{4}-\d{2}-\d{2}$/.test(a.from || "") && /^\d{4}-\d{2}-\d{2}$/.test(a.to || ""))
-  .map((a) => ({ id: a.id || "", org: ANN_ORGS.includes(a.org) ? a.org : "Youth", text: String(a.text), from: a.from, to: a.to }));
+  .map((a) => ({ id: a.id || "", org: a.org === ANN_WARD || ANN_ORGS.includes(a.org) ? a.org : "Youth", text: String(a.text), from: a.from, to: a.to }));
 export const activeYouth = (list, dateISO) => cleanYouth(list).filter((a) => a.from <= dateISO && dateISO <= a.to);
 // one live copy of the list for every page that shows it
 let orgAnnList = [], orgAnnWatching = false;
@@ -220,23 +222,33 @@ export function watchOrgAnnouncements(fn) {
   }, () => {});
 }
 // add one (id = "") or change / remove one. dateISO = the Sunday it starts on unless changed;
-// allowed = the organizations this person may write for (annOrgsAllowed)
-export function youthAnnDialog(dateISO, id = "", allowed = []) {
+// allowed = who this person may write for (annOrgsAllowed); startOn = who a new one starts on ("" = make them choose)
+export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "") {
   const a = orgAnnList.find((x) => x.id === id) || null;
   if (!allowed.length || (a && !allowed.includes(a.org))) return toast("That one belongs to another organization");
   const plus = (iso, days) => { const d = dOf(iso); d.setDate(d.getDate() + days); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`; };
-  const startOrg = a?.org || (allowed.length === 1 ? allowed[0] : "");
-  const el = openModal(`<h3 style="margin-bottom:.2rem">${a ? "Change an announcement" : "Add an announcement"} <span class="row-sub">· ${esc(allowed.length === 1 ? allowed[0] : "an organization")}</span></h3>
-    <p class="row-sub" style="margin:0 0 .6rem">It prints on the back of the program every Sunday from the first one through the last — Relief Society, Elders Quorum and Primary in the Announcements list with their tag, the Youth in their own box.</p>
+  const startOrg = a?.org || (allowed.length === 1 ? allowed[0] : allowed.includes(startOn) ? startOn : "");
+  const orgName = (o) => (o === ANN_WARD ? "The ward (no tag)" : o);
+  const el = openModal(`<h3 style="margin-bottom:.2rem">${a ? "Change an announcement" : "Add an announcement"}${allowed.length === 1 ? ` <span class="row-sub">· ${esc(allowed[0])}</span>` : ""}</h3>
+    <p class="row-sub" style="margin:0 0 .6rem">It prints with the Announcements every Sunday from the first one through the last. Change it here once and it changes on every one of those Sundays.</p>
     <div class="ma-form" style="margin-top:0">
       ${allowed.length === 1 ? `<input type="hidden" id="ya-org" value="${esc(allowed[0])}">`
-        : `<label class="field ma-wide"><span>Organization</span><select id="ya-org"><option value="">Choose…</option>${allowed.map((o) => `<option${o === startOrg ? " selected" : ""}>${o}</option>`).join("")}</select></label>`}
-      <label class="field ma-wide"><span>Message or announcement</span><textarea id="ya-text" rows="2" placeholder="e.g. FSY registration is open — sign up by March 1">${esc(a?.text || "")}</textarea></label>
+        : `<label class="field ma-wide"><span>From</span><select id="ya-org"><option value="">Choose…</option>${allowed.map((o) => `<option value="${esc(o)}"${o === startOrg ? " selected" : ""}>${esc(orgName(o))}</option>`).join("")}</select></label>`}
+      <label class="field ma-wide"><span>Announcement</span><textarea id="ya-text" rows="2" placeholder="e.g. Building cleaning this Saturday at 8:00 am">${esc(a?.text || "")}</textarea></label>
       <label class="field"><span>First Sunday it prints</span><input id="ya-from" type="date" value="${esc(a?.from || dateISO)}"></label>
-      <label class="field"><span>Last Sunday it prints</span><input id="ya-to" type="date" value="${esc(a?.to || plus(dateISO, 14))}"></label>
+      <label class="field"><span>Last Sunday it prints</span><input id="ya-to" type="date" value="${esc(a?.to || (startOrg === ANN_WARD ? dateISO : plus(dateISO, 14)))}"></label>
+      <div class="ma-wide ya-weeks"><span class="row-sub">How long:</span>${[1, 2, 3, 4, 6, 8].map((n) => `<button type="button" class="chip" data-weeks="${n}">${n} Sunday${n === 1 ? "" : "s"}</button>`).join("")}<span class="row-sub" id="ya-count"></span></div>
     </div>
     <div class="modal-actions">${a ? `<button class="btn btn-danger" id="ya-del" type="button">Remove</button>` : "<span></span>"}
       <div class="right"><button class="btn" id="ya-cancel" type="button">Cancel</button><button class="btn btn-primary" id="ya-save" type="button">Save</button></div></div>`);
+  // the quick lengths set the last Sunday; the count follows whatever the two dates say
+  const fromEl = el.querySelector("#ya-from"), toEl = el.querySelector("#ya-to");
+  const count = () => { const f = fromEl.value, t = toEl.value; const n = f && t && t >= f ? Math.floor((dOf(t) - dOf(f)) / 6048e5) + 1 : 0;
+    el.querySelector("#ya-count").textContent = n ? `· prints on ${n} Sunday${n === 1 ? "" : "s"}` : "";
+    el.querySelectorAll("[data-weeks]").forEach((c) => c.classList.toggle("active", Number(c.dataset.weeks) === n)); };
+  el.querySelectorAll("[data-weeks]").forEach((c) => c.addEventListener("click", () => { if (fromEl.value) { toEl.value = plus(fromEl.value, 7 * (Number(c.dataset.weeks) - 1)); count(); } }));
+  [fromEl, toEl].forEach((i) => i.addEventListener("input", count));
+  count();
   const fail = (err) => toast(err.code === "permission-denied" ? "You can only add announcements for your own organization" : "Couldn't save: " + (err.code || err.message));
   el.querySelector(startOrg ? "#ya-text" : "#ya-org").focus();
   el.querySelector("#ya-cancel").addEventListener("click", closeModal);
@@ -526,6 +538,7 @@ export function publicSnapshot(m, ctx) {
     items,
     settings: { wardName: programSettings.wardName, stakeName: programSettings.stakeName, logo: m.logo || programSettings.logo || "", opts: { footer: programSettings.opts?.footer || "" } }, // m.logo = a picture for this Sunday only
     labels: ctx.labels || {},
+    wardAnn: [...(ctx.wardAnn || [])], // the ward's announcements that run across Sundays
     mainAnn: cleanMain(ctx.mainAnn).map((a) => ({ title: a.title, note: a.note, from: a.from, to: a.to, front: a.front, back: a.back })), // the shared copy shows the main announcement too
     publishedAt: new Date().toISOString(),
   };
@@ -626,18 +639,18 @@ export function buildProgramHtml(ctx, opts = {}) {
   const hymnLines = (label, it) => centred(label + (it.num ? ` #${esc(it.num)}` : ""), it.title ? `“${esc(it.title)}”` : (it.num ? "" : "—"));
   const babies = (m.items || []).filter((it) => it.kind === "babyBlessing" && (it.name || it.by));
   const babyLines = () => babies.map((b) => centred(babies.length > 1 ? "Baby Blessing" : "Baby Blessing", `<b>${esc(b.name || "—")}</b>`, b.by ? `by ${esc(b.by)}` : "")).join("");
+  // the ward's own announcement lines: the ones entered once for a run of Sundays (Announcements page), then any
+  // typed on this Sunday alone the old way
+  const wardLines = [...(ctx.wardAnn || m.wardAnn || []), ...annLines(m)].map((x) => String(x).trim()).filter(Boolean);
   let announcements = "";
   // main announcements for this Sunday: a strip on the front, a box leading the announcements, or both
   const main = cleanMain(ctx.mainAnn || m.mainAnn);
   const boxed = new Set(main.filter((a) => a.back && a.src).map((a) => a.src)); // lines already printed as the lead line: not repeated in the list under it
 
+  { const lines = wardLines.filter((x) => !boxed.has(x)); if (lines.length) announcements = lines.map((l) => `<div>• ${esc(l)}</div>`).join(""); }
   (m.items || []).forEach((it) => {
     const k = it.kind;
-    if (k === "announcements") {
-      const lines = (it.text || "").split("\n").map((x) => x.trim()).filter((x) => x && !boxed.has(x));
-      if (lines.length) announcements = lines.map((l) => `<div>• ${esc(l)}</div>`).join("");
-      return;
-    }
+    if (k === "announcements") return; // built below, from every source at once
     if (k === "sacramentHymn") { if (babies.length) push("baby", babyLines()); push("sac", hymnLines(L(k), it)); return; } // blessings = their own block, just before the sacrament
     if (k === "sacrament" || k === "blessing") { push("sac", `<div class="band">Administration of the Sacrament</div>`); return; }
     if (k === "testimonies") { push("testimonies", `<div class="band">${esc(L("testimonies"))}</div>`); return; }
@@ -696,7 +709,7 @@ export function buildProgramHtml(ctx, opts = {}) {
   const mainBox = main.filter((a) => a.back).map((a) => `<div class="main-l"><div class="main-l-t">${esc(a.title)}</div>${a.note ? `<div class="main-l-n">${esc(a.note)}</div>` : ""}</div>`).join(""); // the lead line of the Announcements list (wireframe 1, Jordan 2026-12-20; was a heavy box with "!")
   const back = backPage({
     mainBox: o.backAnn === true ? mainBox : "",
-    ann: o.backAnn === true ? annLines(m).filter((l) => !boxed.has(l)) : [],
+    ann: o.backAnn === true ? wardLines.filter((l) => !boxed.has(l)) : [],
     youth: o.backYouth === true ? cleanYouth(ctx.youth) : [],
     acts: o.backAct === true ? (ctx.activities || []) : [],
     weeks: o.birthdays === true ? (ctx.birthdays || []) : [],

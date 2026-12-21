@@ -1,16 +1,18 @@
-// Announcements page (2026-12-20): everything the program announces, in one place.
-//   • Main announcements — the emphasized ones (settings/mainAnnouncements): a black strip on the front, a bold
-//     box leading the Announcements, or both, on every program between two Sundays.
-//   • Each coming Sunday's ordinary announcements — the same lines as on the Sacrament Mtg page
-//     (meetings/{date} → the "announcements" item), so a change in either place shows in both.
+// Announcements page (2026-12-20): everything the program announces, in one list — each announcement with the
+// Sundays it runs, so it is typed (and later changed, or run longer) once instead of on every Sunday.
+//   • Main announcements — the emphasized ones (settings/mainAnnouncements).
+//   • The ward's ordinary announcements and each organization's — orgAnnouncements/{id} { org, text, from, to };
+//     org "Ward" = the ward's own, no tag on the program.
+//   • Lines typed on a single Sunday the old way (meetings/{date} → the "announcements" item) still show and
+//     print, marked "this Sunday only".
 // Rides on the Sacrament Mtg page's access.
-import { db } from "./firebase-init.js?v=1797829855";
-import { can, ctx } from "./app.js?v=1797829855";
+import { db } from "./firebase-init.js?v=1797830149";
+import { can, ctx } from "./app.js?v=1797830149";
 import { doc, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, comingSundayISO } from "./ui.js?v=1797829855";
-import { mainAnnDialog, cleanMain, youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797829855";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797829855";
-import { comingActivities } from "./activities.js?v=1797829855";
+import { openModal, closeModal, toast, esc, comingSundayISO } from "./ui.js?v=1797830149";
+import { mainAnnDialog, cleanMain, youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797830149";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1797830149";
+import { comingActivities } from "./activities.js?v=1797830149";
 
 const ORG_SHORT = { "Relief Society": "RS", "Elders Quorum": "EQ" };
 const WEEKS = 8; // how many coming Sundays are listed
@@ -19,9 +21,11 @@ const canEdit = () => can("sacrament", "edit");
 const dOf = (iso) => new Date(iso + "T12:00:00");
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 const md = (s) => dOf(s).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+let focusDate = ""; // the Sunday someone came from on the Sacrament Mtg page: always listed, and marked
 const comingSundays = () => {
   const d = dOf(comingSundayISO());
-  return Array.from({ length: WEEKS }, (_, i) => { const x = new Date(d); x.setDate(d.getDate() + 7 * i); return iso(x); });
+  const list = Array.from({ length: WEEKS }, (_, i) => { const x = new Date(d); x.setDate(d.getDate() + 7 * i); return iso(x); });
+  return focusDate && !list.includes(focusDate) ? [...list, focusDate].sort() : list;
 };
 const where = (a) => (a.front && a.back ? "front and back" : a.front ? "front" : "with the announcements");
 
@@ -31,55 +35,71 @@ export function initAnnouncements() {
   onSnapshot(doc(db, "settings", "mainAnnouncements"), (snap) => { main = cleanMain(snap.exists() ? snap.data().list : []); render(); }, () => {});
   watchOrgAnnouncements(() => { youth = orgAnnouncements(); render(); });
   onMeetingsChange(render);
+  // the Announcements box on a Sunday's card (Sacrament Mtg page) sends people here, to that Sunday
+  window.addEventListener("sw:announcements-focus", (e) => {
+    focusDate = e.detail?.date || "";
+    render();
+    setTimeout(() => document.querySelector(`#panel-announcements [data-an-week="${focusDate}"]`)?.scrollIntoView({ block: "center", behavior: "smooth" }), 60);
+  });
   render();
 }
+
+const WHO_CLS = { Main: "w-main", Ward: "w-ward", Youth: "w-youth" };
+const whoTag = (who) => `<span class="an-who-tag ${WHO_CLS[who] || ""}">${esc(ORG_SHORT[who] || who)}</span>`;
+const sundaysIn = (from, to) => Math.floor((dOf(to) - dOf(from)) / 6048e5) + 1;
+let showEnded = false;
 
 function render() {
   const panel = document.getElementById("panel-announcements");
   if (!panel) return;
-  const ed = canEdit(), sundays = comingSundays(), first = sundays[0];
-  const running = main.filter((a) => a.to >= first).sort((a, b) => a.from.localeCompare(b.from));
-  const mainRow = (a) => `<div class="act-row${ed ? " act-row-ed" : ""}"${ed ? ` data-main="${esc(a.id)}" title="Click to change"` : ""}>
-      <div class="act-when"><b>${esc(md(a.from))} – ${esc(md(a.to))}</b></div>
-      <div class="act-what"><div><b>${esc(a.title)}</b> ${a.from <= first ? `<span class="pg-main-tag">Active</span>` : `<span class="act-feat">starts ${esc(md(a.from))}</span>`}</div>${a.note ? `<div class="row-sub">${esc(a.note)}</div>` : ""}</div>
-      <div class="act-print row-sub">${where(a)}</div>
-    </div>`;
-  const youthRunning = youth.filter((a) => a.to >= first).sort((a, b) => a.from.localeCompare(b.from));
-  const myOrgs = annOrgsAllowed(ed, can("activities", "edit"), ctx.profile?.organization); // each person: their own organization only
-  const edYouth = myOrgs.length > 0;
-  const youthRow = (a) => `<div class="act-row${myOrgs.includes(a.org) ? " act-row-ed" : ""}"${myOrgs.includes(a.org) ? ` data-youth="${esc(a.id)}" title="Click to change"` : ""}>
-      <div class="act-when"><b>${esc(md(a.from))}${a.to !== a.from ? " – " + esc(md(a.to)) : ""}</b></div>
-      <div class="act-what"><div><span class="act-org">${esc(a.org)}</span> ${esc(a.text)} ${a.from <= first ? `<span class="pg-main-tag an-youth-tag">On now</span>` : `<span class="act-feat">starts ${esc(md(a.from))}</span>`}</div></div>
-    </div>`;
+  const ed = canEdit(), sundays = comingSundays(), first = comingSundayISO();
+  const myOrgs = annOrgsAllowed(ed, can("activities", "edit"), ctx.profile?.organization); // who this person may write for
+  // one list: every announcement, the weeks it runs, and whether it is printing now
+  const rows = [
+    ...main.map((a) => ({ kind: "main", id: a.id, who: "Main", text: a.title, sub: a.note, from: a.from, to: a.to, mine: ed, extra: where(a) })),
+    ...youth.map((a) => ({ kind: "org", id: a.id, who: a.org, text: a.text, sub: "", from: a.from, to: a.to, mine: myOrgs.includes(a.org), extra: "" })),
+  ].sort((x, y) => x.from.localeCompare(y.from) || x.to.localeCompare(y.to));
+  const running = rows.filter((r) => r.to >= first), ended = rows.filter((r) => r.to < first).reverse();
+  const rowHtml = (r) => { const n = sundaysIn(r.from, r.to);
+    return `<div class="an-row${r.mine ? " act-row-ed" : ""}${r.to < first ? " an-ended" : ""}"${r.mine ? ` data-ann="${r.kind}:${esc(r.id)}" title="Click to change the wording or the weeks"` : ""}>
+      <div class="an-who">${whoTag(r.who)}</div>
+      <div class="an-text"><b>${esc(r.text)}</b>${r.sub ? ` <span class="row-sub">· ${esc(r.sub)}</span>` : ""}${r.extra ? ` <span class="row-sub">· ${esc(r.extra)}</span>` : ""}</div>
+      <div class="an-when"><b>${esc(md(r.from))}${r.to !== r.from ? " – " + esc(md(r.to)) : ""}</b> · ${n} Sunday${n === 1 ? "" : "s"}</div>
+      <div>${r.to < first ? `<span class="act-feat">ended</span>` : r.from <= first ? `<span class="pg-main-tag">On now</span>` : `<span class="act-feat">starts ${esc(md(r.from))}</span>`}</div>
+    </div>`; };
   const week = (date) => {
-    const s = sundayAnnouncements(date), on = main.filter((a) => a.from <= date && date <= a.to), yo = youth.filter((a) => a.from <= date && date <= a.to);
-    return `<div class="an-week${s.noMeeting ? " an-off" : ""}">
-      <div class="an-week-h"><b>${esc(dOf(date).toLocaleDateString("en-US", { month: "short", day: "numeric" }))}</b> <span class="row-sub">${esc(s.label || "")}</span>
-        ${ed && !s.noMeeting ? `<button type="button" class="btn btn-sm" data-week="${date}">${s.lines.length ? "Change" : "+ Add"}</button>` : ""}</div>
-      ${on.map((a) => `<div class="an-line an-main"><span class="pg-main-tag">Main</span> ${esc(a.title)}</div>`).join("")}
+    const s = sundayAnnouncements(date);
+    const on = rows.filter((r) => r.from <= date && date <= r.to);
+    const line = (r) => `<div class="an-line${r.kind === "main" ? " an-main" : ""}${r.mine ? " an-click" : ""}"${r.mine ? ` data-ann="${r.kind}:${esc(r.id)}" title="Click to change"` : ""}>${r.who === "Ward" ? "• " : whoTag(r.who) + " "}${esc(r.text)}</div>`;
+    const order = (r) => (r.kind === "main" ? 0 : r.who === "Ward" ? 1 : 2);
+    return `<div class="an-week${s.noMeeting ? " an-off" : ""}${date === focusDate ? " an-focus" : ""}" data-an-week="${date}">
+      <div class="an-week-h"><b>${esc(md(date))}</b> <span class="row-sub">${esc(s.label || "")}</span>
+        ${myOrgs.length && !s.noMeeting ? `<button type="button" class="btn btn-sm" data-week="${date}">+ Add</button>` : ""}</div>
       ${s.noMeeting ? `<div class="row-sub">No sacrament meeting, so no program.</div>`
-        : s.lines.length ? s.lines.map((l) => `<div class="an-line">• ${esc(l)}</div>`).join("")
-        : on.length || yo.length ? "" : `<div class="row-sub">No announcements yet.</div>`}
-      ${s.noMeeting ? "" : yo.map((a) => `<div class="an-line"><span class="pg-main-tag an-youth-tag">${esc(ORG_SHORT[a.org] || a.org)}</span> ${esc(a.text)}</div>`).join("")}
+        : `${[...on].sort((x, y) => order(x) - order(y)).map(line).join("")}
+           ${s.lines.map((l) => `<div class="an-line${ed ? " an-click" : ""}"${ed ? ` data-legacy="${date}" title="Typed on this Sunday alone — click to change"` : ""}>• ${esc(l)} <span class="row-sub">· this Sunday only</span></div>`).join("")}
+           ${on.length || s.lines.length ? "" : `<div class="row-sub">No announcements yet.</div>`}`}
     </div>`;
   };
   panel.innerHTML = `
     <div class="panel-head">
-      <div><h2>Announcements</h2><p class="panel-sub">What the Sunday program announces. A change here shows on the Sacrament Mtg page too.</p></div>
-      <div class="panel-actions">${ed ? `<button type="button" class="btn btn-primary" id="an-main-add">+ Add Main Announcement</button>` : ""}</div>
+      <div><h2>Announcements</h2><p class="panel-sub">Every announcement and the Sundays it prints. Change one here and it changes on every Sunday it runs — and on the Sacrament Mtg page and the program.</p></div>
+      <div class="panel-actions">${myOrgs.length ? `<button type="button" class="btn btn-primary" id="an-add">+ Add Announcement</button>` : ""}${ed ? `<button type="button" class="btn" id="an-main-add">+ Add Main Announcement</button>` : ""}</div>
     </div>
-    <h3 class="an-h">Main announcements <span class="row-sub">· the one thing nobody should miss — printed big, every Sunday between its two dates</span></h3>
-    <div class="card">${running.length ? running.map(mainRow).join("") : `<p class="row-sub" style="margin:0">None right now.</p>`}</div>
-    <h3 class="an-h an-h-row"><span>Organization announcements <span class="row-sub">· Relief Society, Elders Quorum and Primary print with the Announcements, tagged; the Youth get their own box</span></span>${edYouth ? `<button type="button" class="btn btn-sm" id="an-youth-add">+ Add an Organization's Announcement</button>` : ""}</h3>
-    <div class="card">${youthRunning.length ? youthRunning.map(youthRow).join("") : `<p class="row-sub" style="margin:0">None right now.</p>`}</div>
-    <h3 class="an-h">By Sunday <span class="row-sub">· the ordinary announcements, one line each</span></h3>
+    <div class="card">${running.length ? running.map(rowHtml).join("") : `<p class="row-sub" style="margin:0">No announcements are running. Add the first one with the button above.</p>`}</div>
+    ${ended.length ? `<p style="margin:.6rem 0 .3rem"><button type="button" class="btn btn-sm" id="an-ended">${showEnded ? "Hide" : "Show"} ended announcements (${ended.length})</button> <span class="row-sub">${showEnded ? "Click one to run it again for more Sundays." : ""}</span></p>
+      ${showEnded ? `<div class="card">${ended.map(rowHtml).join("")}</div>` : ""}` : ""}
+    <h3 class="an-h">By Sunday <span class="row-sub">· what each coming program will carry</span></h3>
     <div class="an-weeks">${sundays.map(week).join("")}</div>`;
-  const sources = () => ({ ann: sundayAnnouncements(first).lines, acts: comingActivities(first) });
+  const sources = () => ({ ann: [...youth.filter((a) => a.org === "Ward" && a.from <= first && first <= a.to).map((a) => a.text), ...sundayAnnouncements(first).lines], acts: comingActivities(first) });
+  const open = (ref, date) => { const [kind, id] = [ref.slice(0, ref.indexOf(":")), ref.slice(ref.indexOf(":") + 1)];
+    if (kind === "main") mainAnnDialog(date || first, closeModal, id, sources()); else youthAnnDialog(date || first, id, myOrgs); };
+  panel.querySelector("#an-add")?.addEventListener("click", () => youthAnnDialog(focusDate || first, "", myOrgs, "Ward"));
   panel.querySelector("#an-main-add")?.addEventListener("click", () => mainAnnDialog(first, closeModal, "new", sources()));
-  panel.querySelectorAll("[data-main]").forEach((r) => r.addEventListener("click", () => mainAnnDialog(first, closeModal, r.dataset.main, sources())));
-  panel.querySelector("#an-youth-add")?.addEventListener("click", () => youthAnnDialog(first, "", myOrgs));
-  panel.querySelectorAll("[data-youth]").forEach((r) => r.addEventListener("click", () => youthAnnDialog(first, r.dataset.youth, myOrgs)));
-  panel.querySelectorAll("[data-week]").forEach((b) => b.addEventListener("click", () => weekModal(b.dataset.week)));
+  panel.querySelector("#an-ended")?.addEventListener("click", () => { showEnded = !showEnded; render(); });
+  panel.querySelectorAll("[data-ann]").forEach((r) => r.addEventListener("click", () => open(r.dataset.ann)));
+  panel.querySelectorAll("[data-week]").forEach((b) => b.addEventListener("click", () => youthAnnDialog(b.dataset.week, "", myOrgs, "Ward")));
+  panel.querySelectorAll("[data-legacy]").forEach((l) => l.addEventListener("click", () => weekModal(l.dataset.legacy)));
 }
 
 // also opened from the Program page ("+ Add announcement")

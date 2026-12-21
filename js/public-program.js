@@ -1,8 +1,8 @@
 // Public program page (2026-09-20): program.html?p=TOKEN — reads the
 // published snapshot (no sign-in) and renders one program column, phone-sized.
-import { db } from "./firebase-init.js?v=1797829855";
+import { db } from "./firebase-init.js?v=1797830149";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { buildProgramHtml } from "./program.js?v=1797829855";
+import { buildProgramHtml } from "./program.js?v=1797830149";
 
 const fmtDate = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
@@ -13,7 +13,7 @@ export async function renderPublicProgram(token, mount) {
   try { snap = await getDoc(doc(db, "public", token)); } catch (e) { return fail("Couldn't load the program. Check your connection and try again."); }
   if (!snap.exists()) return fail("This program link is no longer active.");
   const d = snap.data();
-  const ctx = { m: d, date: d.date, labels: d.labels || {}, settings: d.settings, presidingDefault: d.presiding, fmtDate };
+  const ctx = { m: d, date: d.date, labels: d.labels || {}, settings: d.settings, presidingDefault: d.presiding, wardAnn: d.wardAnn || [], fmtDate };
   const html = buildProgramHtml(ctx, { footer: d.settings?.opts?.footer || "" });
   // lift the print page's <style> and ONE program column into this page
   const style = (html.match(/<style>([\s\S]*?)<\/style>/) || [])[1] || "";

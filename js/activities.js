@@ -3,11 +3,11 @@
 // before it (1–4, set on each activity; 3 unless changed), with no one having to retype it.
 //   activities/{id}  { org, title, date: "YYYY-MM-DD", time: "HH:MM" | "", place, note, weeks: 1–4, by, updatedMs }
 // Shown to anyone given the Activities page; the Sacrament page reads it for the program.
-import { db } from "./firebase-init.js?v=1797829855";
-import { ctx, can } from "./app.js?v=1797829855";
+import { db } from "./firebase-init.js?v=1797830149";
+import { ctx, can } from "./app.js?v=1797830149";
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797829855";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797829855";
+import { openModal, closeModal, toast, esc, fmtTime, todayISO, comingSundayISO } from "./ui.js?v=1797830149";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements } from "./program.js?v=1797830149";
 
 const ORGS = ["Ward", "Relief Society", "Elders Quorum", "Young Women", "Young Men", "Primary", "Sunday School", "Stake"];
 const DEFAULT_WEEKS = 3;
@@ -97,8 +97,8 @@ function render() {
   const today = todayISO();
   const coming = list.filter((a) => a.date >= today);
   const past = list.filter((a) => a.date < today).reverse();
-  const nextSun = comingSundayISO(), youthNow = youth.filter((a) => a.to >= nextSun).sort((a, b) => a.from.localeCompare(b.from));
-  const myOrgs = annOrgsAllowed(can("sacrament", "edit"), can("activities", "edit"), ctx.profile?.organization);
+  const nextSun = comingSundayISO(), youthNow = youth.filter((a) => a.org !== "Ward" && a.to >= nextSun).sort((a, b) => a.from.localeCompare(b.from));
+  const myOrgs = annOrgsAllowed(can("sacrament", "edit"), can("activities", "edit"), ctx.profile?.organization).filter((o) => o !== "Ward"); // the ward's own are added on the Announcements page
   const mdShort = (iso) => dOf(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
   const row = (a) => {
     const fs = firstSunday(a);
