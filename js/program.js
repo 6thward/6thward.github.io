@@ -6,16 +6,17 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1798348449";
+import { db } from "./firebase-init.js?v=1798349828";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1798348449";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1798348449";
+import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1798349828";
+import { qrSvg } from "./qr.js?v=1798349828";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1798349828";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
 // topics and ward-business names never, announcements always at the bottom.
 // The only choice left is the optional line at the very bottom.
-export const DEFAULT_OPTS = { footer: "", birthdays: true, backAnn: true, backAct: true, backCouncil: true, backYouth: true }; // what goes on the back: birthdays (2026-12-13), announcements + activities + ward council (2026-12-20)
+export const DEFAULT_OPTS = { footer: "", birthdays: true, backAnn: true, backAct: true, backCouncil: true, backYouth: true, hymnQr: true }; // what goes on the back: birthdays (2026-12-13), announcements + activities + ward council (2026-12-20)
 
 // ---- Pictures to choose from for the top of a program (2026-12-20) ----
 // A small library kept with the ward's settings (not in the app's code): settings/programPics { list: [{ id, name }] }
@@ -161,8 +162,10 @@ export function openProgramDialog(ctx) {
         ${annAllowed.length ? `<button class="btn btn-sm" id="pg-main-add" type="button">+ Add Announcement</button> <span class="row-sub">To pick the main one for a Sunday, click its square under that Sunday on the Announcements page.</span>` : ""}
       </div>
       <label class="field pg-foot"><span><b>Add a message to the bottom of the front of the program</b> <span class="row-sub">· optional · prints every week until you clear it</span></span><input id="pg-o-footer" value="${esc(o.footer || "")}" placeholder="e.g. Please silence phones · Nursery is in room 12"></label>
-      <div style="margin-top:.5rem"><b>On the back</b> <span class="row-sub">· print double-sided</span></div>
-      ${backBox("pg-o-ann", o.backAnn, annN, "Announcements", `${annN}, moved off the front`, "none on this Sunday")}
+      <label class="pg-bday"><input type="checkbox" id="pg-o-qr" ${o.hymnQr !== false ? "checked" : ""}>
+        <span><b>Hymn words code</b> <span class="row-sub">· a small code at the bottom of the front. It opens this program on a phone, where each hymn links to its words. Printing with it shares this Sunday's program online.</span></span></label>
+      <div style="margin-top:.5rem"><b>On the back</b> <span class="row-sub">· print double-sided · announcements print only here</span></div>
+      ${backBox("pg-o-ann", o.backAnn, annN, "Announcements", `${annN}`, "none on this Sunday")}
       ${backBox("pg-o-youth", o.backYouth, youthN, "Organizations", `${youthN} announcement${youthN === 1 ? "" : "s"} — ${youthOrgs.join(", ")}`, "none for this Sunday (Relief Society, Elders Quorum, Primary and youth add theirs on the Activities page)")}
       ${backBox("pg-o-act", o.backAct, actN, "Activities", `${actN} coming up`, "none coming up (they are added on the Activities page)")}
       ${backBox("pg-o-bday", o.birthdays, bdayN, "Birthdays", `${bdayN} name${bdayN === 1 ? "" : "s"}, ${esc(bdayRange)}`, "none for this week (the list is on the Birthdays tab)")}
@@ -187,9 +190,13 @@ export function openProgramDialog(ctx) {
   el.querySelector("#pg-cancel").addEventListener("click", closeModal);
   el.querySelector("#pg-go").addEventListener("click", async () => {
     const box = (id, was) => { const b = el.querySelector(id); return b.disabled ? was !== false : b.checked; }; // a week with none doesn't change the remembered choice
-    const opts = { footer: el.querySelector("#pg-o-footer").value.trim(), birthdays: box("#pg-o-bday", o.birthdays), backAnn: box("#pg-o-ann", o.backAnn), backAct: box("#pg-o-act", o.backAct), backYouth: box("#pg-o-youth", o.backYouth), backCouncil: box("#pg-o-council", o.backCouncil) };
+    const opts = { footer: el.querySelector("#pg-o-footer").value.trim(), birthdays: box("#pg-o-bday", o.birthdays), backAnn: box("#pg-o-ann", o.backAnn), backAct: box("#pg-o-act", o.backAct), backYouth: box("#pg-o-youth", o.backYouth), backCouncil: box("#pg-o-council", o.backCouncil), hymnQr: el.querySelector("#pg-o-qr").checked };
     try { await persist({ opts }); } catch { /* still print */ }
-    openProgramWindow(buildProgramHtml({ ...ctx, m: { ...ctx.m, logo: pic } }, opts));
+    // the hymn-words code needs this Sunday's program online: share it now (or refresh the shared copy)
+    let qrUrl = "";
+    if (opts.hymnQr) { try { const token = await ctx.ensureShare?.(); if (token) qrUrl = qrLink(token); } catch { /* print without it */ }
+      if (!qrUrl) toast("Printing without the hymn words code: the program couldn't be shared online"); }
+    openProgramWindow(buildProgramHtml({ ...ctx, m: { ...ctx.m, logo: pic } }, { ...opts, qrUrl }));
   });
 }
 
@@ -531,13 +538,14 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
 // ---- Main announcements (2026-12-20) ----
 // One thing to make sure nobody misses — "Church begins at 11:00 am in 2027", "Stake conference January 10".
 // Entered once with the Sundays it runs from and through, so it repeats on every program in between.
-// It can print as a black strip on the FRONT above the "Sacrament Meeting" heading, as the bold lead line of the Announcements list, or both.
+// It prints as a black bar across the top of the BACK (2026-12-26; before that a strip on the front and/or the lead line of the list).
+// The old front / back ticks are kept on saved items but no longer choose anything: either one means "print it".
 //   settings/mainAnnouncements { list: [{ id, title, note, from, to, front, back }] }   (from / to = "YYYY-MM-DD", inclusive)
 const mainDoc = () => doc(db, "settings", "mainAnnouncements");
 export const cleanMain = (raw) => (Array.isArray(raw) ? raw : []).filter((a) => a && a.title && /^\d{4}-\d{2}-\d{2}$/.test(a.from || "") && /^\d{4}-\d{2}-\d{2}$/.test(a.to || ""))
   .map((a) => ({ id: a.id || "", title: String(a.title), note: String(a.note || ""), from: a.from, to: a.to, front: a.front !== false, back: a.back !== false, src: String(a.src || ""), tagged: !!a.tagged, kind: String(a.kind || "") })); // src = the announcement line it was picked from (not printed twice)
 export const activeMain = (list, dateISO) => cleanMain(list).filter((a) => a.from <= dateISO && dateISO <= a.to);
-const mainWhere = (a) => (a.front && a.back ? "front and back" : a.front ? "front" : a.back ? "back" : "not shown");
+const mainWhere = (a) => (a.front || a.back ? "black bar on the back" : "not shown"); // never on the front (Jordan 2026-12-26)
 const mdShort = (iso) => dOf(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 // open = "new" to start on a blank form, or the id of the one to change
 // sources = { ann: this Sunday's announcement lines, acts: coming activities } — pick one to fill the form (2026-12-20)
@@ -577,10 +585,7 @@ export async function mainAnnDialog(dateISO, onDone, open = "", sources = {}) {
         <label class="field ma-wide"><span>Subtext (optional)</span><input id="ma-note" value="${esc(a?.note || "")}" placeholder="e.g. Starting Sunday, January 3" autocomplete="off"></label>
         <label class="field"><span>First Sunday it prints</span><input id="ma-from" type="date" value="${esc(a?.from || dateISO)}"></label>
         <label class="field"><span>Last Sunday it prints</span><input id="ma-to" type="date" value="${esc(a?.to || dateISO)}"></label>
-        <div class="ma-where ma-wide"><label class="ma-check"><input type="checkbox" id="ma-front" ${a && !a.front ? "" : "checked"}> <span>On the front, in a black strip above “Sacrament Meeting”</span></label><button class="btn btn-sm" type="button" data-ma-prev="front">Preview</button></div>
-        <div class="ma-prev ma-wide hidden" id="ma-prev-front"></div>
-        <div class="ma-where ma-wide"><label class="ma-check"><input type="checkbox" id="ma-back" ${a && !a.back ? "" : "checked"}> <span>As the first line of the Announcements, in bold</span></label><button class="btn btn-sm" type="button" data-ma-prev="back">Preview</button></div>
-        <div class="ma-prev ma-wide hidden" id="ma-prev-back"></div>
+        <div class="ma-wide row-sub">Prints on the back of the program, in a black bar at the top.</div>
         <div class="ma-wide" style="display:flex;gap:.5rem;justify-content:flex-end"><button class="btn btn-sm" type="button" id="ma-cancel">Cancel</button><button class="btn btn-sm btn-primary" type="button" id="ma-save">Save</button></div>
       </div>`;
     box.querySelector("#ma-title").focus();
@@ -622,11 +627,10 @@ export async function mainAnnDialog(dateISO, onDone, open = "", sources = {}) {
     box.querySelector("#ma-cancel").addEventListener("click", () => { box.innerHTML = ""; });
     box.querySelector("#ma-save").addEventListener("click", async () => {
       const v = (id) => box.querySelector(id).value.replace(/\s+/g, " ").trim();
-      const rec = { id: a?.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: v("#ma-title"), note: v("#ma-note"), from: box.querySelector("#ma-from").value, to: box.querySelector("#ma-to").value, front: box.querySelector("#ma-front").checked, back: box.querySelector("#ma-back").checked, src };
+      const rec = { id: a?.id || Date.now().toString(36) + Math.random().toString(36).slice(2, 6), title: v("#ma-title"), note: v("#ma-note"), from: box.querySelector("#ma-from").value, to: box.querySelector("#ma-to").value, front: false, back: true, src };
       if (!rec.title) return toast("Type the headline");
       if (!rec.from || !rec.to) return toast("Pick when to start showing it and when to show it until");
       if (rec.to < rec.from) return toast("“Show until” is before “Start showing”");
-      if (!rec.front && !rec.back) return toast("Tick where it should print");
       if (await save(a ? list.map((x) => (x.id === a.id ? rec : x)) : [...list, rec], "Saved")) { box.innerHTML = ""; draw(); }
     });
   };
@@ -807,6 +811,9 @@ export function publicSnapshot(m, ctx) {
   };
 }
 export const publicLink = (token) => `${location.origin}${location.pathname.replace(/[^/]*$/, "")}program.html?p=${token}`;
+// The hymn-words code on the printed program (2026-12-26) carries this short address; p.html forwards it to program.html.
+// Short on purpose: 48 characters keep the code at 29 squares a side, so it still reads at half an inch.
+export const qrLink = (token) => `${location.origin}${location.pathname.replace(/[^/]*$/, "")}p?${token}`;
 export function newShareToken() {
   const a = new Uint8Array(12); crypto.getRandomValues(a);
   return [...a].map((b) => b.toString(36).padStart(2, "0")).join("").slice(0, 20);
@@ -854,7 +861,7 @@ const annLines = (m) => ((m?.items || []).find((it) => it.kind === "announcement
 const TEMPLE_SVG = `<svg class="bk-temple-i" viewBox="0 0 100 118" fill="none" stroke="#111" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 114h92"/><path d="M12 114l4-60h22M62 54h22l4 60"/><path d="M16 54v-4h3v4"/><path d="M22.5 54v-4h3v4"/><path d="M29 54v-4h3v4"/><path d="M35 54v-4h3v4"/><path d="M62 54v-4h3v4"/><path d="M68.5 54v-4h3v4"/><path d="M75 54v-4h3v4"/><path d="M81 54v-4h3v4"/><path d="M38 114V54M62 114V54M38 54h24"/><path d="M15 80h70M16.5 58h21.5M62 58h21.5"/><circle cx="22.5" cy="62.5" r="1.8"/><circle cx="31.5" cy="62.5" r="1.8"/><circle cx="68.5" cy="62.5" r="1.8"/><circle cx="77.5" cy="62.5" r="1.8"/><path d="M20.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M29.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M66.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M75.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M46.5 77V61.5a3.5 3.5 0 0 1 7 0V77z"/><path d="M50 58.5V77M46.5 68h7"/><path d="M46.5 104V87.5a3.5 3.5 0 0 1 7 0V104z"/><path d="M50 84.5V104M46.5 94h7"/><path d="M19.8 98V88.2a2.2 2.2 0 0 1 4.4 0V98z"/><path d="M75.8 98V88.2a2.2 2.2 0 0 1 4.4 0V98z"/><circle cx="31.5" cy="86" r="1.8"/><circle cx="68.5" cy="86" r="1.8"/><path d="M28.8 104V94.7a2.7 2.7 0 0 1 5.4 0V104z"/><path d="M65.8 104V94.7a2.7 2.7 0 0 1 5.4 0V104z"/><path d="M28 104h7l4 10H21zM24.5 109h13M65 104h7l7 10H61zM62.5 109h13"/><path d="M44 114v-4a6 3 0 0 1 12 0v4"/><path d="M38 54V37h24v17"/><path d="M36 37h28"/><path d="M41 52V43.5a2.5 2.5 0 0 1 5 0V52z"/><path d="M47.5 52V43.5a2.5 2.5 0 0 1 5 0V52z"/><path d="M54 52V43.5a2.5 2.5 0 0 1 5 0V52z"/><path d="M39 37v-4h22v4M39 35h22M43 33v4M47 33v4M53 33v4M57 33v4"/><path d="M43 33V20h14v13"/><path d="M41 20h18"/><path d="M47 33V20M53 33V20"/><path d="M44.5 29v-4M49 29v-4h2v4M55.5 29v-4"/><path d="M46 20v-8h8v8"/><path d="M45 12h10"/><path d="M46 12a4 5 0 0 1 8 0"/><path d="M50 7V1.5"/><circle cx="50" cy="2.2" r="1" fill="#111" stroke="none"/></svg>`;
 // always printed in the temple day box, in italics (Jordan, 2026-12-21)
 const TEMPLE_RESERVE = "Please reserve your own appointment online. If you need assistance reserving an appointment or attending, please ask your minister, the Elders Quorum or the Relief Society.";
-function backPage({ ann, acts, weeks, council, mainBox = "", youth = [], annBanners = [] }) {
+function backPage({ ann, acts, weeks, council, mainBar = "", youth = [], annBanners = [] }) {
   const sec = (title, sub, body) => `<div class="bk-s${title === "Ward Council" ? " bk-s-council" : ""}"><div class="bk-h"><span>${esc(title)}</span></div>${sub ? `<div class="bk-sub">${esc(sub)}</div>` : ""}${body}</div>`;
   const day = (iso) => dOf(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
   const parts = [];
@@ -894,7 +901,7 @@ function backPage({ ann, acts, weeks, council, mainBox = "", youth = [], annBann
     const ss = a.sessions?.length ? a.sessions : null; // several sessions: the days in the date column, each session on a line under the name
     return `<div class="bk-cal"><div class="bk-cal-d">${ss ? esc(sessionSpan(ss)) : `${esc(day(a.date))}${a.time ? `<span>${esc(fmtTime(a.time))}</span>` : ""}`}</div><div class="bk-cal-w">${t ? `<span class="bk-tag">${t}</span>` : ""}<b>${esc(a.title)}</b>${ss ? `<span class="bk-cal-s">${esc(sessionLabels(ss).join(" · "))}</span>` : ""}${org || a.place || a.note ? `<span>${esc([org, a.place, a.note].filter(Boolean).join(" · "))}</span>` : ""}</div></div>`; }).join("");
   const notices = `${ann.length ? `<div class="bk-ann">${ann.map((l) => `<div>${esc(l)}</div>`).join("")}</div>` : ""}${taggedLines ? `<div class="bk-ann bk-tagged">${taggedLines}</div>` : ""}`;
-  if (mainBox || notices) parts.push(sec("Announcements", "", mainBox + notices));
+  if (notices) parts.push(sec("Announcements", "", notices));
   if (calRows) parts.push(sec("On the Calendar", "", calRows));
   const youthTag = { "Young Women": "Young Women", "Young Men": "Young Men" }; // inside the Youth box, a line for just one of the two says which
   const youthLines = youth.filter(inBox);
@@ -910,7 +917,8 @@ function backPage({ ann, acts, weeks, council, mainBox = "", youth = [], annBann
   }
   // the ward council always sits at the very bottom of the back, whatever else is above it (Jordan, 2026-12-20)
   if (council.length) parts.push(sec("Ward Council", "", council.map((c, i) => `<div class="bk-c" data-i="${i}" data-p="${Number(c.prio) || 7}"><div class="r"><span class="l">${c.title ? `${esc(c.title)}: ` : ""}<b>${esc(c.name)}</b></span>${c.phone ? `<span class="dots"></span><span class="v">${esc(c.phone)}</span>` : ""}</div></div>`).join("") /* one line each: "Bishop: Name … phone" (Jordan, 2026-12-20) */));
-  return parts.length ? `<div class="prog back"><div class="bk">${parts.join("")}</div></div>` : "";
+  // the main announcement: a black bar across the top of the back (the look it had on the front; Jordan 2026-12-26)
+  return parts.length || mainBar ? `<div class="prog back"><div class="bk">${mainBar ? `<div class="main-bk">${mainBar}</div>` : ""}${parts.join("")}</div></div>` : "";
 }
 
 export function buildProgramHtml(ctx, opts = {}) {
@@ -933,16 +941,22 @@ export function buildProgramHtml(ctx, opts = {}) {
   };
   const leader = (label, val) => `<div class="r"><span class="l">${esc(label)}</span><span class="dots"></span><span class="v">${val}</span></div>`;
   const centred = (label, line2, line3) => `<div class="c"><div class="c1">${esc(label)}</div>${line2 ? `<div class="c2">${line2}</div>` : ""}${line3 ? `<div class="c3">${line3}</div>` : ""}</div>`;
-  const hymnLines = (label, it) => centred(label + (it.num ? ` #${esc(it.num)}` : ""), it.title ? `“${esc(it.title)}”` : (it.num ? "" : "—"), esc(versesLabel(it.verses)));
+  // online, a hymn's title is a link to its words (opts.hymnLink: number → address, or "")
+  const hymnLines = (label, it) => { const url = opts.hymnLink ? opts.hymnLink(it.num) : "", vs = esc(versesLabel(it.verses));
+    const title = it.title ? `“${esc(it.title)}”` : (it.num ? "" : "—");
+    return url ? centred(label + (it.num ? ` #${esc(it.num)}` : ""), `<a class="hy" href="${esc(url)}" target="_blank" rel="noopener">${title || "Words"}</a>`, `${vs ? vs + " · " : ""}<a class="hy-w" href="${esc(url)}" target="_blank" rel="noopener">Words ›</a>`)
+      : centred(label + (it.num ? ` #${esc(it.num)}` : ""), title, vs); };
   const babies = (m.items || []).filter((it) => it.kind === "babyBlessing" && (it.name || it.by));
   const babyLines = () => babies.map((b) => centred(babies.length > 1 ? "Baby Blessing" : "Baby Blessing", `<b>${esc(b.name || "—")}</b>`, b.by ? `by ${esc(b.by)}` : "")).join("");
   // the ward's own announcement lines: the ones entered once for a run of Sundays (Announcements page), then any
   // typed on this Sunday alone the old way
   const wardLines = [...(ctx.wardAnn || m.wardAnn || []), ...annLines(m)].map((x) => String(x).trim()).filter(Boolean);
   let announcements = "";
-  // main announcements for this Sunday: a strip on the front, a box leading the announcements, or both
-  const main = cleanMain(ctx.mainAnn || m.mainAnn);
-  const boxed = new Set(main.filter((a) => a.back && a.src).map((a) => a.src)); // lines already printed as the lead line: not repeated in the list under it
+  // Main announcements for this Sunday: a black bar at the top of the BACK. Nothing about announcements prints on the
+  // front any more (Jordan 2026-12-26). The shared online copy has no back, so it keeps the bar and the list (opts.online).
+  const online = opts.online === true;
+  const main = cleanMain(ctx.mainAnn || m.mainAnn).filter((a) => a.front || a.back);
+  const boxed = new Set(main.filter((a) => a.src).map((a) => a.src)); // lines already printed in the bar: not repeated in the list
 
   { const lines = wardLines.filter((x) => !boxed.has(x)); if (lines.length) announcements = lines.map((l) => `<div>• ${esc(l)}</div>`).join(""); }
   (m.items || []).forEach((it) => {
@@ -1002,10 +1016,9 @@ export function buildProgramHtml(ctx, opts = {}) {
     + [m.chorister ? ["Music Conductor", m.chorister] : null, m.organist ? ["Organist", m.organist] : null]
         .filter(Boolean).map(([l, v]) => leader(l, esc(v))).join("");
 
-  const mainStrip = main.filter((a) => a.front).map((a) => `<div class="main-d"><div class="main-d-t">${esc(a.title)}</div>${a.note ? `<div class="main-d-n">${esc(a.note)}</div>` : ""}</div>`).join("");
-  const mainBox = main.filter((a) => a.back).map((a) => `<div class="main-l"><div class="main-l-t">${esc(a.title)}</div>${a.note ? `<div class="main-l-n">${esc(a.note)}</div>` : ""}</div>`).join(""); // the lead line of the Announcements list (wireframe 1, Jordan 2026-12-20; was a heavy box with "!")
+  const mainBar = main.map((a) => `<div class="main-d"><div class="main-d-t">${esc(a.title)}</div>${a.note ? `<div class="main-d-n">${esc(a.note)}</div>` : ""}</div>`).join("");
   const back = backPage({
-    mainBox: o.backAnn === true ? mainBox : "",
+    mainBar: o.backAnn === true ? mainBar : "",
     ann: o.backAnn === true ? wardLines.filter((l) => !boxed.has(l)) : [],
     youth: o.backYouth === true ? cleanYouth(ctx.youth) : [],
     acts: o.backAct === true ? (ctx.activities || []) : [],
@@ -1013,9 +1026,10 @@ export function buildProgramHtml(ctx, opts = {}) {
     weeks: o.birthdays === true ? (ctx.birthdays || []) : [],
     council: o.backCouncil === true ? (ctx.council || []) : [],
   });
-  const annOnBack = !!back && o.backAnn === true;
-  if (annOnBack) announcements = ""; // they are on the back, so not at the foot of the front as well
-  const frontBox = annOnBack ? "" : mainBox; // no back: the box leads the announcements at the foot of the front
+  if (!online) announcements = ""; // print: announcements are on the back or nowhere
+  const mainStrip = online ? mainBar : "";
+  // the hymn-words code (2026-12-26): a half-inch code at the bottom of the front that opens this program online
+  const qr = opts.qrUrl ? `<div class="qrs-gap"></div><div class="qrs">${qrSvg(opts.qrUrl, { size: ".5in" })}<div class="qrs-t"><b>Hymn words on your phone</b><span>Scan once. Tap a hymn to see its words.</span></div></div>` : "";
 
   const program = `
     <div class="prog"><div class="inner">
@@ -1030,8 +1044,9 @@ export function buildProgramHtml(ctx, opts = {}) {
       ${"" /* the Sunday's theme is not printed (Jordan, 2026-12-20); it stays on the card in the app */}
       <div class="rule"></div><div class="officers${same ? " officers-same" : ""}">${officers}</div><div class="rule"></div>
       <div class="rows">${rows.join("")}</div>
-      ${announcements || frontBox ? `<div class="ann"><div class="ann-h">Announcements</div>${frontBox}${announcements}</div>` : ""}
+      ${announcements ? `<div class="ann"><div class="ann-h">Announcements</div>${announcements}</div>` : ""}
       ${o.footer ? `<div class="foot">${esc(o.footer)}</div>` : ""}
+      ${qr}
     </div></div>`;
 
 
@@ -1102,6 +1117,13 @@ export function buildProgramHtml(ctx, opts = {}) {
   .main-d { background: #111; color: #fff; margin: calc(.16in * var(--head)) -.4in 0; padding: .075in .3in .085in; text-align: center; }
   .title.title-after-main { margin-top: calc(.13in * var(--head)); }
   .main-d + .main-d { margin-top: .03in; }
+  .back .main-bk { margin: 0 -.4in .17in; } .back .main-d { margin: 0; } .back .main-d + .main-d { margin-top: .03in; }
+  /* the hymn-words code at the foot of the front; online, a hymn title links to its words */
+  .qrs-gap { flex: none; height: .12in; }
+  .qrs { display: flex; align-items: center; justify-content: center; gap: .11in; text-align: left; border-top: 1px solid #d4d4d4; padding-top: .1in; }
+  .inner:not(:has(.ann)):not(:has(.foot)) .qrs-gap { margin-top: auto; }
+  .qrs svg { flex: none; display: block; } .qrs-t b { display: block; font-size: 10pt; } .qrs-t span { font-size: 8.5pt; color: #333; }
+  a.hy { color: #1f4e79; text-decoration: underline; font-weight: 700; } a.hy-w { color: #1f4e79; text-decoration: none; border: 1px solid #9db7d3; border-radius: 99px; padding: 0 .5em; font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 8pt; font-weight: 600; }
   .main-d-t { font-size: 12.5pt; font-weight: 700; line-height: 1.2; }
   .main-d-n { font-size: 9.5pt; margin-top: .015in; }
   .main-l { border-left: 4px solid #111; padding: .01in 0 .02in .1in; margin: 0 0 .07in; text-align: left; }

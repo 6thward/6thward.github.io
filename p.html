@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Sacrament Meeting Program</title>
+<link rel="icon" href="assets/program-logo.jpg">
+<script>
+  // The hymn-words code on the printed program (2026-12-26) carries this short address: p?TOKEN.
+  // It forwards to that Sunday's online program, where each hymn links to its words.
+  var t = (location.search || "").slice(1).split("&")[0];
+  if (/^[a-z0-9]{6,40}$/i.test(t)) location.replace("program.html?p=" + encodeURIComponent(t));
+</script>
+</head>
+<body style="font:15px/1.5 -apple-system,'Segoe UI',sans-serif;color:#1f2733;text-align:center;padding:3rem 1.2rem">
+<p>This link is missing its program code.</p>
+</body>
+</html>

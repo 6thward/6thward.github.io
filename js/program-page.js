@@ -2,11 +2,11 @@
 // front and back as they will print, built from the plan, the announcements, the activities and the birthdays.
 // "Next" = the coming Sunday that has a sacrament meeting; on a Sunday it becomes the following one at 2:00 pm.
 // Rides on the Sacrament Mtg page's access.
-import { goTab, can, ctx } from "./app.js?v=1798348449";
-import { esc, comingSundayISO, closeModal } from "./ui.js?v=1798348449";
-import { programCtx, sundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1798348449";
-import { buildProgramHtml, openProgramDialog, programSettings, DEFAULT_OPTS, youthAnnDialog, annOrgsAllowed } from "./program.js?v=1798348449";
-import { onActivitiesChange } from "./activities.js?v=1798348449";
+import { goTab, can, ctx } from "./app.js?v=1798349828";
+import { esc, comingSundayISO, closeModal } from "./ui.js?v=1798349828";
+import { programCtx, sundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1798349828";
+import { buildProgramHtml, openProgramDialog, programSettings, DEFAULT_OPTS, youthAnnDialog, annOrgsAllowed, qrLink } from "./program.js?v=1798349828";
+import { onActivitiesChange } from "./activities.js?v=1798349828";
 
 let started = false, offset = 0; // offset: Sundays forward or back from the next program
 const dOf = (iso) => new Date(iso + "T12:00:00");
@@ -85,7 +85,9 @@ function render() {
     .sheet .prog + .prog { display: none; } .sheet .prog { border-right: none !important; }
   </style>`;
   frame.addEventListener("load", sizeFrame);
-  frame.srcdoc = buildProgramHtml(ctx, opts).replace("</head>", preview + "</head>");
+  // the hymn-words code shows in the preview too (a stand-in code until this Sunday's program has been shared)
+  const qrUrl = opts.hymnQr !== false ? qrLink(ctx.m?.shareToken || "preview") : "";
+  frame.srcdoc = buildProgramHtml(ctx, { ...opts, qrUrl }).replace("</head>", preview + "</head>");
 }
 
 // the two pages are 11in tall; shrink them to the room there is and size the frame to match

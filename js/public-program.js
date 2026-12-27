@@ -1,8 +1,9 @@
 // Public program page (2026-09-20): program.html?p=TOKEN — reads the
 // published snapshot (no sign-in) and renders one program column, phone-sized.
-import { db } from "./firebase-init.js?v=1798348449";
+import { db } from "./firebase-init.js?v=1798349828";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { buildProgramHtml } from "./program.js?v=1798348449";
+import { buildProgramHtml } from "./program.js?v=1798349828";
+import { hymnWordsUrl } from "./hymn-links.js?v=1798349828";
 
 const fmtDate = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
@@ -14,7 +15,7 @@ export async function renderPublicProgram(token, mount) {
   if (!snap.exists()) return fail("This program link is no longer active.");
   const d = snap.data();
   const ctx = { m: d, date: d.date, labels: d.labels || {}, settings: d.settings, presidingDefault: d.presiding, wardAnn: d.wardAnn || [], fmtDate };
-  const html = buildProgramHtml(ctx, { footer: d.settings?.opts?.footer || "" });
+  const html = buildProgramHtml(ctx, { footer: d.settings?.opts?.footer || "", online: true, hymnLink: hymnWordsUrl }); // online: each hymn links to its words
   // lift the print page's <style> and ONE program column into this page
   const style = (html.match(/<style>([\s\S]*?)<\/style>/) || [])[1] || "";
   // the sheet holds the program twice, back to back — take the first copy
