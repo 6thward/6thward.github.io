@@ -6,13 +6,13 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1798381877";
+import { db } from "./firebase-init.js?v=1798382274";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1798381877";
-import { qrSvg } from "./qr.js?v=1798381877";
-import { versesLabel } from "./verses.js?v=1798381877";
+import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1798382274";
+import { qrSvg } from "./qr.js?v=1798382274";
+import { versesLabel } from "./verses.js?v=1798382274";
 export { versesLabel }; // sacrament.js takes it from here
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1798381877";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1798382274";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -152,8 +152,8 @@ export function openProgramDialog(ctx) {
   const mainActs = new Set(mainNow.filter((x) => x.kind === "act").map((x) => x.id));
   const actsNow = (ctx.activities || []).filter((x) => !mainActs.has(x.id));
   const whenOf = (x) => (x.sessions?.length ? sessionSpan(x.sessions, true) : dOf(x.date).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + (x.time ? " · " + fmtTime(x.time) : ""));
-  const boxed = [...actsNow.filter((x) => x.feature === "activity").map((x) => ({ tag: "Banner", key: x.date, title: x.title, sub: [whenOf(x), x.place].filter(Boolean).join(" · "), act: x.id })),
-    ...(ctx.bannerAnn || []).map((x) => ({ tag: "Banner", key: x.to, title: x.title, sub: x.sub || "an announcement", ann: x.id }))].sort((x, y) => String(x.key).localeCompare(String(y.key))).slice(0, BANNER_MAX);
+  const boxed = [...actsNow.filter((x) => x.feature === "activity").map((x) => ({ tag: "Boxed", key: x.date, title: x.title, sub: [whenOf(x), x.place].filter(Boolean).join(" · "), act: x.id })),
+    ...(ctx.bannerAnn || []).map((x) => ({ tag: "Boxed", key: x.to, title: x.title, sub: x.sub || "an announcement", ann: x.id }))].sort((x, y) => String(x.key).localeCompare(String(y.key))).slice(0, BANNER_MAX);
   const templeNow = actsNow.find((x) => x.feature === "temple");
   if (templeNow) boxed.push({ tag: "Temple day", title: templeNow.title || "Ward Temple Day", sub: [whenOf(templeNow), templeNow.place].filter(Boolean).join(" · "), act: templeNow.id });
   const backBox = (id, on, n, label, detail, none) => `<label class="pg-bday"><input type="checkbox" id="${id}" ${on !== false && n ? "checked" : ""} ${n ? "" : "disabled"}>
@@ -175,9 +175,9 @@ export function openProgramDialog(ctx) {
         ${annAllowed.length ? `<button class="btn btn-sm" id="pg-main-add" type="button">+ Add Announcement</button> <span class="row-sub">To pick the main one for a Sunday, click its square under that Sunday on the Announcements page.</span>` : ""}
       </div>
       <div class="pg-main">
-        <div class="pg-main-h"><b>Banner and temple day</b> <span class="row-sub">· ${boxed.length ? `${boxed.length} boxed on the back` : "none on this program"}</span></div>
+        <div class="pg-main-h"><b>Boxed announcement</b> <span class="row-sub">· ${boxed.length ? `${boxed.length} in a box on the back` : "none on this program"}</span></div>
         ${boxed.map((x) => `<div class="pg-main-on"><span class="pg-main-tag">${x.tag}</span><div class="pg-main-x"><b>${esc(x.title)}</b><div class="row-sub">${esc(x.sub)}</div></div>${annAllowed.length && (x.act ? ctx.actById : x.ann) ? `<button class="btn btn-sm" type="button" ${x.act ? `data-box-act="${esc(x.act)}"` : `data-box-ann="${esc(x.ann)}"`}>Change…</button>` : ""}</div>`).join("")}
-        ${boxed.length ? "" : `<span class="row-sub">To box something on the back, open it on the Announcements page and tick “Feature as banner on the program”.</span>`}
+        ${boxed.length ? "" : `<span class="row-sub">To put something in a box on the back, open it on the Announcements page and tick “Feature as banner on the program”.</span>`}
       </div>
       <label class="field pg-foot"><span><b>Add a message to the bottom of the front of the program</b> <span class="row-sub">· optional · prints every week until you clear it</span></span><input id="pg-o-footer" value="${esc(o.footer || "")}" placeholder="e.g. Please silence phones · Nursery is in room 12"></label>
       <label class="pg-bday"><input type="checkbox" id="pg-o-qr" ${o.hymnQr !== false ? "checked" : ""}>
@@ -198,7 +198,8 @@ export function openProgramDialog(ctx) {
     </div>
     </div>
     <div class="pg-right"><div class="pg-pv-h"><b>Preview</b><span class="view-toggle"><button type="button" class="chip active" data-pv="front">Front</button><button type="button" class="chip" data-pv="back">Back</button></span></div>
-      <div class="pg-pv" id="pg-pv"><iframe id="pg-frame" title="The program as it will print"></iframe></div>
+      <div class="pg-pv" id="pg-pv"><div class="pg-pane"><div class="pg-pane-l">Front</div><iframe id="pg-frame" title="The program as it will print"></iframe></div>
+        <div class="pg-pane pg-pane-b"><div class="pg-pane-l">Back</div><iframe id="pg-frame2" title="The back of the program"></iframe><div class="pg-noback hidden">Nothing prints on the back this Sunday.</div></div></div>
       <div class="row-sub" id="pg-pv-note" style="margin-top:.3rem">Shown smaller than printed. It changes as you tick and type.</div></div>
     </div>
     <div class="modal-actions">
@@ -230,23 +231,34 @@ export function openProgramDialog(ctx) {
     thSaved = sig;
     try { await setDoc(doc(db, "meetings", ctx.date), { thought: t }, { merge: true }); } catch (e) { thSaved = ""; toast("Couldn't save the scripture or thought: " + (e.code || e.message)); } };
   // The program itself, always showing on the right (Jordan, 2026-12-26): rebuilt a moment after anything changes.
-  const frame = el.querySelector("#pg-frame"), pv = el.querySelector("#pg-pv"), fit = el.querySelector("#pg-th-fit");
-  const draw = () => { const opts = readOpts(), t = readThought();
-    const html = buildProgramHtml({ ...ctx, m: { ...ctx.m, logo: pic, thought: t } }, { ...opts, qrUrl: opts.hymnQr ? qrLink(ctx.m?.shareToken || "preview") : "" });
-    const hasBack = html.includes('class="prog back"'), show = side === "back" && hasBack ? "back" : "front";
-    el.querySelectorAll("[data-pv]").forEach((c) => c.classList.toggle("active", c.dataset.pv === show));
-    el.querySelector('[data-pv="back"]').disabled = !hasBack;
-    frame.onload = () => { const d = frame.contentDocument; if (!d?.body) return;
+  const frame = el.querySelector("#pg-frame"), frame2 = el.querySelector("#pg-frame2"), fit = el.querySelector("#pg-th-fit");
+  // On a wide screen the front and the back show side by side (Jordan, 2026-12-27); otherwise one, with the Front | Back switch.
+  const wide = () => window.matchMedia("(min-width: 1360px)").matches;
+  const paint = (fr, html, which, after) => { fr.onload = () => { const d = fr.contentDocument; if (!d?.body) return;
       const st = d.createElement("style");
       st.textContent = ".bar{display:none!important}html,body{background:#fff!important;margin:0}.sheet{margin:0!important;width:4.25in!important;grid-template-columns:4.25in!important;box-shadow:none!important}.sheet .prog+.prog{display:none!important}.prog{border-right:0!important}"
-        + (show === "back" ? ".sheet:not(:has(.back)){display:none!important}" : ".sheet:has(.back){display:none!important}");
-      const k = Math.min(1, pv.clientWidth / (4.25 * 96));
-      setTimeout(() => { // after the page's own fit step: is the thought on it?
-        const bk = d.querySelector(".back .bk"), off = !bk || bk.classList.contains("th-off");
-        fit.classList.toggle("hidden", !t); fit.classList.toggle("no", !!t && off);
-        if (t) fit.textContent = off ? "No room on the back this Sunday, so it will be left off. Shorten it, or untick something on the back." : "✓ It fits on the back this Sunday";
-        d.head.appendChild(st); d.documentElement.style.zoom = String(k); frame.style.height = Math.ceil(11 * 96 * k) + "px"; }, 60); };
-    frame.srcdoc = html; };
+        + (which === "back" ? ".sheet:not(:has(.back)){display:none!important}" : ".sheet:has(.back){display:none!important}");
+      setTimeout(() => { // after the page's own fit step
+        if (after) after(d);
+        const k = Math.min(1, fr.clientWidth / (4.25 * 96));
+        d.head.appendChild(st); d.documentElement.style.zoom = String(k); fr.style.height = Math.ceil(11 * 96 * k) + "px"; }, 60); };
+    fr.srcdoc = html; };
+  const draw = () => { const opts = readOpts(), t = readThought(), both = wide();
+    el.classList.toggle("pg-both", both);
+    const html = buildProgramHtml({ ...ctx, m: { ...ctx.m, logo: pic, thought: t } }, { ...opts, qrUrl: opts.hymnQr ? qrLink(ctx.m?.shareToken || "preview") : "" });
+    const hasBack = html.includes('class="prog back"'), show = both ? "front" : side === "back" && hasBack ? "back" : "front";
+    el.querySelectorAll("[data-pv]").forEach((c) => c.classList.toggle("active", c.dataset.pv === show));
+    el.querySelector('[data-pv="back"]').disabled = !hasBack;
+    const fitNote = (d) => { const bk = d.querySelector(".back .bk"), off = !bk || bk.classList.contains("th-off"); // is the thought on the page?
+      fit.classList.toggle("hidden", !t); fit.classList.toggle("no", !!t && off);
+      if (t) fit.textContent = off ? "No room on the back this Sunday, so it will be left off. Shorten it, or untick something on the back." : "✓ It fits on the back this Sunday"; };
+    paint(frame, html, show, both ? null : fitNote);
+    el.querySelector(".pg-noback").classList.toggle("hidden", hasBack); frame2.classList.toggle("hidden", !hasBack);
+    if (both) { if (hasBack) paint(frame2, html, "back", fitNote); else { fit.classList.toggle("hidden", !t); fit.classList.toggle("no", !!t); if (t) fit.textContent = "Nothing else prints on the back, so tick something under “On the back” to print it."; } } };
+  // a window made wider or narrower: one preview or two
+  let wasWide = wide();
+  const onResize = () => { if (!document.body.contains(frame)) return window.removeEventListener("resize", onResize); if (wide() !== wasWide) { wasWide = wide(); soon(); } };
+  window.addEventListener("resize", onResize);
   const soon = () => { clearTimeout(pvTimer); pvTimer = setTimeout(draw, 300); };
   el.addEventListener("input", (e) => { if (e.target.closest(".pg-left")) { if (e.target.closest(".pg-th")) { side = "back"; clearTimeout(thTimer); thTimer = setTimeout(saveThought, 900); } soon(); } }); // typing a thought: look at the back
   el.addEventListener("change", (e) => { if (e.target.closest(".pg-left")) soon(); });

@@ -3606,3 +3606,11 @@ button.src-yn { cursor: pointer; } button.src-yn:hover { border-color: currentCo
 .pg-th-fit { margin-top: .6rem; font-size: .84rem; color: #1e6b3a; background: #e6f4ea; border-radius: 8px; padding: .35rem .6rem; display: inline-block; }
 .pg-th-fit.no { color: #7a4b00; background: var(--pending-soft); } .pg-th-fit.hidden { display: none; }
 @media (max-width: 860px) { .pg-two { grid-template-columns: 1fr; } .pg-right { position: static; max-width: 22rem; margin: 0 auto; width: 100%; } }
+/* Program window on a wide screen (2026-12-27): the front and the back side by side */
+.pg-pane-l { display: none; font-size: .78rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--ink-soft); margin: 0 0 .25rem .1rem; }
+.pg-pane-b { display: none; } .pg-pv iframe.hidden, .pg-noback.hidden { display: none; }
+.pg-noback { font-size: .86rem; color: var(--ink-soft); padding: 1.2rem .6rem; text-align: center; background: #fff; border-radius: 6px; }
+.modal.modal-wide.pg-modal.pg-both { max-width: 88rem; width: min(88rem, 97vw); }
+.pg-both .pg-two { grid-template-columns: minmax(0, 1fr) 40.5rem; }
+.pg-both .pg-pv { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; align-items: start; }
+.pg-both .pg-pane-b, .pg-both .pg-pane-l { display: block; } .pg-both .pg-pv-h .view-toggle { display: none; }
