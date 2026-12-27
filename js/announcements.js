@@ -9,12 +9,12 @@
 //     listed at the foot of the page so it can be changed.
 // Shown to anyone with the Sacrament Mtg page or the Activities page. A leader with only the Activities page adds
 // and changes their own organization's; the people who run the program, anyone's.
-import { can, ctx } from "./app.js?v=1798351504";
-import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO, sessionSpan, sessionLabels } from "./ui.js?v=1798351504";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL, previewBackDialog } from "./program.js?v=1798351504";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1798351504";
-import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1798351504";
-import { orgColor } from "./org-colors.js?v=1798351504";
+import { can, ctx } from "./app.js?v=1798351735";
+import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO, sessionSpan, sessionLabels } from "./ui.js?v=1798351735";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL, previewBackDialog } from "./program.js?v=1798351735";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1798351735";
+import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1798351735";
+import { orgColor } from "./org-colors.js?v=1798351735";
 
 const ORG_SHORT = {}; // organization names are spelled out on the pills (Jordan, 2026-12-20; were RS / EQ / YW / YM)
 const WHO_CLS = { Main: "w-main", Ward: "w-ward" };
@@ -117,7 +117,7 @@ function render() {
   const filterBar = rows.length ? `<div class="an-filters"><label class="an-sort an-fltsel"><span class="row-sub">Show</span><select id="an-flt"><option value="">Everyone's</option>${orgsHere.map((o) => `<option value="${esc(o)}"${fltOrg === o ? " selected" : ""}>${esc(o)}</option>`).join("")}</select></label>
       <button type="button" class="an-tflt${fltTemple ? " on" : ""}" id="an-flt-temple" aria-pressed="${fltTemple}" title="Show only the temple days">${TEMPLE} Temple days</button>
       <label class="an-sort"><span class="row-sub">Sort by</span><select id="an-sort"><option value="prints"${sortBy === "prints" ? " selected" : ""}>When it prints</option><option value="date"${sortBy === "date" ? " selected" : ""}>Date</option></select></label></div>` : "";
-  const listHtml = `${canStar && rows.length ? `<div class="an-pickhint" title="The main item prints in a black bar at the top of the back of the program."><span class="an-pickhint-star">★</span><span><b>Main item:</b> tap a Sunday’s square to star it.</span></div>` : ""}
+  const listHtml = `${canStar && rows.length ? `<div class="an-pickhint" title="The main item prints as a large heading at the top of the back of the program."><span class="an-pickhint-star">★</span><span><b>Main item:</b> tap a Sunday’s square to star it.</span></div>` : ""}
     <div class="card an-table">${rows.length ? `<div class="an-row an-one an-one-h"><span>For</span><span>Announcement</span><span class="an-sorth" data-sorth title="The day of the activity — click to sort by date">Activity<br>date${sortBy === "date" ? " ▲" : ""}</span><span class="an-start" title="The first and last day it prints on the program">Prints on<br>program</span><div class="an-weekcells">${strip.map((d) => `<span>${esc(md(d))}</span>`).join("")}<em></em></div></div>${shown.length ? shown.map(rowHtml).join("") : `<p class="row-sub" style="margin:.6rem .4rem">${fltTemple ? (fltOrg ? `No temple day for ${esc(fltOrg)}.` : "No temple day is coming up.") : `Nothing for ${esc(fltOrg)} right now.`}</p>`}`
     : `<p class="row-sub" style="margin:0">Nothing yet. Add the first announcement or activity with “+ Add”.</p>`}</div>
     <p class="row-sub" style="margin:.5rem 0 0">Each square is a Sunday it prints on the program. Anything with a date is an activity and goes on the calendar too.</p>`;
@@ -148,7 +148,7 @@ function render() {
       ${cell("aw-main", "Main item", mainCol)}${cell("aw-ann", "Other announcements", annCol)}${cell("aw-cal", "On the calendar", calCol)}
       <div class="aw-c aw-add">${can("sacrament") ? `<button type="button" class="btn btn-sm btn-ghost" data-prev="${date}" title="See the back of the program for this Sunday">Preview</button>` : ""}${orgs.length ? `<button type="button" class="btn btn-sm btn-ghost" data-week="${date}">+ Add</button>` : ""}</div>
     </div>`; };
-  const weekHtml = `${canStar ? `<div class="an-pickhint" title="The main item prints in a black bar at the top of the back of the program."><span class="an-pickhint-star">★</span><span><b>Main item:</b> tap the ☆ beside a line to star it.</span></div>` : ""}
+  const weekHtml = `${canStar ? `<div class="an-pickhint" title="The main item prints as a large heading at the top of the back of the program."><span class="an-pickhint-star">★</span><span><b>Main item:</b> tap the ☆ beside a line to star it.</span></div>` : ""}
     <div class="aw-rows"><div class="aw-head"><span>Week</span><span>Main item</span><span>Other announcements</span><span>On the calendar</span><span></span></div>
     ${Array.from({ length: WEEKS }, (_, i) => addDaysISO(first, 7 * i)).concat(focusDate && focusDate > addDaysISO(first, 7 * (WEEKS - 1)) ? [focusDate] : []).map(week).join("")}</div>`;
 

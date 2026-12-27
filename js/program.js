@@ -6,13 +6,13 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1798351504";
+import { db } from "./firebase-init.js?v=1798351735";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1798351504";
-import { qrSvg } from "./qr.js?v=1798351504";
-import { versesLabel } from "./verses.js?v=1798351504";
+import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1798351735";
+import { qrSvg } from "./qr.js?v=1798351735";
+import { versesLabel } from "./verses.js?v=1798351735";
 export { versesLabel }; // sacrament.js takes it from here
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1798351504";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1798351735";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -629,7 +629,7 @@ const mainDoc = () => doc(db, "settings", "mainAnnouncements");
 export const cleanMain = (raw) => (Array.isArray(raw) ? raw : []).filter((a) => a && a.title && /^\d{4}-\d{2}-\d{2}$/.test(a.from || "") && /^\d{4}-\d{2}-\d{2}$/.test(a.to || ""))
   .map((a) => ({ id: a.id || "", title: String(a.title), note: String(a.note || ""), from: a.from, to: a.to, front: a.front !== false, back: a.back !== false, src: String(a.src || ""), tagged: !!a.tagged, kind: String(a.kind || "") })); // src = the announcement line it was picked from (not printed twice)
 export const activeMain = (list, dateISO) => cleanMain(list).filter((a) => a.from <= dateISO && dateISO <= a.to);
-const mainWhere = (a) => (a.front || a.back ? "black bar on the back" : "not shown"); // never on the front (Jordan 2026-12-26)
+const mainWhere = (a) => (a.front || a.back ? "at the top of the back" : "not shown"); // never on the front (Jordan 2026-12-26)
 const mdShort = (iso) => dOf(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 // open = "new" to start on a blank form, or the id of the one to change
 // sources = { ann: this Sunday's announcement lines, acts: coming activities } — pick one to fill the form (2026-12-20)
@@ -669,7 +669,7 @@ export async function mainAnnDialog(dateISO, onDone, open = "", sources = {}) {
         <label class="field ma-wide"><span>Subtext (optional)</span><input id="ma-note" value="${esc(a?.note || "")}" placeholder="e.g. Starting Sunday, January 3" autocomplete="off"></label>
         <label class="field"><span>First Sunday it prints</span><input id="ma-from" type="date" value="${esc(a?.from || dateISO)}"></label>
         <label class="field"><span>Last Sunday it prints</span><input id="ma-to" type="date" value="${esc(a?.to || dateISO)}"></label>
-        <div class="ma-wide row-sub">Prints on the back of the program, in a black bar at the top.</div>
+        <div class="ma-wide row-sub">Prints at the top of the back of the program, as a large heading.</div>
         <div class="ma-wide" style="display:flex;gap:.5rem;justify-content:flex-end"><button class="btn btn-sm" type="button" id="ma-cancel">Cancel</button><button class="btn btn-sm btn-primary" type="button" id="ma-save">Save</button></div>
       </div>`;
     box.querySelector("#ma-title").focus();
@@ -1200,7 +1200,12 @@ export function buildProgramHtml(ctx, opts = {}) {
   .main-d { background: #111; color: #fff; margin: calc(.16in * var(--head)) -.4in 0; padding: .075in .3in .085in; text-align: center; }
   .title.title-after-main { margin-top: calc(.13in * var(--head)); }
   .main-d + .main-d { margin-top: .03in; }
-  .back .main-bk { margin: 0 -.4in .17in; } .back .main-d { margin: 0; } .back .main-d + .main-d { margin-top: .03in; }
+  .back .main-bk { margin: 0 -.4in .17in; }
+  /* On paper the main announcement has no solid black (Jordan picked wireframe C, 2026-12-26, to save ink): a large bold
+     heading between two heavy rules, its lines in ordinary black type. The online copy keeps the black bar. */
+  .back .main-d { margin: 0; background: none; color: #111; padding: .08in .3in .1in; border-top: 3px solid #111; border-bottom: 3px solid #111; }
+  .back .main-d + .main-d { border-top: 0; }
+  .back .main-d-t { font-size: 15pt; } .back .main-d-n { font-size: 10pt; line-height: 1.35; margin-top: .03in; }
   /* the hymn-words code at the foot of the front; online, a hymn title links to its words */
   .qrs-gap { flex: none; height: .12in; }
   .qrs { display: flex; align-items: center; justify-content: center; gap: .11in; text-align: left; border-top: 1px solid #d4d4d4; padding-top: .1in; }
