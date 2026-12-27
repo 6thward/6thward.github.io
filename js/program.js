@@ -6,11 +6,13 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1798349828";
+import { db } from "./firebase-init.js?v=1798350042";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1798349828";
-import { qrSvg } from "./qr.js?v=1798349828";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1798349828";
+import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1798350042";
+import { qrSvg } from "./qr.js?v=1798350042";
+import { versesLabel } from "./verses.js?v=1798350042";
+export { versesLabel }; // sacrament.js takes it from here
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1798350042";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -163,7 +165,7 @@ export function openProgramDialog(ctx) {
       </div>
       <label class="field pg-foot"><span><b>Add a message to the bottom of the front of the program</b> <span class="row-sub">· optional · prints every week until you clear it</span></span><input id="pg-o-footer" value="${esc(o.footer || "")}" placeholder="e.g. Please silence phones · Nursery is in room 12"></label>
       <label class="pg-bday"><input type="checkbox" id="pg-o-qr" ${o.hymnQr !== false ? "checked" : ""}>
-        <span><b>Hymn words code</b> <span class="row-sub">· a small code at the bottom of the front. It opens this program on a phone, where each hymn links to its words. Printing with it shares this Sunday's program online.</span></span></label>
+        <span><b>Hymn lyrics code</b> <span class="row-sub">· a small code at the bottom of the front. It opens this Sunday's hymns on a phone, each with a button to its lyrics. Printing with it shares this Sunday's program online.</span></span></label>
       <div style="margin-top:.5rem"><b>On the back</b> <span class="row-sub">· print double-sided · announcements print only here</span></div>
       ${backBox("pg-o-ann", o.backAnn, annN, "Announcements", `${annN}`, "none on this Sunday")}
       ${backBox("pg-o-youth", o.backYouth, youthN, "Organizations", `${youthN} announcement${youthN === 1 ? "" : "s"} — ${youthOrgs.join(", ")}`, "none for this Sunday (Relief Society, Elders Quorum, Primary and youth add theirs on the Activities page)")}
@@ -195,7 +197,7 @@ export function openProgramDialog(ctx) {
     // the hymn-words code needs this Sunday's program online: share it now (or refresh the shared copy)
     let qrUrl = "";
     if (opts.hymnQr) { try { const token = await ctx.ensureShare?.(); if (token) qrUrl = qrLink(token); } catch { /* print without it */ }
-      if (!qrUrl) toast("Printing without the hymn words code: the program couldn't be shared online"); }
+      if (!qrUrl) toast("Printing without the hymn lyrics code: the program couldn't be shared online"); }
     openProgramWindow(buildProgramHtml({ ...ctx, m: { ...ctx.m, logo: pic } }, { ...opts, qrUrl }));
   });
 }
@@ -822,20 +824,6 @@ export async function publishProgram(token, m, ctx) {
   await setDoc(doc(db, "public", token), publicSnapshot(m, ctx));
 }
 
-// Which verses of a hymn to sing (2026-12-26): typed loosely ("1,2,3,5", "1 and 4", "1-3", "all 5") and printed tidily.
-// Nothing typed = nothing printed. Anything that isn't numbers prints as typed.
-export function versesLabel(v) {
-  const s = String(v || "").trim().replace(/^(verses?|vss?|vs|v)\.?\s*(?=\d|all\b)/i, "");
-  if (!s) return "";
-  if (/^all\b/i.test(s)) { const n = (s.match(/\d+/) || [])[0]; return n ? `All ${n} verses` : /^all( verses)?$/i.test(s) ? "All verses" : s[0].toUpperCase() + s.slice(1); }
-  const t = s.replace(/\s*[-–]\s*/g, "–").replace(/\band\b|&|\+/gi, ",");
-  if (!/^[\d\s,–]+$/.test(t)) return s;
-  const parts = t.split(/[,\s]+/).filter(Boolean);
-  if (!parts.length) return "";
-  if (parts.length === 1) return `${parts[0].includes("–") ? "Verses" : "Verse"} ${parts[0]}`;
-  return `Verses ${parts.slice(0, -1).join(", ")} & ${parts[parts.length - 1]}`;
-}
-
 // ---- HTML builder (pure: no DOM, no Firestore) ----
 const HYMN_KINDS = ["openingHymn", "sacramentHymn", "intermediateHymn", "closingHymn"];
 const SPEAKER_KINDS = ["primarySpeaker", "youthSpeaker", "speaker"];
@@ -944,7 +932,7 @@ export function buildProgramHtml(ctx, opts = {}) {
   // online, a hymn's title is a link to its words (opts.hymnLink: number → address, or "")
   const hymnLines = (label, it) => { const url = opts.hymnLink ? opts.hymnLink(it.num) : "", vs = esc(versesLabel(it.verses));
     const title = it.title ? `“${esc(it.title)}”` : (it.num ? "" : "—");
-    return url ? centred(label + (it.num ? ` #${esc(it.num)}` : ""), `<a class="hy" href="${esc(url)}" target="_blank" rel="noopener">${title || "Words"}</a>`, `${vs ? vs + " · " : ""}<a class="hy-w" href="${esc(url)}" target="_blank" rel="noopener">Words ›</a>`)
+    return url ? centred(label + (it.num ? ` #${esc(it.num)}` : ""), `<a class="hy" href="${esc(url)}" target="_blank" rel="noopener">${title || "Lyrics"}</a>`, `${vs ? vs + " · " : ""}<a class="hy-w" href="${esc(url)}" target="_blank" rel="noopener">Lyrics ›</a>`)
       : centred(label + (it.num ? ` #${esc(it.num)}` : ""), title, vs); };
   const babies = (m.items || []).filter((it) => it.kind === "babyBlessing" && (it.name || it.by));
   const babyLines = () => babies.map((b) => centred(babies.length > 1 ? "Baby Blessing" : "Baby Blessing", `<b>${esc(b.name || "—")}</b>`, b.by ? `by ${esc(b.by)}` : "")).join("");
@@ -1029,7 +1017,7 @@ export function buildProgramHtml(ctx, opts = {}) {
   if (!online) announcements = ""; // print: announcements are on the back or nowhere
   const mainStrip = online ? mainBar : "";
   // the hymn-words code (2026-12-26): a half-inch code at the bottom of the front that opens this program online
-  const qr = opts.qrUrl ? `<div class="qrs-gap"></div><div class="qrs">${qrSvg(opts.qrUrl, { size: ".5in" })}<div class="qrs-t"><b>Hymn words on your phone</b><span>Scan once. Tap a hymn to see its words.</span></div></div>` : "";
+  const qr = opts.qrUrl ? `<div class="qrs-gap"></div><div class="qrs">${qrSvg(opts.qrUrl, { size: ".5in" })}<div class="qrs-t"><b>Hymn lyrics on your phone</b><span>Scan once. Tap a hymn to see its lyrics.</span></div></div>` : "";
 
   const program = `
     <div class="prog"><div class="inner">

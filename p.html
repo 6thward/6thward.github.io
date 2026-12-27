@@ -4,16 +4,32 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="robots" content="noindex, nofollow">
-<title>Sacrament Meeting Program</title>
+<title>Hymns</title>
 <link rel="icon" href="assets/program-logo.jpg">
-<script>
-  // The hymn-words code on the printed program (2026-12-26) carries this short address: p?TOKEN.
-  // It forwards to that Sunday's online program, where each hymn links to its words.
-  var t = (location.search || "").slice(1).split("&")[0];
-  if (/^[a-z0-9]{6,40}$/i.test(t)) location.replace("program.html?p=" + encodeURIComponent(t));
-</script>
+<style>
+  /* The hymns for one Sunday (2026-12-26): where the code on the printed program lands — p?TOKEN */
+  html, body { margin: 0; background: #eef0f3; color: #1f2733; font: 16px/1.4 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  #hy { padding: .9rem .8rem 2rem; }
+  .hy-page { max-width: 30rem; margin: 0 auto; }
+  .hy-msg { text-align: center; padding: 2.5rem 1rem; color: #1f2733; }
+  .hy-ward { font-size: .78rem; color: #5b6675; letter-spacing: .05em; text-transform: uppercase; }
+  h1 { font-size: 1.55rem; margin: 0 0 .05rem; } .hy-date { font-size: .9rem; color: #5b6675; margin-bottom: .8rem; }
+  .hy-card { background: #fff; border: 1px solid #dfe3e8; border-radius: 14px; padding: .7rem .85rem .8rem; margin-bottom: .6rem; }
+  .hy-k { font-size: .8rem; color: #5b6675; } .hy-t { font-size: 1.12rem; line-height: 1.25; } .hy-t b { color: #1f4e79; }
+  .hy-v { font-size: .9rem; color: #333; margin-top: .12rem; }
+  .hy-b { display: inline-block; margin-top: .55rem; background: #1f4e79; color: #fff; border-radius: 10px; padding: .5rem 1rem; font-size: 1rem; font-weight: 600; text-decoration: none; }
+  .hy-none { margin-top: .45rem; font-size: .88rem; color: #5b6675; }
+  .hy-tip { font-size: .85rem; color: #5b6675; margin: .9rem .2rem 1rem; }
+  .hy-prog { display: block; text-align: center; background: #fff; color: #1f4e79; border: 1.5px solid #1f4e79; border-radius: 10px; padding: .6rem 1rem; font-size: 1rem; font-weight: 600; text-decoration: none; }
+</style>
 </head>
-<body style="font:15px/1.5 -apple-system,'Segoe UI',sans-serif;color:#1f2733;text-align:center;padding:3rem 1.2rem">
-<p>This link is missing its program code.</p>
+<body>
+<div id="hy"><div class="hy-msg">Loading the hymns…</div></div>
+<script type="module">
+  // the printed code carries p?TOKEN (short, so the code stays small)
+  import { renderPublicHymns } from "./js/public-hymns.js?v=1798350042";
+  const t = (location.search || "").slice(1).split("&")[0].replace(/^p=/, "");
+  renderPublicHymns(/^[a-z0-9]{6,40}$/i.test(t) ? t : "", document.getElementById("hy"));
+</script>
 </body>
 </html>
