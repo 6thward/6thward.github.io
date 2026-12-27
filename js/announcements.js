@@ -9,12 +9,12 @@
 //     listed at the foot of the page so it can be changed.
 // Shown to anyone with the Sacrament Mtg page or the Activities page. A leader with only the Activities page adds
 // and changes their own organization's; the people who run the program, anyone's.
-import { can, ctx } from "./app.js?v=1798350899";
-import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO, sessionSpan, sessionLabels } from "./ui.js?v=1798350899";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1798350899";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1798350899";
-import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1798350899";
-import { orgColor } from "./org-colors.js?v=1798350899";
+import { can, ctx } from "./app.js?v=1798351296";
+import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO, sessionSpan, sessionLabels } from "./ui.js?v=1798351296";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL, previewBackDialog } from "./program.js?v=1798351296";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1798351296";
+import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1798351296";
+import { orgColor } from "./org-colors.js?v=1798351296";
 
 const ORG_SHORT = {}; // organization names are spelled out on the pills (Jordan, 2026-12-20; were RS / EQ / YW / YM)
 const WHO_CLS = { Main: "w-main", Ward: "w-ward" };
@@ -146,7 +146,7 @@ function render() {
     return `<div class="aw-row${date === focusDate ? " an-focus" : ""}${empty ? " aw-empty" : ""}" data-an-week="${date}">
       <div class="aw-c aw-day"><b>${esc(md(date))}</b><span class="aw-kind">${esc(s.label || "")}</span>${over ? `<span class="an-mainq" title="The main item was picked for this Sunday here">★ picked${over.none ? ": none" : ""}</span>` : ""}${empty ? `<span class="aw-nil">nothing yet</span>` : ""}</div>
       ${cell("aw-main", "Main item", mainCol)}${cell("aw-ann", "Other announcements", annCol)}${cell("aw-cal", "On the calendar", calCol)}
-      <div class="aw-c aw-add">${orgs.length ? `<button type="button" class="btn btn-sm btn-ghost" data-week="${date}">+ Add</button>` : ""}</div>
+      <div class="aw-c aw-add">${can("sacrament") ? `<button type="button" class="btn btn-sm btn-ghost" data-prev="${date}" title="See the back of the program for this Sunday">Preview</button>` : ""}${orgs.length ? `<button type="button" class="btn btn-sm btn-ghost" data-week="${date}">+ Add</button>` : ""}</div>
     </div>`; };
   const weekHtml = `${canStar ? `<div class="an-pickhint" title="The main item prints in a black bar at the top of the back of the program."><span class="an-pickhint-star">★</span><span><b>Main item:</b> tap the ☆ beside a line to star it.</span></div>` : ""}
     <div class="aw-rows"><div class="aw-head"><span>Week</span><span>Main item</span><span>Other announcements</span><span>On the calendar</span><span></span></div>
@@ -204,6 +204,7 @@ function render() {
   panel.querySelectorAll("[data-act]").forEach((r) => r.addEventListener("click", () => youthAnnDialog(first, "", orgs, "", null, false, acts.find((a) => a.id === r.dataset.act))));
   panel.querySelectorAll("[data-legacy]").forEach((l) => l.addEventListener("click", () => weekModal(l.dataset.legacy)));
   panel.querySelectorAll("[data-week]").forEach((b) => b.addEventListener("click", () => youthAnnDialog(b.dataset.week, "", orgs, "Ward")));
+  panel.querySelectorAll("[data-prev]").forEach((b) => b.addEventListener("click", () => previewBackDialog(b.dataset.prev)));
   panel.querySelectorAll("[data-star]").forEach((b) => b.addEventListener("click", async (e) => {
     e.stopPropagation();
     const [kind, id, date] = b.dataset.star.split(":");

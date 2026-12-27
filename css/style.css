@@ -3561,22 +3561,29 @@ button.src-yn { cursor: pointer; } button.src-yn:hover { border-color: currentCo
 .an-bys-in { background: #e6ebf2; border-radius: 0 0 12px 12px; padding: .8rem .95rem 1rem; }
 .an-bys-in .an-pickhint { margin-bottom: .5rem; }
 .aw-rows { background: var(--surface); border-radius: 10px; overflow: hidden; }
-.aw-head, .aw-row { display: grid; grid-template-columns: 8.2rem minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 1.3fr) 4.4rem; gap: .2rem .9rem; align-items: start; padding: .5rem .85rem; }
+.aw-head, .aw-row { display: grid; grid-template-columns: 8.2rem minmax(0, 1.1fr) minmax(0, 1.2fr) minmax(0, 1.3fr) 5rem; gap: .2rem .9rem; align-items: start; padding: .5rem .85rem; }
 .aw-head { font-size: .68rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); border-bottom: 1px solid var(--line); padding-top: .55rem; padding-bottom: .45rem; }
 .aw-row { border-bottom: 1px solid #eef0f3; font-size: .9rem; } .aw-row:last-child { border-bottom: 0; }
 .aw-row.an-focus { box-shadow: inset 3px 0 0 var(--brand); background: var(--brand-soft); }
 .aw-day b { display: block; font-size: .98rem; } .aw-kind { display: block; font-size: .76rem; color: var(--ink-soft); } .aw-day .an-mainq { display: inline-block; margin-top: .15rem; }
 .aw-dash { color: #a6adb7; } .aw-nil { display: none; }
-.aw-add { text-align: right; } .aw-add .btn { white-space: nowrap; color: var(--brand); font-weight: 600; }
+.aw-add { text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: .1rem; } .aw-add .btn { white-space: nowrap; color: var(--brand); font-weight: 600; }
 .aw-off { background: #f5f6f8; color: var(--ink-soft); } .aw-offnote { grid-column: 2 / -1; font-style: italic; font-size: .86rem; padding-top: .1rem; }
 .aw-row .an-wl { margin: 0 0 .15rem; } .aw-row .an-wl:last-child { margin-bottom: 0; }
 @media (max-width: 760px) {
   .aw-head { display: none; }
   .aw-row { display: block; position: relative; padding: .6rem .8rem .65rem; }
-  .aw-day { display: flex; align-items: baseline; gap: .45rem; flex-wrap: wrap; padding-right: 4.2rem; margin-bottom: .15rem; } .aw-day b, .aw-kind { display: inline; }
-  .aw-add { position: absolute; right: .5rem; top: .35rem; }
+  .aw-day { display: flex; align-items: baseline; gap: .45rem; flex-wrap: wrap; padding-right: 8.6rem; margin-bottom: .15rem; } .aw-day b, .aw-kind { display: inline; }
+  .aw-add { position: absolute; right: .5rem; top: .35rem; flex-direction: row; gap: .1rem; }
   .aw-c.aw-cnil { display: none; }
   .aw-c[data-l] { margin-top: .3rem; } .aw-c[data-l]::before { content: attr(data-l); display: block; font-size: .66rem; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-soft); margin-bottom: .1rem; }
   .aw-empty .aw-nil { display: inline; font-size: .8rem; color: #a6adb7; }
   .aw-off .aw-offnote { display: block; }
 }
+/* The announcement form's Preview (2026-12-26): the back of the program with the unsaved item on it */
+.ya-prev { margin: .9rem 0 .2rem; border: 1px solid var(--line); border-radius: 10px; background: #eef0f3; padding: .55rem .6rem .6rem; }
+.ya-prev.hidden, .ya-prev-note.hidden, .ya-prev-box.hidden { display: none; }
+.ya-prev-h { font-size: .84rem; margin-bottom: .4rem; } .ya-prev-h span { color: var(--ink-soft); }
+.ya-prev-note { font-size: .86rem; color: var(--ink-soft); padding: .3rem .1rem; }
+.ya-prev-box { max-width: 4.25in; margin: 0 auto; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.12); }
+.ya-prev-box iframe { display: block; width: 100%; height: 420px; border: 0; background: #fff; }

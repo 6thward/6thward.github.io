@@ -3,11 +3,11 @@
 // before it (1–4, set on each activity; 2 unless changed), with no one having to retype it.
 //   activities/{id}  { org, title, date: "YYYY-MM-DD", time: "HH:MM" | "", place, note, weeks: 1–4, by, updatedMs }
 // Shown to anyone given the Activities page; the Sacrament page reads it for the program.
-import { db } from "./firebase-init.js?v=1798350899";
-import { ctx, can } from "./app.js?v=1798350899";
+import { db } from "./firebase-init.js?v=1798351296";
+import { ctx, can } from "./app.js?v=1798351296";
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, todayISO, comingSundayISO, cleanSessions } from "./ui.js?v=1798350899";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, setBannerCounter, BANNER_MAX } from "./program.js?v=1798350899";
+import { openModal, closeModal, toast, esc, fmtTime, todayISO, comingSundayISO, cleanSessions } from "./ui.js?v=1798351296";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, setBannerCounter, BANNER_MAX, setActivityDraftHook } from "./program.js?v=1798351296";
 
 const ORGS = ["Ward", "Relief Society", "Elders Quorum", "Young Women", "Young Men", "Primary", "Sunday School", "Stake"];
 const DEFAULT_WEEKS = 2; // most activities show about two weeks out (Jordan, 2026-12-20; was 3)
@@ -27,6 +27,14 @@ export const defaultWeeks = (org, feature) => (feature === "temple" || !org || o
 const weeksOf = (a) => (Number(a.weeks) >= 1 && Number(a.weeks) <= 26 ? Number(a.weeks) : defaultWeeks(a.org, a.feature)); // the form's "Start showing" date sets it
 const longDay = (iso) => dOf(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
 
+// The form's Preview (2026-12-26): an unsaved activity laid over the saved ones while the program is drawn.
+// draft = { id, rec } (rec null = leave that one out) or null. Only the program's own readers use cur().
+let draft = null;
+const cur = () => { if (!draft) return list;
+  const rest = list.filter((a) => a.id !== draft.id);
+  return (draft.rec ? [...rest, { ...draft.rec, id: draft.id }] : rest)
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.time || "").localeCompare(b.time || "") || a.title.localeCompare(b.title)); };
+setActivityDraftHook((d) => { draft = d; });
 export function watchActivities() {
   if (watching) return;
   watching = true;
@@ -40,7 +48,7 @@ export function watchActivities() {
 // For the Calendar (2026-12-20): activities and temple days show there too, straight from this list.
 const watchers = [];
 export const onActivitiesChange = (fn) => { watchers.push(fn); };
-export const allActivities = () => list.map((a) => ({ id: a.id, date: a.date, time: a.time || "", org: a.org || "", title: a.title, place: a.place || "", note: a.note || "", feature: a.feature || "", wardActivity: a.wardActivity === true, weeks: weeksOf(a), printsFrom: firstSunday(a),
+export const allActivities = () => cur().map((a) => ({ id: a.id, date: a.date, time: a.time || "", org: a.org || "", title: a.title, place: a.place || "", note: a.note || "", feature: a.feature || "", wardActivity: a.wardActivity === true, weeks: weeksOf(a), printsFrom: firstSunday(a),
   until: !sess(a).length && endOf(a) > a.date ? endOf(a) : "", end: endOf(a), occ: occurrencesOf(a), sessions: sess(a), bannerOn: bannerDays(a), youthBap: youthBapOf(a) })); // end = its last day (the same as date unless it repeats)
 // first Sunday whose program carries the activity: it prints on the last N Sundays up to the activity
 // (N = weeks; a Saturday activity set to 2 prints on the two Sundays before it)
@@ -60,7 +68,7 @@ const repeatNote = (a, next) => (!sess(a).length && endOf(a) > next ? `every ${d
 // what prints on one Sunday's program: activities from that Sunday on, whose window has opened
 export function programActivities(sundayISO) {
   // each activity at its next day on or after that Sunday (a repeating one moves along week by week), once its weeks have begun
-  return list.map((a) => ({ a, next: nextOn(a, sundayISO) })).filter(({ a, next }) => next && firstSunday(a) <= sundayISO)
+  return cur().map((a) => ({ a, next: nextOn(a, sundayISO) })).filter(({ a, next }) => next && firstSunday(a) <= sundayISO)
     .sort((x, y) => x.next.localeCompare(y.next) || (x.a.time || "").localeCompare(y.a.time || ""))
     .map(({ a, next }) => ({ date: next, time: a.time || "", org: a.org || "", title: a.title, place: a.place || "", note: [repeatNote(a, next), a.note || ""].filter(Boolean).join(" · "),
       feature: !FEATURES.some(([k]) => k === a.feature) ? "" : a.feature === "activity" && bannerDays(a).length && !bannerDays(a).includes(sundayISO) ? "" : a.feature, inWindow: true, // a banner only on its picked Sundays
@@ -71,7 +79,7 @@ export function programActivities(sundayISO) {
 }
 // the banner activities already set for one Sunday (their names), leaving one out — the form uses it to warn when a week is full
 export const bannersOn = (sundayISO, exceptId = "") => [
-  ...list.filter((a) => a.id !== exceptId && a.feature === "activity" && firstSunday(a) <= sundayISO && nextOn(a, sundayISO)
+  ...cur().filter((a) => a.id !== exceptId && a.feature === "activity" && firstSunday(a) <= sundayISO && nextOn(a, sundayISO)
     && (!bannerDays(a).length || bannerDays(a).includes(sundayISO))).map((a) => a.title),
   // plain announcements can be banners too (2026-12-21)
   ...orgAnnouncements().filter((a) => a.id !== exceptId && a.banner && a.from <= sundayISO && sundayISO <= a.to && (!a.bannerOn.length || a.bannerOn.includes(sundayISO))).map((a) => a.text)];
@@ -79,7 +87,7 @@ setBannerCounter(bannersOn);
 
 // every activity from that day on, whether or not its printing weeks have started (to pick one as a main announcement)
 export function comingActivities(fromISO) {
-  return list.filter((a) => endOf(a) >= fromISO).map((a) => ({ date: nextOn(a, fromISO), time: a.time || "", org: a.org || "", title: a.title, place: a.place || "", sessions: sess(a).filter((x) => x.date >= fromISO) }));
+  return cur().filter((a) => endOf(a) >= fromISO).map((a) => ({ date: nextOn(a, fromISO), time: a.time || "", org: a.org || "", title: a.title, place: a.place || "", sessions: sess(a).filter((x) => x.date >= fromISO) }));
 }
 
 export function initActivities() {

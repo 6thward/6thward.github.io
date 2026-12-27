@@ -2,19 +2,19 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1798350899";
-import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1798350899";
+import { db } from "./firebase-init.js?v=1798351296";
+import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1798351296";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1798350899";
-import { HYMNS } from "./hymns.js?v=1798350899";
-import { HYMN_VERSES } from "./hymn-verses.js?v=1798350899";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1798350899";
-import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1798350899";
-import { fmtPhone } from "./phone.js?v=1798350899";
-import { RISING_CSS, risingTable, risingView, risingFilter, risingCanvas, canvasJpeg, canvasPdf, shortName } from "./rising.js?v=1798350899";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, BANNER_MAX, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday, versesLabel } from "./program.js?v=1798350899";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1798351296";
+import { HYMNS } from "./hymns.js?v=1798351296";
+import { HYMN_VERSES } from "./hymn-verses.js?v=1798351296";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1798351296";
+import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1798351296";
+import { fmtPhone } from "./phone.js?v=1798351296";
+import { RISING_CSS, risingTable, risingView, risingFilter, risingCanvas, canvasJpeg, canvasPdf, shortName } from "./rising.js?v=1798351296";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, BANNER_MAX, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday, versesLabel, setProgramCtxProvider } from "./program.js?v=1798351296";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -2701,6 +2701,7 @@ function councilList() {
     .map((u) => ({ name: u.name || "", title: title(u), phone: fmtPhone(u.phone), prio: prio(u) }));
 }
 
+setProgramCtxProvider((date) => programCtx(date)); // the announcement form's Preview draws the program from this
 export function programCtx(date) {
   const labels = Object.fromEntries(Object.entries(KINDS).map(([k, v]) => [k, v.label]));
   // presiding defaults to the first name on the bishopric list (Bishop Christensen) when the plan leaves it blank
