@@ -6,13 +6,13 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1798353334";
+import { db } from "./firebase-init.js?v=1798381877";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1798353334";
-import { qrSvg } from "./qr.js?v=1798353334";
-import { versesLabel } from "./verses.js?v=1798353334";
+import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1798381877";
+import { qrSvg } from "./qr.js?v=1798381877";
+import { versesLabel } from "./verses.js?v=1798381877";
 export { versesLabel }; // sacrament.js takes it from here
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1798353334";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1798381877";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -147,6 +147,15 @@ export function openProgramDialog(ctx) {
   const pic = ctx.m?.logo || "";
   const mainNow = cleanMain(ctx.mainAnn), annAllowed = ctx.annAllowed || [];
   const reopen = () => openProgramDialog(ctx.refresh ? ctx.refresh() : ctx); // with whatever changed meanwhile
+  // The boxes on the back (2026-12-27): the banner(s) and the temple day, listed here so they can be seen and changed
+  // from this window. An activity that is the main item prints in that block instead, so it is not listed twice.
+  const mainActs = new Set(mainNow.filter((x) => x.kind === "act").map((x) => x.id));
+  const actsNow = (ctx.activities || []).filter((x) => !mainActs.has(x.id));
+  const whenOf = (x) => (x.sessions?.length ? sessionSpan(x.sessions, true) : dOf(x.date).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) + (x.time ? " · " + fmtTime(x.time) : ""));
+  const boxed = [...actsNow.filter((x) => x.feature === "activity").map((x) => ({ tag: "Banner", key: x.date, title: x.title, sub: [whenOf(x), x.place].filter(Boolean).join(" · "), act: x.id })),
+    ...(ctx.bannerAnn || []).map((x) => ({ tag: "Banner", key: x.to, title: x.title, sub: x.sub || "an announcement", ann: x.id }))].sort((x, y) => String(x.key).localeCompare(String(y.key))).slice(0, BANNER_MAX);
+  const templeNow = actsNow.find((x) => x.feature === "temple");
+  if (templeNow) boxed.push({ tag: "Temple day", title: templeNow.title || "Ward Temple Day", sub: [whenOf(templeNow), templeNow.place].filter(Boolean).join(" · "), act: templeNow.id });
   const backBox = (id, on, n, label, detail, none) => `<label class="pg-bday"><input type="checkbox" id="${id}" ${on !== false && n ? "checked" : ""} ${n ? "" : "disabled"}>
         <span>${label} <span class="row-sub">· ${n ? detail : none}</span></span></label>`;
   const th0 = cleanThought(ctx.m?.thought), thCan = !!ctx.m && ctx.canEdit !== false;
@@ -164,6 +173,11 @@ export function openProgramDialog(ctx) {
         <div class="pg-main-h"><b>Main announcement</b> <span class="row-sub">· ${mainNow.length ? `${mainNow.length} on this program` : "none on this program"}</span></div>
         ${mainNow.map((a) => `<div class="pg-main-on"><span class="pg-main-tag">Main</span><div class="pg-main-x"><b>${esc(a.title)}</b><div class="row-sub">${a.note ? esc(a.note) + " · " : ""}${mainWhere(a)}${a.to > ctx.date ? ` · through ${esc(mdShort(a.to))}` : ""}</div></div>${a.kind === "act" || (a.tagged && !annAllowed.length) ? "" : `<button class="btn btn-sm" type="button" data-main-edit="${esc(a.id)}" data-tagged="${a.tagged ? 1 : ""}">Change…</button>`}</div>`).join("")}
         ${annAllowed.length ? `<button class="btn btn-sm" id="pg-main-add" type="button">+ Add Announcement</button> <span class="row-sub">To pick the main one for a Sunday, click its square under that Sunday on the Announcements page.</span>` : ""}
+      </div>
+      <div class="pg-main">
+        <div class="pg-main-h"><b>Banner and temple day</b> <span class="row-sub">· ${boxed.length ? `${boxed.length} boxed on the back` : "none on this program"}</span></div>
+        ${boxed.map((x) => `<div class="pg-main-on"><span class="pg-main-tag">${x.tag}</span><div class="pg-main-x"><b>${esc(x.title)}</b><div class="row-sub">${esc(x.sub)}</div></div>${annAllowed.length && (x.act ? ctx.actById : x.ann) ? `<button class="btn btn-sm" type="button" ${x.act ? `data-box-act="${esc(x.act)}"` : `data-box-ann="${esc(x.ann)}"`}>Change…</button>` : ""}</div>`).join("")}
+        ${boxed.length ? "" : `<span class="row-sub">To box something on the back, open it on the Announcements page and tick “Feature as banner on the program”.</span>`}
       </div>
       <label class="field pg-foot"><span><b>Add a message to the bottom of the front of the program</b> <span class="row-sub">· optional · prints every week until you clear it</span></span><input id="pg-o-footer" value="${esc(o.footer || "")}" placeholder="e.g. Please silence phones · Nursery is in room 12"></label>
       <label class="pg-bday"><input type="checkbox" id="pg-o-qr" ${o.hymnQr !== false ? "checked" : ""}>
@@ -201,6 +215,8 @@ export function openProgramDialog(ctx) {
   }));
   const mainSources = { ann: [...(ctx.wardAnn || []), ...annLines(ctx.m)], acts: ctx.comingActivities || ctx.activities || [] }; // what is already in the system, to pick from
   el.querySelector("#pg-main-add")?.addEventListener("click", () => youthAnnDialog(ctx.date, "", annAllowed, ANN_WARD, reopen));
+  el.querySelectorAll("[data-box-act]").forEach((b) => b.addEventListener("click", () => { const a = ctx.actById?.(b.dataset.boxAct); if (a) youthAnnDialog(ctx.date, "", annAllowed, "", reopen, false, a); }));
+  el.querySelectorAll("[data-box-ann]").forEach((b) => b.addEventListener("click", () => youthAnnDialog(ctx.date, b.dataset.boxAnn, annAllowed, "", reopen)));
   el.querySelectorAll("[data-main-edit]").forEach((b) => b.addEventListener("click", () => (b.dataset.tagged
     ? youthAnnDialog(ctx.date, b.dataset.mainEdit, annAllowed, "", reopen)
     : mainAnnDialog(ctx.date, reopen, b.dataset.mainEdit, mainSources)))); // one still kept the old way
@@ -445,7 +461,7 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
             <div class="ya-wide2 ya-more" id="ya-more"></div>
             <button type="button" class="ya-more-add ya-wide2" id="ya-more-add">+ Add another day or time</button>
             <label class="field ya-wide2"><span>Place (optional)</span><input id="ya-place" value="${esc(act?.place || "")}" autocomplete="off"></label>
-            <label class="ma-check ya-wide2 hidden" id="ya-wardact-row"><input type="checkbox" id="ya-wardact" ${act?.wardActivity || preset?.wardActivity ? "checked" : ""}> <span>Ward activity — list it in the Year view</span></label>
+            <label class="ma-check ya-wide2 hidden" id="ya-wardact-row"><input type="checkbox" id="ya-wardact" ${act?.wardActivity || preset?.wardActivity ? "checked" : ""}> <span>Ward activity — list it in the Year view, and label its banner “Ward Activity”</span></label>
             <label class="ma-check ya-wide2" id="ya-repeat-row"><input type="checkbox" id="ya-repeat" ${act?.until ? "checked" : ""}> <span>It repeats every week</span></label>
             <label class="field ya-wide2${act?.until ? "" : " hidden"}" id="ya-until-row"><span>Through — its last day</span><input id="ya-until" type="date" value="${esc(act && !rerun && act.until ? act.until : "")}"></label>
             ${canMain ? `<input type="hidden" id="ya-feature" value="${esc(act?.feature || "")}">
@@ -1013,9 +1029,12 @@ function backPage({ ann, acts, weeks, council, mainBar = "", youth = [], annBann
   const banners = [...actBanners.map((a) => ({ ...a, bkey: a.date, src: a })), ...annBanners.map((b) => ({ ann: true, org: b.org, title: b.title, note: b.sub || "", place: "", bkey: b.to }))]
     .sort((x, y) => x.bkey.localeCompare(y.bkey)).slice(0, BANNER_MAX), banner = banners[0], temple = acts.find((a) => a.feature === "temple");
   const whenShort = (a) => (a.sessions?.length ? sessionSpan(a.sessions, true) : dOf(a.date).toLocaleDateString("en-US", { weekday: "short", month: "long", day: "numeric" }) + (a.time ? " · " + fmtTime(a.time) : ""));
-  const kicker = (a) => (a.org && a.org !== "Ward" ? a.org : a.ann ? "Announcement" : "Ward Activity");
-  const bigBan = (a) => `<div class="bk-ban"><div class="bk-ban-k">${esc(kicker(a))}</div><div class="bk-ban-t">${esc(a.title)}</div>${a.ann ? "" : a.sessions?.length > 1 ? `<div class="bk-ban-w">${esc(sessionSpan(a.sessions, true))}</div><div class="bk-ban-ss">${sessLines(a.sessions, "div", "bk-ban-s")}</div>` : `<div class="bk-ban-w">${esc(when(a))}</div>`}${a.place || a.note ? `<div class="bk-ban-n">${esc([a.place, a.note].filter(Boolean).join(" · "))}</div>` : ""}</div>`;
-  const square = (a, extra) => `<div class="bk-ban"><div class="bk-ban-k">${esc(kicker(a))}</div><div class="bk-ban-t">${esc(a.title)}</div>${a.ann ? "" : `<div class="bk-ban-w">${esc(whenShort(a))}</div>`}${extra && (a.place || (a.ann && a.note)) ? `<div class="bk-ban-n">${esc(a.place || a.note)}</div>` : ""}</div>`;
+  // the small line over a banner's title: the organization's name; "Ward Activity" only when the item is ticked as a
+  // ward activity (Jordan, 2026-12-27: his stake conference banner said "Ward Activity"); otherwise no line at all
+  const kicker = (a) => (a.org && a.org !== "Ward" ? a.org : a.ann ? "Announcement" : a.wardActivity ? "Ward Activity" : "");
+  const kick = (a) => (kicker(a) ? `<div class="bk-ban-k">${esc(kicker(a))}</div>` : "");
+  const bigBan = (a) => `<div class="bk-ban">${kick(a)}<div class="bk-ban-t">${esc(a.title)}</div>${a.ann ? "" : a.sessions?.length > 1 ? `<div class="bk-ban-w">${esc(sessionSpan(a.sessions, true))}</div><div class="bk-ban-ss">${sessLines(a.sessions, "div", "bk-ban-s")}</div>` : `<div class="bk-ban-w">${esc(when(a))}</div>`}${a.place || a.note ? `<div class="bk-ban-n">${esc([a.place, a.note].filter(Boolean).join(" · "))}</div>` : ""}</div>`;
+  const square = (a, extra) => `<div class="bk-ban">${kick(a)}<div class="bk-ban-t">${esc(a.title)}</div>${a.ann ? "" : `<div class="bk-ban-w">${esc(whenShort(a))}</div>`}${extra && (a.place || (a.ann && a.note)) ? `<div class="bk-ban-n">${esc(a.place || a.note)}</div>` : ""}</div>`;
   const bannerHtml = banners.length === 1 ? bigBan(banner) : banners.length === 2 ? `<div class="bk-ban2">${banners.map((a) => square(a, true)).join("")}</div>`
     : banners.length === 3 ? `${bigBan(banner)}<div class="bk-ban2">${banners.slice(1).map((a) => square(a, false)).join("")}</div>` : "";
   // Something shown in a banner or in the temple box is not printed again under On the Calendar (Jordan, 2026-12-26: his
