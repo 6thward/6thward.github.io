@@ -2,18 +2,19 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1798342621";
-import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1798342621";
+import { db } from "./firebase-init.js?v=1798348449";
+import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1798348449";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1798342621";
-import { HYMNS } from "./hymns.js?v=1798342621";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1798342621";
-import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1798342621";
-import { fmtPhone } from "./phone.js?v=1798342621";
-import { RISING_CSS, risingTable, risingView, risingFilter, risingCanvas, canvasJpeg, canvasPdf, shortName } from "./rising.js?v=1798342621";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, BANNER_MAX, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday, versesLabel } from "./program.js?v=1798342621";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1798348449";
+import { HYMNS } from "./hymns.js?v=1798348449";
+import { HYMN_VERSES } from "./hymn-verses.js?v=1798348449";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1798348449";
+import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1798348449";
+import { fmtPhone } from "./phone.js?v=1798348449";
+import { RISING_CSS, risingTable, risingView, risingFilter, risingCanvas, canvasJpeg, canvasPdf, shortName } from "./rising.js?v=1798348449";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, BANNER_MAX, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday, versesLabel } from "./program.js?v=1798348449";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -99,6 +100,40 @@ function setHymn(it, num, title, verses, hadVerses) {
   it.num = num; it.title = title;
   if (verses !== undefined) it.verses = (!num && !title) || (changed && verses === (hadVerses || "")) ? "" : verses;
   else if (changed) it.verses = "";
+}
+// The verse picker (2026-12-26): under a Verses box, one button for each verse the chosen hymn has, plus "All N"
+// (HYMN_VERSES: counted from the Church's online hymnbook). A hymn with no count on file gets 1–6.
+// A scope ([data-vs-scope]) holds the hymn field (.hymn-combo or .f-num), the Verses box (.vs-input) and the buttons (.vs-pick).
+const verseCount = (num) => HYMN_VERSES[String(num || "").trim()] || 0;
+const hasAll = (set, n) => n > 0 && Array.from({ length: n }, (_, i) => i + 1).every((k) => set.has(k));
+function verseSet(value, n) { // the verses a typed value means, as a set of numbers ("all" = every one)
+  const s = String(value || "").trim().replace(/^(verses?|vss?|vs|v)\.?\s*/i, ""), set = new Set();
+  if (/^all\b/i.test(s)) { for (let k = 1; k <= (n || Number((s.match(/\d+/) || [])[0]) || 0); k++) set.add(k); return set; }
+  s.replace(/\s*[-–]\s*/g, "-").split(/[^\d-]+/).filter(Boolean).forEach((p) => { const [a, b] = p.split("-").map(Number);
+    if (a && b && b >= a) { for (let k = a; k <= b && k < 40; k++) set.add(k); } else if (a) set.add(a); });
+  return set;
+}
+function vsPickHtml(num, value) {
+  if (!String(num || "").trim()) return "";
+  const n = verseCount(num), count = n || 6, sel = verseSet(value, n), all = hasAll(sel, n);
+  if (n === 1) return ""; // a one-verse hymn: nothing to choose
+  return (n ? `<button type="button" class="vs-chip vs-all${all ? " on" : ""}" data-vs="all" title="Print “All ${n} verses”">All ${n}</button>` : "")
+    + Array.from({ length: count }, (_, i) => `<button type="button" class="vs-chip${sel.has(i + 1) ? " on" : ""}" data-vs="${i + 1}">${i + 1}</button>`).join("");
+}
+function wireVerses(root) {
+  const numOf = (sc) => { const c = sc.querySelector(".hymn-combo"); return c ? parseHymnCombo(c.value).num : (sc.querySelector(".f-num")?.value || "").trim(); };
+  const redraw = (sc) => { const p = sc.querySelector(".vs-pick"), inp = sc.querySelector(".vs-input"); if (p && inp) p.innerHTML = vsPickHtml(numOf(sc), inp.value); };
+  root.addEventListener("mousedown", (e) => { if (e.target.closest?.(".vs-chip")) e.preventDefault(); }); // keep the typing box in focus
+  root.addEventListener("click", (e) => { const chip = e.target.closest?.(".vs-chip"); if (!chip) return;
+    e.preventDefault(); const sc = chip.closest("[data-vs-scope]"), inp = sc?.querySelector(".vs-input"); if (!inp) return;
+    const n = verseCount(numOf(sc)), set = verseSet(inp.value, n);
+    if (chip.dataset.vs === "all") inp.value = hasAll(set, n) ? "" : `all ${n}`;
+    else { const k = Number(chip.dataset.vs); if (set.has(k)) set.delete(k); else set.add(k);
+      const list = [...set].filter((v) => !n || v <= n).sort((a, b) => a - b); // a verse the hymn doesn't have drops out
+      inp.value = n && list.length === n ? `all ${n}` : list.join(", "); }
+    redraw(sc); });
+  const later = (e) => { const sc = e.target.closest?.("[data-vs-scope]"); if (sc && e.target.matches?.(".hymn-combo, .f-num, .f-title, .vs-input")) setTimeout(() => redraw(sc), 0); };
+  root.addEventListener("input", later); root.addEventListener("change", later);
 }
 function hymnCombo(num, title) {
   const n = String(num || "").trim(), t = String(title || "").trim();
@@ -1724,7 +1759,9 @@ function renderCards(wrap) {
         const sac = k === "sacramentHymn";
         line.innerHTML = `${tagHtml}
           <input class="hymn-combo st-in-title" list="${sac ? "dl-sac-hymn-all" : "dl-hymn-all"}" placeholder="Number or title…" autocomplete="off" value="${esc(hymnCombo(it?.num, it?.title))}">
-          <input class="st-in-title st-in-vs" placeholder="Verses" title="Which verses to sing, if not all — like 1, 2, 5. Prints on the program." autocomplete="off" value="${esc(it?.verses || "")}">`;
+          <input class="st-in-title st-in-vs vs-input" placeholder="Verses" title="Which verses to sing, if not all — like 1, 2, 5. Prints on the program." autocomplete="off" value="${esc(it?.verses || "")}">
+          <span class="vs-pick">${vsPickHtml(it?.num, it?.verses)}</span>`;
+        line.setAttribute("data-vs-scope", ""); wireVerses(line);
         const comboIn = line.querySelector(".hymn-combo"), vsIn = line.querySelector(".st-in-vs");
         comboIn.focus(); comboIn.select();
         wireInline(line, [comboIn, vsIn], () => patchMeeting(date, (mm) => {
@@ -1978,11 +2015,11 @@ function quickEdit(date, q) {
     });
     html = `<h3>Hymns ${dateLabel}</h3>
       ${hymnRows.map((h, i) => `
-        <div class="qe-hymn-row"><label class="field">${KINDS[h.kind].label}
+        <div class="qe-hymn-row" data-vs-scope><label class="field">${KINDS[h.kind].label}
           <input id="qe-hymn-${i}" class="hymn-combo" list="${h.kind === "sacramentHymn" ? "dl-sac-hymn-all" : "dl-hymn-all"}" placeholder="Type a number or a title…" autocomplete="off" style="width:100%" value="${esc(hymnCombo(h.num, h.title))}">
         </label><label class="field qe-hymn-vs">Verses
-          <input id="qe-hymn-vs-${i}" placeholder="all" autocomplete="off" title="Which verses to sing, if not all — like 1, 2, 5. Prints on the program." value="${esc(h.verses)}">
-        </label></div>`).join("")}
+          <input id="qe-hymn-vs-${i}" class="vs-input" placeholder="all" autocomplete="off" title="Which verses to sing, if not all — like 1, 2, 5. Prints on the program." value="${esc(h.verses)}">
+        </label><div class="vs-pick">${vsPickHtml(h.num, h.verses)}</div></div>`).join("")}
       ${hymnDatalists()}`;
     onSave = (el) => {
       const vals = hymnRows.map((h, i) => ({ kind: h.kind, o: h.o, had: h.verses, verses: el.querySelector(`#qe-hymn-vs-${i}`).value.trim(), ...parseHymnCombo(el.querySelector(`#qe-hymn-${i}`).value) }));
@@ -2293,6 +2330,7 @@ function quickEdit(date, q) {
         <button class="btn btn-primary" id="qe-save">Save</button>
       </div>
     </div>`);
+  wireVerses(el); // verse buttons under each hymn's Verses box
   // Music Meeting: hymn boxes (number ⇄ name fill each other; a musical number has no number box)
   el.querySelectorAll(".qe-song").forEach((r) => wireSongFields(r, "sg"));
   el.querySelectorAll(".spk-row").forEach((r) => wireSongFields(r, "spk-song"));
@@ -3727,6 +3765,7 @@ function editMeeting(date) {
     }
   });
 
+  wireVerses(el); // verse buttons on each hymn card
   // hymn number <-> title autofill inside agenda item cards (delegated: items re-render)
   el.addEventListener("change", (e) => {
     const card = e.target.closest?.(".item-card");
@@ -3832,9 +3871,10 @@ function itemCard(it, i) {
   const label = KINDS[it.kind]?.label || it.kind;
   let body = "";
   if (HYMN_KINDS.includes(it.kind)) {
-    body = `<input class="f-num" list="${it.kind === "sacramentHymn" ? "dl-sac-hymn-nums" : "dl-hymn-nums"}" placeholder="#" inputmode="numeric" autocomplete="off" style="width:4rem" value="${esc(it.num || "")}">
+    body = `<input class="f-num" list="${it.kind === "sacramentHymn" ? "dl-sac-hymn-nums" : "dl-hymn-nums"}" placeholder="#" inputmode="numeric" autocomplete="off" style="width:4.8rem" value="${esc(it.num || "")}">
             <input class="f-title" list="${it.kind === "sacramentHymn" ? "dl-sac-hymn-titles" : "dl-hymn-titles"}" placeholder="Hymn title" autocomplete="off" style="flex:1" value="${esc(it.title || "")}">
-            <input class="f-verses" placeholder="Verses" title="Which verses to sing, if not all — like 1, 2, 5. Prints on the program." autocomplete="off" style="width:6.5rem" data-had="${esc(it.verses || "")}" value="${esc(it.verses || "")}">`;
+            <input class="f-verses vs-input" placeholder="Verses" title="Which verses to sing, if not all — like 1, 2, 5. Prints on the program." autocomplete="off" style="width:6.5rem" data-had="${esc(it.verses || "")}" value="${esc(it.verses || "")}">
+            <div class="vs-pick">${vsPickHtml(it.num, it.verses)}</div>`;
   } else if (SPEAKER_KINDS.includes(it.kind)) {
     body = `<input class="f-name" placeholder="Name" style="flex:1" value="${esc(it.name || "")}">
             ${SONG_TYPE(draft?.type) ? songFields(it, "f-song", draft.type) : `<input class="f-topic" placeholder="Topic (optional)" style="flex:1" value="${esc(it.topic || "")}">`}`;
@@ -3893,7 +3933,7 @@ function itemCard(it, i) {
     body = `<input class="f-text" placeholder="Details (optional)" style="flex:1" value="${esc(it.text || "")}">`;
   }
   return `
-    <div class="item-card" data-idx="${i}" data-kind="${it.kind}">
+    <div class="item-card" data-idx="${i}" data-kind="${it.kind}"${HYMN_KINDS.includes(it.kind) ? " data-vs-scope" : ""}>
       <div class="item-head">
         <span class="drag-handle" title="Drag to reorder">≡</span>
         <span class="item-label">${esc(label)}</span>
