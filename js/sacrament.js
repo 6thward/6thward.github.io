@@ -2,18 +2,18 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1798342331";
-import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1798342331";
+import { db } from "./firebase-init.js?v=1798342621";
+import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1798342621";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1798342331";
-import { HYMNS } from "./hymns.js?v=1798342331";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1798342331";
-import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1798342331";
-import { fmtPhone } from "./phone.js?v=1798342331";
-import { RISING_CSS, risingTable, risingView, risingFilter, risingCanvas, canvasJpeg, canvasPdf, shortName } from "./rising.js?v=1798342331";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, BANNER_MAX, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday } from "./program.js?v=1798342331";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1798342621";
+import { HYMNS } from "./hymns.js?v=1798342621";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1798342621";
+import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1798342621";
+import { fmtPhone } from "./phone.js?v=1798342621";
+import { RISING_CSS, risingTable, risingView, risingFilter, risingCanvas, canvasJpeg, canvasPdf, shortName } from "./rising.js?v=1798342621";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, BANNER_MAX, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday, versesLabel } from "./program.js?v=1798342621";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -91,6 +91,15 @@ function hymnDatalists() {
        + combo(cat, "dl-hymn-all") + combo(sac, "dl-sac-hymn-all");
 }
 // "#34 — O Ye Mountains High" ⇄ { num, title }
+// Verses (2026-12-26): it.verses on a hymn item, typed loosely; printed by the program (versesLabel in program.js).
+const versesShort = (v) => versesLabel(v).replace(/^Verses? /, "vs. ");
+// Saving a hymn: a different hymn with the same old verses typed = verses left over from the last hymn → drop them.
+function setHymn(it, num, title, verses, hadVerses) {
+  const changed = String(num || "") !== String(it.num || "") || (!num && String(title || "") !== String(it.title || ""));
+  it.num = num; it.title = title;
+  if (verses !== undefined) it.verses = (!num && !title) || (changed && verses === (hadVerses || "")) ? "" : verses;
+  else if (changed) it.verses = "";
+}
 function hymnCombo(num, title) {
   const n = String(num || "").trim(), t = String(title || "").trim();
   return n && t ? `#${n} — ${t}` : n ? `#${n}` : t;
@@ -632,7 +641,7 @@ function agendaText(m, date) {
     if (k === "announcements") { const t = (it.text || "").trim(); if (t) L.push("Announcements:", ...t.split("\n").filter(Boolean).map((x) => "  • " + x.trim())); return; }
     if (k === "sacrament" || k === "blessing") { L.push("— Administration of the Sacrament —"); return; }
     if (k === "testimonies") { L.push("— Bearing of Testimonies —"); return; }
-    if (HYMN_KINDS.includes(k)) { L.push(`${label}: ${[it.num ? "#" + it.num : "", it.title].filter(Boolean).join(" ") || "—"}`); return; }
+    if (HYMN_KINDS.includes(k)) { L.push(`${label}: ${[it.num ? "#" + it.num : "", it.title].filter(Boolean).join(" ") || "—"}${it.verses ? ` (${versesLabel(it.verses).toLowerCase()})` : ""}`); return; }
     if (SPEAKER_KINDS.includes(k)) {
       if (SONG_TYPE(m.type)) { // a program meeting: a talk (with its topic) or the slot's hymn
         if (it.none || (!it.name && !hasSong(it, m.type))) return;
@@ -1106,9 +1115,9 @@ function statusChips(m, date) {
     ]),
     groupChip("Hymns", { t: "h" }, hymnItems.map((h) => ({
       tag: HYMN_TAGS[h.kind] || KINDS[h.kind]?.label || h.kind,
-      name: [h.num ? "#" + h.num : "", h.title].filter(Boolean).join(" | "),
-      // number · bar · title: the bar spans a wrapped title and the number sits centred beside it (2026-10-11)
-      nameHtml: h.num && h.title ? `<span class="hymn-num">#${esc(h.num)}</span><span class="hymn-bar"></span><span class="hymn-title">${esc(h.title)}</span>` : "",
+      name: [h.num ? "#" + h.num : "", h.title].filter(Boolean).join(" | ") + (h.verses && (h.num || h.title) ? ` · ${versesShort(h.verses)}` : ""),
+      // number · bar · title: the bar spans a wrapped title and the number sits centred beside it (2026-10-11); verses under the title (2026-12-26)
+      nameHtml: h.num && h.title ? `<span class="hymn-num">#${esc(h.num)}</span><span class="hymn-bar"></span><span class="hymn-title">${esc(h.title)}${h.verses ? `<span class="hymn-vs">${esc(versesShort(h.verses))}</span>` : ""}</span>` : "",
       confirmed: !!(h.num || h.title),
       light: true, // hymn titles stay unbolded so more of the name fits
       inlineEdit: { t: "hymn", k: h.kind, o: 0 },
@@ -1714,14 +1723,15 @@ function renderCards(wrap) {
       if (ed.t === "hymn") {
         const sac = k === "sacramentHymn";
         line.innerHTML = `${tagHtml}
-          <input class="hymn-combo st-in-title" list="${sac ? "dl-sac-hymn-all" : "dl-hymn-all"}" placeholder="Number or title…" autocomplete="off" value="${esc(hymnCombo(it?.num, it?.title))}">`;
-        const comboIn = line.querySelector(".hymn-combo");
+          <input class="hymn-combo st-in-title" list="${sac ? "dl-sac-hymn-all" : "dl-hymn-all"}" placeholder="Number or title…" autocomplete="off" value="${esc(hymnCombo(it?.num, it?.title))}">
+          <input class="st-in-title st-in-vs" placeholder="Verses" title="Which verses to sing, if not all — like 1, 2, 5. Prints on the program." autocomplete="off" value="${esc(it?.verses || "")}">`;
+        const comboIn = line.querySelector(".hymn-combo"), vsIn = line.querySelector(".st-in-vs");
         comboIn.focus(); comboIn.select();
-        wireInline(line, [comboIn], () => patchMeeting(date, (mm) => {
+        wireInline(line, [comboIn, vsIn], () => patchMeeting(date, (mm) => {
           let t = nthItem(mm.items, k, o);
           if (!t) { t = blankItem(k, 3); insertCanonical(mm.items, t); }
           const v = parseHymnCombo(comboIn.value);
-          t.num = v.num; t.title = v.title;
+          setHymn(t, v.num, v.title, vsIn.value.trim(), it?.verses);
           warnIfBlocked(v.num);
         }));
       } else {
@@ -1964,21 +1974,23 @@ function quickEdit(date, q) {
       if (!HYMN_KINDS.includes(it.kind) || it.kind === "intermediateHymn") return;
       const o = occ[it.kind] ?? 0;
       occ[it.kind] = o + 1;
-      hymnRows.push({ kind: it.kind, o, num: it.num || "", title: it.title || "" });
+      hymnRows.push({ kind: it.kind, o, num: it.num || "", title: it.title || "", verses: it.verses || "" });
     });
     html = `<h3>Hymns ${dateLabel}</h3>
       ${hymnRows.map((h, i) => `
-        <label class="field" style="margin-bottom:.6rem">${KINDS[h.kind].label}
+        <div class="qe-hymn-row"><label class="field">${KINDS[h.kind].label}
           <input id="qe-hymn-${i}" class="hymn-combo" list="${h.kind === "sacramentHymn" ? "dl-sac-hymn-all" : "dl-hymn-all"}" placeholder="Type a number or a title…" autocomplete="off" style="width:100%" value="${esc(hymnCombo(h.num, h.title))}">
-        </label>`).join("")}
+        </label><label class="field qe-hymn-vs">Verses
+          <input id="qe-hymn-vs-${i}" placeholder="all" autocomplete="off" title="Which verses to sing, if not all — like 1, 2, 5. Prints on the program." value="${esc(h.verses)}">
+        </label></div>`).join("")}
       ${hymnDatalists()}`;
     onSave = (el) => {
-      const vals = hymnRows.map((h, i) => ({ kind: h.kind, o: h.o, ...parseHymnCombo(el.querySelector(`#qe-hymn-${i}`).value) }));
+      const vals = hymnRows.map((h, i) => ({ kind: h.kind, o: h.o, had: h.verses, verses: el.querySelector(`#qe-hymn-vs-${i}`).value.trim(), ...parseHymnCombo(el.querySelector(`#qe-hymn-${i}`).value) }));
       return (m) => {
         vals.forEach((v) => {
           let it = nthItem(m.items, v.kind, v.o);
           if (!it) { it = blankItem(v.kind, 3); insertCanonical(m.items, it); }
-          it.num = v.num; it.title = v.title;
+          setHymn(it, v.num, v.title, v.verses, v.had);
         });
       };
     };
@@ -2823,7 +2835,7 @@ function renderAgendaView(m, canEdit = false) {
     let val = "";
     let extraBelow = ""; // full-width content box rendered under the row
     if (HYMN_KINDS.includes(it.kind)) {
-      val = esc([it.num ? "#" + it.num : "", it.title].filter(Boolean).join(" "));
+      val = esc([it.num ? "#" + it.num : "", it.title].filter(Boolean).join(" ")) + (it.verses && (it.num || it.title) ? ` <span class="row-sub">· ${esc(versesShort(it.verses))}</span>` : "");
     } else if (SPEAKER_KINDS.includes(it.kind)) {
       val = it.none ? `<span class="row-sub">none this week</span>`
         : SONG_TYPE(m.type) ? esc(it.name || "") + (hasSong(it, m.type) ? `${it.name ? " " : ""}<span class="row-sub">· ${esc(songText(it, m.type))}</span>` : slotKind(it, m.type) === "talk" && it.topic ? esc(" — " + it.topic) : "")
@@ -3547,6 +3559,7 @@ function commitCell(el) {
     } else if (cell === "hymnNum") {
       const it = ensureHymn(kind);
       if (!it) return;
+      if (String(v) !== String(it.num || "")) it.verses = ""; // a different hymn: its verses go
       it.num = v;
       const t = hymnTitleForNum(it.num);
       if (t) it.title = t; // catalog match fills the title automatically
@@ -3554,6 +3567,7 @@ function commitCell(el) {
     } else if (cell === "hymnTitle") {
       const it = ensureHymn(kind);
       if (!it) return;
+      if (String(v) !== String(it.title || "")) it.verses = "";
       it.title = v;
       const n = hymnNumForTitle(it.title);
       if (n) it.num = n;
@@ -3717,6 +3731,8 @@ function editMeeting(date) {
   el.addEventListener("change", (e) => {
     const card = e.target.closest?.(".item-card");
     if (!card || !HYMN_KINDS.includes(card.dataset.kind)) return;
+    const vs = card.querySelector(".f-verses"); // a different hymn: verses left from the last one are dropped unless retyped
+    if (vs && (e.target.classList.contains("f-num") || e.target.classList.contains("f-title")) && vs.value.trim() === (vs.dataset.had || "")) { vs.value = ""; vs.dataset.had = ""; }
     if (e.target.classList.contains("f-num")) {
       const t = hymnTitleForNum(e.target.value);
       if (t) card.querySelector(".f-title").value = t;
@@ -3817,7 +3833,8 @@ function itemCard(it, i) {
   let body = "";
   if (HYMN_KINDS.includes(it.kind)) {
     body = `<input class="f-num" list="${it.kind === "sacramentHymn" ? "dl-sac-hymn-nums" : "dl-hymn-nums"}" placeholder="#" inputmode="numeric" autocomplete="off" style="width:4rem" value="${esc(it.num || "")}">
-            <input class="f-title" list="${it.kind === "sacramentHymn" ? "dl-sac-hymn-titles" : "dl-hymn-titles"}" placeholder="Hymn title" autocomplete="off" style="flex:1" value="${esc(it.title || "")}">`;
+            <input class="f-title" list="${it.kind === "sacramentHymn" ? "dl-sac-hymn-titles" : "dl-hymn-titles"}" placeholder="Hymn title" autocomplete="off" style="flex:1" value="${esc(it.title || "")}">
+            <input class="f-verses" placeholder="Verses" title="Which verses to sing, if not all — like 1, 2, 5. Prints on the program." autocomplete="off" style="width:6.5rem" data-had="${esc(it.verses || "")}" value="${esc(it.verses || "")}">`;
   } else if (SPEAKER_KINDS.includes(it.kind)) {
     body = `<input class="f-name" placeholder="Name" style="flex:1" value="${esc(it.name || "")}">
             ${SONG_TYPE(draft?.type) ? songFields(it, "f-song", draft.type) : `<input class="f-topic" placeholder="Topic (optional)" style="flex:1" value="${esc(it.topic || "")}">`}`;
@@ -3896,7 +3913,7 @@ function syncDraft(el) {
     if (!it) return;
     const v = (cls) => card.querySelector("." + cls)?.value.trim() ?? "";
     it.time = Number(card.querySelector(".f-time")?.value) || 0;
-    if (HYMN_KINDS.includes(it.kind)) { it.num = v("f-num"); it.title = v("f-title"); }
+    if (HYMN_KINDS.includes(it.kind)) { it.num = v("f-num"); it.title = v("f-title"); if (card.querySelector(".f-verses")) it.verses = it.num || it.title ? v("f-verses") : ""; }
     else if (SPEAKER_KINDS.includes(it.kind)) { it.name = v("f-name"); if (card.querySelector(".f-topic")) it.topic = v("f-topic"); applySong(it, readSongFields(card, "f-song")); }
     else if (PRAYER_KINDS.includes(it.kind)) { it.name = v("f-name"); it.org = card.querySelector(".f-org")?.value || ""; }
     else if (it.kind === "musical") { it.who = v("f-who"); it.hymn = v("f-hymn"); it.accompanist = v("f-acc"); }

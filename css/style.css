@@ -3543,3 +3543,8 @@ button.src-yn { cursor: pointer; } button.src-yn:hover { border-color: currentCo
 .rg-body .rg tbody th .k { font-size: .72rem; } .rg-body .rg td.off { font-size: .8rem; } .rg-body .rg .key { font-size: .8rem; justify-content: flex-end; }
 @media (max-width: 640px) { .rg-modal .view-toggle .chip { white-space: nowrap; padding: .28rem .42rem; font-size: .77rem; } .rg-bar .row-sub { margin-left: 0; flex-basis: 100%; }
   .rg-body { max-height: 62vh; } .rg-body .rg-cards .key { justify-content: flex-start; } .rg-head h3 { font-size: 1.02rem; } }
+/* Hymn verses (2026-12-26): a small Verses box beside each hymn; "vs. 1, 2 & 5" under the title on the card */
+.st-line .st-in-vs { flex: 0 0 4.6rem; width: 4.6rem; min-width: 0; }
+.st-li-hymn .hymn-vs { display: block; font-size: .78em; opacity: .8; font-style: italic; }
+.qe-hymn-row { display: flex; gap: .5rem; align-items: flex-end; margin-bottom: .6rem; } .qe-hymn-row > .field:first-child { flex: 1 1 auto; min-width: 0; }
+.qe-hymn-row .qe-hymn-vs { flex: 0 0 6.5rem; } .qe-hymn-row .qe-hymn-vs input { width: 100%; }

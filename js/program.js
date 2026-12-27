@@ -6,10 +6,10 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1798342331";
+import { db } from "./firebase-init.js?v=1798342621";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1798342331";
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1798342331";
+import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1798342621";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1798342621";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -777,7 +777,7 @@ export function publicSnapshot(m, ctx) {
   const items = (m.items || []).filter((it) => PUBLIC_KINDS.has(it.kind)).map((it) => {
     const k = it.kind;
     const out = { kind: k };
-    if (["openingHymn", "sacramentHymn", "intermediateHymn", "closingHymn"].includes(k)) { out.num = it.num || ""; out.title = it.title || ""; }
+    if (["openingHymn", "sacramentHymn", "intermediateHymn", "closingHymn"].includes(k)) { out.num = it.num || ""; out.title = it.title || ""; if (it.verses) out.verses = it.verses; }
     else if (["primarySpeaker", "youthSpeaker", "speaker"].includes(k)) {
       out.name = it.name || ""; out.none = !!it.none;
       if (SONG_TYPES.has(m.type)) { // a program meeting: the slot's hymn or musical number, and Speaker / Testimony
@@ -813,6 +813,20 @@ export function newShareToken() {
 }
 export async function publishProgram(token, m, ctx) {
   await setDoc(doc(db, "public", token), publicSnapshot(m, ctx));
+}
+
+// Which verses of a hymn to sing (2026-12-26): typed loosely ("1,2,3,5", "1 and 4", "1-3", "all 5") and printed tidily.
+// Nothing typed = nothing printed. Anything that isn't numbers prints as typed.
+export function versesLabel(v) {
+  const s = String(v || "").trim().replace(/^(verses?|vss?|vs|v)\.?\s*(?=\d|all\b)/i, "");
+  if (!s) return "";
+  if (/^all\b/i.test(s)) { const n = (s.match(/\d+/) || [])[0]; return n ? `All ${n} verses` : /^all( verses)?$/i.test(s) ? "All verses" : s[0].toUpperCase() + s.slice(1); }
+  const t = s.replace(/\s*[-–]\s*/g, "–").replace(/\band\b|&|\+/gi, ",");
+  if (!/^[\d\s,–]+$/.test(t)) return s;
+  const parts = t.split(/[,\s]+/).filter(Boolean);
+  if (!parts.length) return "";
+  if (parts.length === 1) return `${parts[0].includes("–") ? "Verses" : "Verse"} ${parts[0]}`;
+  return `Verses ${parts.slice(0, -1).join(", ")} & ${parts[parts.length - 1]}`;
 }
 
 // ---- HTML builder (pure: no DOM, no Firestore) ----
@@ -919,7 +933,7 @@ export function buildProgramHtml(ctx, opts = {}) {
   };
   const leader = (label, val) => `<div class="r"><span class="l">${esc(label)}</span><span class="dots"></span><span class="v">${val}</span></div>`;
   const centred = (label, line2, line3) => `<div class="c"><div class="c1">${esc(label)}</div>${line2 ? `<div class="c2">${line2}</div>` : ""}${line3 ? `<div class="c3">${line3}</div>` : ""}</div>`;
-  const hymnLines = (label, it) => centred(label + (it.num ? ` #${esc(it.num)}` : ""), it.title ? `“${esc(it.title)}”` : (it.num ? "" : "—"));
+  const hymnLines = (label, it) => centred(label + (it.num ? ` #${esc(it.num)}` : ""), it.title ? `“${esc(it.title)}”` : (it.num ? "" : "—"), esc(versesLabel(it.verses)));
   const babies = (m.items || []).filter((it) => it.kind === "babyBlessing" && (it.name || it.by));
   const babyLines = () => babies.map((b) => centred(babies.length > 1 ? "Baby Blessing" : "Baby Blessing", `<b>${esc(b.name || "—")}</b>`, b.by ? `by ${esc(b.by)}` : "")).join("");
   // the ward's own announcement lines: the ones entered once for a run of Sundays (Announcements page), then any
