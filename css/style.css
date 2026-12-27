@@ -2644,7 +2644,7 @@ tr.us-menu-open td { background: #f7f9fb; }
 .wk-big { font-size: 2rem; font-weight: 900; line-height: 1; letter-spacing: -.02em; }
 .wk-day { font-size: 1rem; font-weight: 700; }
 .wk-nth { border-radius: 99px; padding: .15rem .65rem; font-size: .78rem; font-weight: 700; background: #fff; color: var(--ink); border: 1px solid var(--line); }
-.wk-now .wk-nth { background: rgba(255,255,255,.18); color: #fff; border-color: rgba(255,255,255,.45); }
+.wk-now .wk-nth { background: transparent; color: #fff; border-color: rgba(255,255,255,.75); } /* no grey fill: white on the full navy reads better (2026-12-26) */
 .wk-nth.wk-nth-5, .wk-now .wk-nth.wk-nth-5 { background: #c76a12; color: #fff; border-color: #c76a12; } /* a 5th Sunday stands out */
 .wk-badge { margin-left: auto; background: #fff; color: #1f4e79; border-radius: 99px; padding: .1rem .55rem; font-size: .68rem; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; }
 .st-pulpit { margin-top: .55rem; background: #eef1f5; border: 1px solid #b8bfc9; border-radius: 12px; padding: .5rem .6rem .6rem; }
@@ -3055,17 +3055,17 @@ body.side-min #app { padding-left: 2.9rem; }
 .side-top { display: flex; align-items: center; justify-content: space-between; gap: .4rem; padding: .1rem .15rem .55rem .45rem; flex: none; }
 .side-brand { display: flex; align-items: center; gap: .5rem; font-weight: 700; font-size: 1.05rem; white-space: nowrap; overflow: hidden; }
 .side-logo { height: 1.75rem; width: auto; border-radius: 4px; background: #fff; padding: 1px; display: block; }
-.side-toggle { flex: none; border: none; background: none; color: rgba(255,255,255,.8); font: inherit; font-size: 1.25rem; font-weight: 700; line-height: 1; cursor: pointer; padding: .25rem .45rem; border-radius: 6px; }
+.side-toggle { flex: none; border: none; background: none; color: rgba(255,255,255,.92); font: inherit; font-size: 1.25rem; font-weight: 700; line-height: 1; cursor: pointer; padding: .25rem .45rem; border-radius: 6px; }
 .side-toggle:hover { background: rgba(255,255,255,.16); color: #fff; }
 .side .tabs { display: block; flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; padding-bottom: .5rem; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.3) transparent; }
-.side-h { font-size: .66rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: rgba(255,255,255,.55); padding: .62rem .6rem .15rem; }
+.side-h { font-size: .7rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: rgba(255,255,255,.82); /* brighter + a touch larger: hard to read (Jordan 2026-12-26) */ padding: .62rem .6rem .15rem; }
 .side-group:first-child .side-h { padding-top: .2rem; }
-.side .tab { display: block; width: 100%; text-align: left; border: none; border-radius: 7px; padding: .3rem .65rem; margin: 1px 0; font-size: .9rem; color: rgba(255,255,255,.88); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side .tab { display: block; width: 100%; text-align: left; border: none; border-radius: 7px; padding: .3rem .65rem; margin: 1px 0; font-size: .9rem; font-weight: 500; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .side .tab:hover { background: rgba(255,255,255,.13); color: #fff; }
 .side .tab.active, .side .tab-confidential.active { background: var(--side-hi); color: #fff; font-weight: 600; }
 .side .tab:focus-visible, .side-toggle:focus-visible, .side .user-btn:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 .side .topbar-user { flex: none; display: block; border-top: 1px solid rgba(255,255,255,.2); padding-top: .45rem; margin-top: .2rem; color: #fff; }
-.side .user-btn { width: 100%; color: rgba(255,255,255,.92); padding: .4rem .45rem; }
+.side .user-btn { width: 100%; color: #fff; font-weight: 500; padding: .4rem .45rem; }
 .side .user-btn:hover, .side .user-btn[aria-expanded="true"] { background: rgba(255,255,255,.14); color: #fff; }
 .side .user-btn #user-name { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side .user-initial { background: #9db7d3; color: #163a5c; }
@@ -3094,7 +3094,7 @@ body.side-min .side .user-btn { justify-content: center; padding: .3rem 0; }
   .side-toggle { font-size: 0; } .side-toggle::after { content: "✕"; font-size: 1.05rem; } /* on a phone the arrow is a close button */
 }
 @media (prefers-reduced-motion: reduce) { .side { transition: none !important; } }
-.side-sub { font-size: .78rem; font-weight: 600; color: rgba(255,255,255,.62); padding: .3rem .65rem .08rem; }
+.side-sub { font-size: .78rem; font-weight: 600; color: rgba(255,255,255,.88); padding: .3rem .65rem .08rem; }
 .side .tab.tab-sub { padding-left: 1.45rem; position: relative; }
 .side-subgroup { margin: .1rem 0 .3rem; }
 .side-subgroup .tab-sub::before { content: ""; position: absolute; left: .78rem; top: 0; bottom: 0; border-left: 1px solid rgba(255,255,255,.22); }
