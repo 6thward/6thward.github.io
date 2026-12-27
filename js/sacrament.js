@@ -2,18 +2,18 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1798341648";
-import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1798341648";
+import { db } from "./firebase-init.js?v=1798341919";
+import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1798341919";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1798341648";
-import { HYMNS } from "./hymns.js?v=1798341648";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1798341648";
-import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1798341648";
-import { fmtPhone } from "./phone.js?v=1798341648";
-import { RISING_CSS, risingTable, risingView, risingFilter, risingCanvas, canvasJpeg, canvasPdf, shortName } from "./rising.js?v=1798341648";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, BANNER_MAX, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday } from "./program.js?v=1798341648";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1798341919";
+import { HYMNS } from "./hymns.js?v=1798341919";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1798341919";
+import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1798341919";
+import { fmtPhone } from "./phone.js?v=1798341919";
+import { RISING_CSS, risingTable, risingView, risingFilter, risingCanvas, canvasJpeg, canvasPdf, shortName } from "./rising.js?v=1798341919";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, BANNER_MAX, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday } from "./program.js?v=1798341919";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -3293,7 +3293,8 @@ function openRisingGen() {
   const draw = () => { model = risingModel(year, filter, names);
     $("#rg-body").innerHTML = risingView(model);
     const people = new Set(model.rows.flatMap((r) => r.cells.flatMap((c) => (c.names || []).map((x) => x.n))));
-    $("#rg-count").textContent = model.rows.length ? `${model.rows.length} Sunday${model.rows.length === 1 ? "" : "s"} · ${people.size} ${people.size === 1 ? "person" : "people"}` : "";
+    const on = model.rows.filter((r) => r.cells.some((c) => (c.names || []).length)).length; // Sundays with somebody on them
+    $("#rg-count").textContent = people.size ? `${on} Sunday${on === 1 ? "" : "s"} · ${people.size} ${people.size === 1 ? "person" : "people"}` : "Nobody on the schedule yet";
     $("#rg-export").disabled = !model.rows.length;
     linkBox(); };
   const menu = (open) => { $("#rg-menu").classList.toggle("hidden", !open); $("#rg-export").setAttribute("aria-expanded", open ? "true" : "false"); };

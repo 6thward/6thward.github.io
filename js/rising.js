@@ -15,15 +15,17 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 // "First Last" → "First L." (for a copy that goes further than the ward)
 export const shortName = (name) => { const w = String(name || "").trim().split(/\s+/).filter(Boolean); return w.length < 2 ? w.join("") : `${w.slice(0, -1).join(" ")} ${w[w.length - 1][0].toUpperCase()}.`; };
 
-// One group out of a schedule for everyone: only their names, only the Sundays they are on, only the columns they use.
-// Used by the app's filter and by the filter on the link page (which only has the shared copy to work from).
+// One group out of a schedule for everyone: only their names and only the columns they use. Every week still shows,
+// empty or not, so the open Sundays can be seen (Jordan 2026-12-26). Used by the app's filter and by the filter on
+// the link page (which only has the shared copy to work from).
 export function risingFilter(m, g) {
   if (!g || g === "all") return m;
-  let rows = m.rows.filter((r) => !r.off).map((r) => ({ ...r, cells: r.cells.map((c) => ({ names: (c.names || []).filter((x) => x.g === g) })) })).filter((r) => r.cells.some((c) => c.names.length));
-  const keep = m.heads.slice(1).map((_, i) => rows.some((r) => r.cells[i].names.length)), mon = (r) => String(r.week).split(" ")[0];
-  rows = rows.map((r, ri) => ({ ...r, cells: r.cells.filter((_, i) => keep[i]), mo: ri > 0 && mon(rows[ri - 1]) !== mon(r) }));
+  let rows = m.rows.map((r) => (r.off ? r : { ...r, cells: r.cells.map((c) => ({ names: (c.names || []).filter((x) => x.g === g), ...(c.blank ? { blank: true } : {}) })) }));
+  let keep = m.heads.slice(1).map((_, i) => rows.some((r) => !r.off && r.cells[i].names.length));
+  const any = keep.some(Boolean); if (!any) keep = keep.map(() => true);
+  rows = rows.map((r) => (r.off ? r : { ...r, cells: r.cells.filter((_, i) => keep[i]) }));
   return { ...m, filter: g, label: (RG_GROUPS.find(([k]) => k === g) || [])[1] || "", sub: "Speakers and prayers",
-    heads: [m.heads[0], ...m.heads.slice(1).filter((_, i) => keep[i])], key: rows.length ? [g] : [], rows };
+    heads: [m.heads[0], ...m.heads.slice(1).filter((_, i) => keep[i])], key: any ? [g] : [], rows };
 }
 
 // ---- as a table (the print window and the link) ----
@@ -39,13 +41,15 @@ export const RISING_CSS = `
   .rg .grp-p { background: #fdefc3; color: #5c4300; } .rg .grp-ym { background: #d6e7fb; color: #0f3d73; } .rg .grp-yw { background: #f9d9e6; color: #7a1f46; }
   .rg .key { display: flex; gap: .14in; font-size: 8.5pt; margin-bottom: .07in; } .rg .key span { padding: 1.5px 9px; border-radius: 3px; font-weight: 600; }
   .rg td .chip { padding: 0 5px; border-radius: 3px; margin-right: 3px; } .rg tr.mo > * { border-top: 1.6px solid #6b7480; }
+  /* a Sunday with no sacrament meeting (stake / general conference): darker, with a diagonal pattern (Jordan 2026-12-26) */
+  .rg tr.nomtg > th { background: #d9dde3; } .rg tr.nomtg > td.off, .rg-card.rg-nomtg { background: repeating-linear-gradient(135deg, #d9dde3 0 7px, #c6ccd4 7px 14px); color: #333; font-weight: 600; }
   .rg-cards { display: none; }
   @media (max-width: 640px) {
     .rg-view .rg-wide { display: none; } .rg-view .rg-cards { display: block; }
     .rg-cards h1 { font-size: 1.15rem; margin: .2rem 0 .1rem; } .rg-cards .sub { font-size: .8rem; margin-bottom: .5rem; } .rg-cards .key { flex-wrap: wrap; gap: .4rem; font-size: .8rem; margin-bottom: .6rem; }
     .rg-card { background: #fff; border: 1px solid #e1e5ea; border-radius: 10px; padding: .5rem .7rem .55rem; margin-bottom: .45rem; } .rg-card.rg-mo { margin-top: 1rem; }
     .rg-week { display: flex; align-items: baseline; gap: .5rem; margin-bottom: .2rem; } .rg-week b { font-size: 1rem; } .rg-week span { font-size: .78rem; color: #5b6675; }
-    .rg-off { font-size: .85rem; font-style: italic; color: #777; }
+    .rg-off { font-size: .85rem; font-style: italic; color: #333; }
     .rg-line { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr); gap: .5rem; align-items: start; font-size: .92rem; padding: .12rem 0; } .rg-line > span { color: #5b6675; font-size: .8rem; padding-top: .12rem; }
     .rg-line b { display: inline-block; font-weight: 600; border-radius: 4px; padding: 0 .35rem; margin: 0 .25rem .15rem 0; }
   }
@@ -54,7 +58,7 @@ export function risingTable(m) {
   const cell = (c) => { const l = c.names || [];
     if (!l.length) return c.blank ? `<td class="off"></td>` : `<td class="${c.ph ? "ph" : ""}">${esc(c.ph || "")}</td>`;
     return l.length === 1 ? `<td${l[0].g ? ` class="grp-${l[0].g}"` : ""}>${esc(l[0].n)}</td>` : `<td>${l.map((x) => `<span${x.g ? ` class="grp-${x.g} chip"` : ""}>${esc(x.n)}</span>`).join(" ")}</td>`; };
-  const body = m.rows.map((r) => `<tr${r.mo ? ` class="mo"` : ""}><th>${esc(r.week)}${r.kind ? `<span class="k">${esc(r.kind)}</span>` : ""}</th>${r.off ? `<td colspan="${m.heads.length - 1}" class="off">${esc(r.off)}</td>` : r.cells.map(cell).join("")}</tr>`).join("");
+  const body = m.rows.map((r) => `<tr${r.mo || r.off ? ` class="${[r.mo ? "mo" : "", r.off ? "nomtg" : ""].filter(Boolean).join(" ")}"` : ""}><th>${esc(r.week)}${r.kind ? `<span class="k">${esc(r.kind)}</span>` : ""}</th>${r.off ? `<td colspan="${m.heads.length - 1}" class="off">${esc(r.off)}</td>` : r.cells.map(cell).join("")}</tr>`).join("");
   return `<div class="rg${m.rows.length > 40 ? " tight" : ""}">
     <div class="rg-top"><div><h1>${esc(m.title)}${m.label ? ` — ${esc(m.label)}` : ""}</h1><div class="sub">${esc(m.sub)} — as of ${esc(m.asOf)}</div></div>
       ${m.key?.length ? `<div class="key">${RG_GROUPS.filter(([g]) => m.key.includes(g)).map(([g, label]) => `<span class="grp-${g}">${esc(label)}</span>`).join("")}</div>` : ""}</div>
@@ -62,9 +66,9 @@ export function risingTable(m) {
   </div>`;
 }
 
-// What a person reads on a screen: the table, or on a phone one card a Sunday (Sundays with nobody on them left out).
+// What a person reads on a screen: the table, or on a phone one card a Sunday (every Sunday, empty or not).
 export function risingView(m) {
-  const cards = m.rows.filter((r) => r.off || r.cells.some((c) => (c.names || []).length)).map((r) => `<div class="rg-card${r.mo ? " rg-mo" : ""}"><div class="rg-week"><b>${esc(r.week)}</b>${r.kind ? `<span>${esc(r.kind)}</span>` : ""}</div>${r.off ? `<div class="rg-off">${esc(r.off)}</div>`
+  const cards = m.rows.map((r) => `<div class="rg-card${r.mo ? " rg-mo" : ""}${r.off ? " rg-nomtg" : ""}"><div class="rg-week"><b>${esc(r.week)}</b>${r.kind ? `<span>${esc(r.kind)}</span>` : ""}</div>${r.off ? `<div class="rg-off">${esc(r.off)}</div>`
     : r.cells.map((c, i) => ((c.names || []).length ? `<div class="rg-line"><span>${esc(m.heads[i + 1])}</span><div>${c.names.map((x) => `<b${x.g ? ` class="grp-${x.g}"` : ""}>${esc(x.n)}</b>`).join("")}</div></div>` : "")).join("")}</div>`).join("");
   return `<div class="rg-view"><div class="rg-wide">${risingTable(m)}</div>
     <div class="rg-cards rg"><h1>${esc(m.title)}${m.label ? ` — ${esc(m.label)}` : ""}</h1><div class="sub">${esc(m.sub)} — as of ${esc(m.asOf)}</div>
@@ -104,7 +108,11 @@ export function risingCanvas(m) {
   m.rows.forEach((r, ri) => { const y = TOP + HEAD_H + ri * rowH, mid = y + rowH / 2 + 1;
     font(fs, 700); g.fillStyle = "#111"; const wk = r.week; g.fillText(wk, x(0) + 10, mid);
     if (r.kind) { const wkW = g.measureText(wk).width; font(Math.round(fs * 0.74)); g.fillStyle = "#555"; g.fillText(fit(r.kind, weekW - wkW - 34), x(0) + 10 + wkW + 12, mid + 1); }
-    if (r.off) { g.fillStyle = "#f1f2f4"; g.fillRect(x(1), y, tableW - weekW, rowH); font(Math.round(fs * 0.86), 400, true); g.fillStyle = "#777"; g.fillText(fit(r.off, tableW - weekW - 20), x(1) + 10, mid); return; }
+    if (r.off) { // no sacrament meeting: the whole row darker, with diagonal lines
+      g.save(); g.beginPath(); g.rect(M, y, tableW, rowH); g.clip(); g.fillStyle = "#d9dde3"; g.fillRect(M, y, tableW, rowH);
+      g.strokeStyle = "#c6ccd4"; g.lineWidth = 7; g.beginPath(); for (let dx = x(1) - rowH; dx < M + tableW + rowH; dx += 20) { g.moveTo(dx, y + rowH); g.lineTo(dx + rowH, y); } g.stroke(); g.restore();
+      font(fs, 700); g.fillStyle = "#111"; g.fillText(r.week, x(0) + 10, mid);
+      font(Math.round(fs * 0.86), 600, true); g.fillStyle = "#333"; g.fillText(fit(r.off, tableW - weekW - 20), x(1) + 10, mid); return; }
     r.cells.forEach((c, ci) => { const i = ci + 1, l = c.names || [];
       if (!l.length) { if (c.blank) { g.fillStyle = "#f1f2f4"; g.fillRect(x(i), y, w(i), rowH); } else if (c.ph) { font(fs, 400, true); g.fillStyle = "#9aa1ab"; g.fillText(c.ph, x(i) + 10, mid); } return; }
       if (l.length === 1) { const col = COLORS[l[0].g];
