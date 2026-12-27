@@ -6,13 +6,13 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1798382931";
+import { db } from "./firebase-init.js?v=1798383007";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1798382931";
-import { qrSvg } from "./qr.js?v=1798382931";
-import { versesLabel } from "./verses.js?v=1798382931";
+import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1798383007";
+import { qrSvg } from "./qr.js?v=1798383007";
+import { versesLabel } from "./verses.js?v=1798383007";
 export { versesLabel }; // sacrament.js takes it from here
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1798382931";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1798383007";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -262,7 +262,7 @@ export function openProgramDialog(ctx) {
     el.querySelector("#pg-ts-dn").disabled = textPlus <= -1; el.querySelector("#pg-ts-up").disabled = textPlus >= 1.5;
     const shrunk = (d) => { const fi = d.querySelector(".prog:not(.back) .inner"), bk = d.querySelector(".back .bk");
       const front = !!fi && (!!fi.style.zoom || !!fi.style.getPropertyValue("--head")), pic = !!fi && !front && !!fi.style.getPropertyValue("--logo"), back = !!bk && !!bk.style.zoom;
-      const msg = textPlus > 0 && (front || back) ? `The ${front && back ? "front and the back are" : front ? "front is" : "back is"} full at this size, so ${front && back ? "they were" : "it was"} shrunk to fit. Larger text does not help ${front && back ? "them" : "it"} this Sunday.`
+      const msg = textPlus > 0 && (front || back) ? `Page is full: the ${front && back ? "front and the back" : front ? "front" : "back"} cannot print any larger this Sunday, so ${front && back ? "they were" : "it was"} shrunk back to fit.${front && back ? "" : ` The ${front ? "back" : "front"} still has room and is larger.`}`
         : textPlus > 0 && pic ? "To make room for the larger text, the picture at the top of the front was made smaller." : "";
       tsNote.textContent = msg; tsNote.classList.toggle("hidden", !msg); };
     paint(frame, html, show, (d) => { shrunk(d); if (!both) fitNote(d); });
