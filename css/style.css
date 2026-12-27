@@ -3524,14 +3524,22 @@ button.src-yn { cursor: pointer; } button.src-yn:hover { border-color: currentCo
 .src-cmp { display: grid; gap: 0; font-size: .9rem; } .src-cmp-h, .src-cmp-r { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) 6.5rem 7.5rem; gap: .6rem; align-items: center; padding: .4rem .2rem; border-top: 1px solid var(--line); }
 .src-cmp-h { border-top: 0; font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-soft); } .src-cmp-r { cursor: pointer; } .src-cmp-r input { width: auto; margin: 0; }
 .src-cmp-r i { font-style: normal; font-size: .74rem; color: var(--ink-soft); margin-left: .3rem; } .src-cmp-r b { font-weight: 600; }
-/* Rising Generation Schedule window (2026-12-26): filters, ways to send it, and the picture that gets sent */
-.rg-modal { max-width: 60rem; }
-.rg-bar, .rg-send { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; margin-bottom: .55rem; }
-.rg-l { font-size: .82rem; color: var(--ink-soft); } .rg-l2 { margin-left: .8rem; }
-.rg-send .row-sub { margin-left: auto; }
+/* Rising Generation Schedule window (2026-12-26): opens to the schedule itself; Export holds PDF / JPEG / link / print */
+.modal.modal-wide.rg-modal { max-width: 62rem; width: min(62rem, 96vw); }
+.rg-head { display: flex; align-items: center; justify-content: space-between; gap: .6rem; margin-bottom: .5rem; } .rg-head h3 { margin: 0; }
+.rg-exp { position: relative; flex: none; }
+.rg-menu { position: absolute; right: 0; top: calc(100% + 6px); min-width: 13.5rem; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 10px 28px rgba(31,39,51,.16); padding: .35rem; z-index: 5; }
+.rg-menu.hidden { display: none; }
+.rg-menu > button { display: block; width: 100%; text-align: left; border: 0; background: none; font: inherit; font-size: .92rem; color: var(--ink); padding: .5rem .65rem; border-radius: 8px; cursor: pointer; }
+.rg-menu > button:hover { background: var(--brand-soft); }
+.rg-menu-names { display: flex; align-items: center; justify-content: space-between; gap: .5rem; border-top: 1px solid var(--line); margin-top: .3rem; padding: .5rem .45rem .2rem .65rem; font-size: .8rem; color: var(--ink-soft); }
+.rg-menu-names .chip { padding: .22rem .5rem; font-size: .76rem; white-space: nowrap; }
+.rg-bar { display: flex; align-items: center; gap: .6rem; flex-wrap: wrap; margin-bottom: .6rem; } .rg-bar .row-sub { margin-left: auto; }
 .rg-linkbox { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; background: #e8eef7; border-radius: 9px; padding: .5rem .7rem; margin-bottom: .55rem; font-size: .84rem; }
 .rg-linkbox.hidden { display: none; } .rg-linkbox span { flex: 1 1 100%; } .rg-linkbox input { flex: 1 1 14rem; min-width: 0; font: inherit; font-size: .82rem; padding: .3rem .5rem; border: 1px solid var(--line); border-radius: 7px; background: #fff; }
-.rg-prev { background: #e9ecef; border-radius: 10px; padding: .7rem; max-height: 62vh; overflow: auto; text-align: center; }
-.rg-prev img { max-width: 100%; height: auto; background: #fff; box-shadow: 0 2px 12px rgba(0,0,0,.14); }
-@media (max-width: 560px) { .rg-l { flex-basis: 100%; } .rg-l2 { margin-left: 0; } .rg-send .row-sub { margin-left: 0; flex-basis: 100%; }
-  .rg-modal .view-toggle .chip { white-space: nowrap; padding: .28rem .42rem; font-size: .77rem; } }
+.rg-body { max-height: 66vh; overflow: auto; font-size: .88rem; line-height: 1.3; color: #111; }
+.rg-body .rg-wide h1, .rg-body .rg-wide .sub, .rg-body .rg-cards h1, .rg-body .rg-cards .sub { display: none; } /* the window already has the title */
+.rg-body .rg th, .rg-body .rg td { padding: .28rem .55rem; } .rg-body .rg thead th { font-size: .7rem; background: #eaf1f8; color: #111; position: sticky; top: 0; z-index: 1; box-shadow: 0 1px 0 #c9ced6; }
+.rg-body .rg tbody th .k { font-size: .72rem; } .rg-body .rg td.off { font-size: .8rem; } .rg-body .rg .key { font-size: .8rem; justify-content: flex-end; }
+@media (max-width: 640px) { .rg-modal .view-toggle .chip { white-space: nowrap; padding: .28rem .42rem; font-size: .77rem; } .rg-bar .row-sub { margin-left: 0; flex-basis: 100%; }
+  .rg-body { max-height: 62vh; } .rg-body .rg-cards .key { justify-content: flex-start; } .rg-head h3 { font-size: 1.02rem; } }

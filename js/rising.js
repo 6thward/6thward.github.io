@@ -27,7 +27,18 @@ export const RISING_CSS = `
   .rg td.off { background: #f1f2f4; color: #777; font-style: italic; font-size: 8pt; } .rg td.ph { color: #9aa1ab; font-style: italic; }
   .rg .grp-p { background: #fdefc3; color: #5c4300; } .rg .grp-ym { background: #d6e7fb; color: #0f3d73; } .rg .grp-yw { background: #f9d9e6; color: #7a1f46; }
   .rg .key { display: flex; gap: .14in; font-size: 8.5pt; margin-bottom: .07in; } .rg .key span { padding: 1.5px 9px; border-radius: 3px; font-weight: 600; }
-  .rg td .chip { padding: 0 5px; border-radius: 3px; margin-right: 3px; } .rg tr.mo > * { border-top: 1.6px solid #6b7480; }`;
+  .rg td .chip { padding: 0 5px; border-radius: 3px; margin-right: 3px; } .rg tr.mo > * { border-top: 1.6px solid #6b7480; }
+  .rg-cards { display: none; }
+  @media (max-width: 640px) {
+    .rg-view .rg-wide { display: none; } .rg-view .rg-cards { display: block; }
+    .rg-cards h1 { font-size: 1.15rem; margin: .2rem 0 .1rem; } .rg-cards .sub { font-size: .8rem; margin-bottom: .5rem; } .rg-cards .key { flex-wrap: wrap; gap: .4rem; font-size: .8rem; margin-bottom: .6rem; }
+    .rg-card { background: #fff; border: 1px solid #e1e5ea; border-radius: 10px; padding: .5rem .7rem .55rem; margin-bottom: .45rem; } .rg-card.rg-mo { margin-top: 1rem; }
+    .rg-week { display: flex; align-items: baseline; gap: .5rem; margin-bottom: .2rem; } .rg-week b { font-size: 1rem; } .rg-week span { font-size: .78rem; color: #5b6675; }
+    .rg-off { font-size: .85rem; font-style: italic; color: #777; }
+    .rg-line { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr); gap: .5rem; align-items: start; font-size: .92rem; padding: .12rem 0; } .rg-line > span { color: #5b6675; font-size: .8rem; padding-top: .12rem; }
+    .rg-line b { display: inline-block; font-weight: 600; border-radius: 4px; padding: 0 .35rem; margin: 0 .25rem .15rem 0; }
+  }
+  @media print { .rg-view .rg-wide { display: block !important; } .rg-view .rg-cards { display: none !important; } }`;
 export function risingTable(m) {
   const cell = (c) => { const l = c.names || [];
     if (!l.length) return c.blank ? `<td class="off"></td>` : `<td class="${c.ph ? "ph" : ""}">${esc(c.ph || "")}</td>`;
@@ -40,7 +51,17 @@ export function risingTable(m) {
   </div>`;
 }
 
-// ---- as a picture: one drawing, used for the preview, the JPEG and the PDF ----
+// What a person reads on a screen: the table, or on a phone one card a Sunday (Sundays with nobody on them left out).
+export function risingView(m) {
+  const cards = m.rows.filter((r) => r.off || r.cells.some((c) => (c.names || []).length)).map((r) => `<div class="rg-card${r.mo ? " rg-mo" : ""}"><div class="rg-week"><b>${esc(r.week)}</b>${r.kind ? `<span>${esc(r.kind)}</span>` : ""}</div>${r.off ? `<div class="rg-off">${esc(r.off)}</div>`
+    : r.cells.map((c, i) => ((c.names || []).length ? `<div class="rg-line"><span>${esc(m.heads[i + 1])}</span><div>${c.names.map((x) => `<b${x.g ? ` class="grp-${x.g}"` : ""}>${esc(x.n)}</b>`).join("")}</div></div>` : "")).join("")}</div>`).join("");
+  return `<div class="rg-view"><div class="rg-wide">${risingTable(m)}</div>
+    <div class="rg-cards rg"><h1>${esc(m.title)}${m.label ? ` — ${esc(m.label)}` : ""}</h1><div class="sub">${esc(m.sub)} — as of ${esc(m.asOf)}</div>
+      ${m.key?.length ? `<div class="key">${RG_GROUPS.filter(([g]) => m.key.includes(g)).map(([g, label]) => `<span class="grp-${g}">${esc(label)}</span>`).join("")}</div>` : ""}
+      ${cards || `<p style="color:#555">Nobody is on the schedule yet.</p>`}</div></div>`;
+}
+
+// ---- as a picture: one drawing, used for the JPEG and the PDF ----
 // A letter page at 200 dots an inch (1700 × 2200); a short schedule makes a shorter picture.
 export function risingCanvas(m) {
   const W = 1700, PAGE_H = 2200, M = 76, FONT = `-apple-system, "Segoe UI", Helvetica, Arial, sans-serif`;

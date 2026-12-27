@@ -2,18 +2,18 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1798340759";
-import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1798340759";
+import { db } from "./firebase-init.js?v=1798340914";
+import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1798340914";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1798340759";
-import { HYMNS } from "./hymns.js?v=1798340759";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1798340759";
-import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1798340759";
-import { fmtPhone } from "./phone.js?v=1798340759";
-import { RISING_CSS, risingTable, risingCanvas, canvasJpeg, canvasPdf, shortName } from "./rising.js?v=1798340759";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, BANNER_MAX, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday } from "./program.js?v=1798340759";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1798340914";
+import { HYMNS } from "./hymns.js?v=1798340914";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1798340914";
+import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1798340914";
+import { fmtPhone } from "./phone.js?v=1798340914";
+import { RISING_CSS, risingTable, risingView, risingCanvas, canvasJpeg, canvasPdf, shortName } from "./rising.js?v=1798340914";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, BANNER_MAX, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday } from "./program.js?v=1798340914";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -534,7 +534,7 @@ export function initSacrament() {
         </div>
         <button class="btn btn-sm" id="btn-fold-all" title="Fold every week down to its header, or open them all again">Fold all weeks</button>
         <button class="btn btn-sm" id="btn-toggle-past">Show previous Sundays</button>
-        <button class="btn btn-sm" id="btn-rising" title="The year's Primary and youth speakers and prayers on one page — for everyone or one group; send it as a PDF, a JPEG or a link">Rising Generation Schedule</button>
+        <button class="btn btn-sm" id="btn-rising" title="The year's Primary and youth speakers and prayers — for everyone or one group; Export sends it as a PDF, a JPEG or a link">Rising Generation Schedule</button>
         ${canDo("sacrament", "edit") ? `<button class="btn" id="btn-edit-bishopric">⚙ Settings</button>` : ""}
       </div>
     </div>
@@ -3266,21 +3266,28 @@ function watchRisingLinks() {
 }
 
 function openRisingGen() {
+  // Opens to the schedule itself, easy to read on the site; Export holds the ways to send it (Jordan 2026-12-26).
   const year = viewYear, ed = canDo("sacrament", "edit");
-  let filter = "all", names = "full", canvas = null, model = null, url = "";
-  const el = openModal(`<h3 style="margin-bottom:.4rem">Rising Generation Schedule · ${year}</h3>
-    <div class="rg-bar"><span class="rg-l">Show</span><span class="view-toggle" id="rg-filter">${[["all", "Everyone"], ...GROUPS].map(([g, label]) => `<button type="button" class="chip${g === "all" ? " active" : ""}" data-rgf="${g}">${esc(label)}</button>`).join("")}</span>
-      <span class="rg-l rg-l2">Names</span><span class="view-toggle" id="rg-names"><button type="button" class="chip active" data-rgn="full">Full names</button><button type="button" class="chip" data-rgn="short" title="First name and last initial — for a copy that may travel further">First name + initial</button></span></div>
-    <div class="rg-send"><button type="button" class="btn btn-primary btn-sm" id="rg-pdf">⬇ PDF</button><button type="button" class="btn btn-primary btn-sm" id="rg-jpg">⬇ JPEG</button>
-      <button type="button" class="btn btn-sm hidden" id="rg-share">📤 Share…</button>${ed ? `<button type="button" class="btn btn-sm" id="rg-link">🔗 Copy link</button>` : ""}<button type="button" class="btn btn-sm" id="rg-print">🖨 Print</button>
-      <span class="row-sub" id="rg-count"></span></div>
+  let filter = "all", names = "full", model = null;
+  let canShare = false;
+  try { canShare = !!(navigator.canShare && navigator.canShare({ files: [new File([new Blob(["x"])], "x.jpg", { type: "image/jpeg" })] })); } catch {}
+  const el = openModal(`<style>${RISING_CSS}</style>
+    <div class="rg-head"><h3>Rising Generation Schedule · ${year}</h3>
+      <div class="rg-exp"><button type="button" class="btn btn-primary btn-sm" id="rg-export" aria-haspopup="true" aria-expanded="false">Export ▾</button>
+        <div class="rg-menu hidden" id="rg-menu">
+          <button type="button" data-rgx="pdf">⬇ PDF</button><button type="button" data-rgx="jpg">⬇ JPEG (picture)</button>
+          ${canShare ? `<button type="button" data-rgx="share">📤 Share…</button>` : ""}${ed ? `<button type="button" data-rgx="link">🔗 Copy a link</button>` : ""}<button type="button" data-rgx="print">🖨 Print</button>
+          <div class="rg-menu-names"><span>Names</span><span class="view-toggle"><button type="button" class="chip active" data-rgn="full">Full</button><button type="button" class="chip" data-rgn="short" title="First name and last initial — for a copy that may travel further">First + initial</button></span></div>
+        </div></div></div>
+    <div class="rg-bar"><span class="view-toggle" id="rg-filter">${[["all", "Everyone"], ...GROUPS].map(([g, label]) => `<button type="button" class="chip${g === "all" ? " active" : ""}" data-rgf="${g}">${esc(label)}</button>`).join("")}</span><span class="row-sub" id="rg-count"></span></div>
     <div class="rg-linkbox hidden" id="rg-linkbox"></div>
-    <div class="rg-prev"><img id="rg-img" alt="The schedule as it will be sent"></div>
+    <div class="rg-body" id="rg-body"></div>
     <div class="modal-actions"><span></span><div class="right"><button class="btn" id="rg-close" type="button">Close</button></div></div>`);
   el.classList.add("modal-wide", "rg-modal");
   const $ = (sel) => el.querySelector(sel);
   const fileName = (ext) => `${model.title.replace(" · ", " ")}${model.label ? " - " + model.label : ""}${names === "short" ? " (initials)" : ""}.${ext}`;
   const download = (blob, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+  const copyLink = async (u) => { try { await navigator.clipboard.writeText(u); toast("Link copied"); } catch { window.prompt("Copy this link", u); } };
   const linkBox = () => { const token = risingLinks[risingKey(year, filter, names)], box = $("#rg-linkbox"); if (!box) return;
     box.classList.toggle("hidden", !token); if (!token) return;
     box.innerHTML = `<span>🔗 <b>Anyone with this link can see this schedule</b>, no sign-in. It updates when the plans change.</span><input readonly value="${esc(risingUrl(token))}" id="rg-url"><button type="button" class="btn btn-sm" id="rg-copy">Copy</button><button type="button" class="btn btn-sm btn-ghost btn-danger" id="rg-stop">Stop sharing</button>`;
@@ -3290,29 +3297,31 @@ function openRisingGen() {
       const links = { ...risingLinks }; delete links[risingKey(year, filter, names)];
       try { await deleteDoc(doc(db, "public", token)); await setDoc(doc(db, "settings", "risingShare"), { links, updatedAt: serverTimestamp() }); risingSent.delete(token); risingLinks = links; toast("Link turned off"); linkBox(); }
       catch (err) { toast("Couldn't turn it off: " + (err.code || err.message)); } }); };
-  const copyLink = async (u) => { try { await navigator.clipboard.writeText(u); toast("Link copied"); } catch { window.prompt("Copy this link", u); } };
-  const draw = () => { model = risingModel(year, filter, names); canvas = risingCanvas(model);
-    if (url) URL.revokeObjectURL(url);
-    url = URL.createObjectURL(canvasJpeg(canvas, 0.9)); $("#rg-img").src = url;
+  const draw = () => { model = risingModel(year, filter, names);
+    $("#rg-body").innerHTML = risingView(model);
     const people = new Set(model.rows.flatMap((r) => r.cells.flatMap((c) => (c.names || []).map((x) => x.n))));
-    $("#rg-count").textContent = model.rows.length ? `${model.rows.length} Sunday${model.rows.length === 1 ? "" : "s"} · ${people.size} ${people.size === 1 ? "person" : "people"}` : "Nobody in this group is on the schedule yet";
-    ["#rg-pdf", "#rg-jpg", "#rg-print", "#rg-link"].forEach((id) => { const b = $(id); if (b) b.disabled = !model.rows.length; });
+    $("#rg-count").textContent = model.rows.length ? `${model.rows.length} Sunday${model.rows.length === 1 ? "" : "s"} · ${people.size} ${people.size === 1 ? "person" : "people"}` : "";
+    $("#rg-export").disabled = !model.rows.length;
     linkBox(); };
+  const menu = (open) => { $("#rg-menu").classList.toggle("hidden", !open); $("#rg-export").setAttribute("aria-expanded", open ? "true" : "false"); };
+  $("#rg-export").addEventListener("click", (e) => { e.stopPropagation(); menu($("#rg-menu").classList.contains("hidden")); });
+  $("#rg-menu").addEventListener("click", (e) => e.stopPropagation());
+  el.addEventListener("click", () => menu(false));
   el.querySelectorAll("[data-rgf]").forEach((b) => b.addEventListener("click", () => { filter = b.dataset.rgf; el.querySelectorAll("[data-rgf]").forEach((x) => x.classList.toggle("active", x === b)); draw(); }));
   el.querySelectorAll("[data-rgn]").forEach((b) => b.addEventListener("click", () => { names = b.dataset.rgn; el.querySelectorAll("[data-rgn]").forEach((x) => x.classList.toggle("active", x === b)); draw(); }));
-  $("#rg-close").addEventListener("click", () => { if (url) URL.revokeObjectURL(url); closeModal(); });
-  $("#rg-print").addEventListener("click", () => openProgramWindow(risingPrintHtml(model)));
-  $("#rg-jpg").addEventListener("click", async () => { try { download(canvasJpeg(canvas), fileName("jpg")); } catch (err) { toast(err.message || "Couldn't make the JPEG"); } });
-  $("#rg-pdf").addEventListener("click", async () => { try { download(await canvasPdf(canvas), fileName("pdf")); } catch (err) { toast(err.message || "Couldn't make the PDF"); } });
-  // on a phone: hand the picture straight to Messages, Mail and so on
-  try { if (navigator.canShare && navigator.canShare({ files: [new File([new Blob(["x"])], "x.jpg", { type: "image/jpeg" })] })) { const sb = $("#rg-share"); sb.classList.remove("hidden");
-    sb.addEventListener("click", async () => { try { await navigator.share({ files: [new File([canvasJpeg(canvas)], fileName("jpg"), { type: "image/jpeg" })], title: model.title }); } catch (err) { if (err?.name !== "AbortError") toast("Couldn't share it"); } }); } } catch {}
-  $("#rg-link")?.addEventListener("click", async () => { const k = risingKey(year, filter, names);
-    try { let token = risingLinks[k];
+  $("#rg-close").addEventListener("click", closeModal);
+  const acts = {
+    print: () => openProgramWindow(risingPrintHtml(model)),
+    jpg: () => download(canvasJpeg(risingCanvas(model)), fileName("jpg")),
+    pdf: async () => download(await canvasPdf(risingCanvas(model)), fileName("pdf")),
+    share: async () => { try { await navigator.share({ files: [new File([canvasJpeg(risingCanvas(model))], fileName("jpg"), { type: "image/jpeg" })], title: model.title }); } catch (err) { if (err?.name !== "AbortError") toast("Couldn't share it"); } },
+    link: async () => { const k = risingKey(year, filter, names); let token = risingLinks[k];
       if (!token) { token = newShareToken(); const links = { ...risingLinks, [k]: token }; await publishRising(token, model); await setDoc(doc(db, "settings", "risingShare"), { links, updatedAt: serverTimestamp() }); risingLinks = links; }
       else await publishRising(token, model);
-      linkBox(); await copyLink(risingUrl(token)); }
-    catch (err) { toast("Couldn't make the link: " + (err.code || err.message)); } });
+      linkBox(); await copyLink(risingUrl(token)); },
+  };
+  el.querySelectorAll("[data-rgx]").forEach((b) => b.addEventListener("click", async () => { menu(false);
+    try { await acts[b.dataset.rgx](); } catch (err) { toast("Couldn't do that: " + (err.code || err.message || "try again")); } }));
   draw();
 }
 
