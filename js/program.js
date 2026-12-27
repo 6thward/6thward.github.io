@@ -6,19 +6,19 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1798382274";
+import { db } from "./firebase-init.js?v=1798382931";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1798382274";
-import { qrSvg } from "./qr.js?v=1798382274";
-import { versesLabel } from "./verses.js?v=1798382274";
+import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1798382931";
+import { qrSvg } from "./qr.js?v=1798382931";
+import { versesLabel } from "./verses.js?v=1798382931";
 export { versesLabel }; // sacrament.js takes it from here
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1798382274";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1798382931";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
 // topics and ward-business names never, announcements always at the bottom.
 // The only choice left is the optional line at the very bottom.
-export const DEFAULT_OPTS = { footer: "", birthdays: true, backAnn: true, backAct: true, backCouncil: true, backYouth: true, hymnQr: true }; // what goes on the back: birthdays (2026-12-13), announcements + activities + ward council (2026-12-20)
+export const DEFAULT_OPTS = { footer: "", birthdays: true, backAnn: true, backAct: true, backCouncil: true, backYouth: true, hymnQr: true, textPlus: 0 }; // what goes on the back: birthdays (2026-12-13), announcements + activities + ward council (2026-12-20)
 
 // ---- Pictures to choose from for the top of a program (2026-12-20) ----
 // A small library kept with the ward's settings (not in the app's code): settings/programPics { list: [{ id, name }] }
@@ -197,9 +197,12 @@ export function openProgramDialog(ctx) {
       </div>
     </div>
     </div>
-    <div class="pg-right"><div class="pg-pv-h"><b>Preview</b><span class="view-toggle"><button type="button" class="chip active" data-pv="front">Front</button><button type="button" class="chip" data-pv="back">Back</button></span></div>
+    <div class="pg-right"><div class="pg-pv-h"><b>Preview</b>
+      <span class="pg-ts" title="Makes all the type on the program a little larger or smaller"><span class="row-sub">Text size</span><button type="button" class="btn btn-sm" id="pg-ts-dn" aria-label="Smaller text">A−</button><b id="pg-ts-val"></b><button type="button" class="btn btn-sm" id="pg-ts-up" aria-label="Larger text">A+</button></span>
+      <span class="view-toggle"><button type="button" class="chip active" data-pv="front">Front</button><button type="button" class="chip" data-pv="back">Back</button></span></div>
       <div class="pg-pv" id="pg-pv"><div class="pg-pane"><div class="pg-pane-l">Front</div><iframe id="pg-frame" title="The program as it will print"></iframe></div>
         <div class="pg-pane pg-pane-b"><div class="pg-pane-l">Back</div><iframe id="pg-frame2" title="The back of the program"></iframe><div class="pg-noback hidden">Nothing prints on the back this Sunday.</div></div></div>
+      <div class="pg-ts-note hidden" id="pg-ts-note"></div>
       <div class="row-sub" id="pg-pv-note" style="margin-top:.3rem">Shown smaller than printed. It changes as you tick and type.</div></div>
     </div>
     <div class="modal-actions">
@@ -222,7 +225,8 @@ export function openProgramDialog(ctx) {
     ? youthAnnDialog(ctx.date, b.dataset.mainEdit, annAllowed, "", reopen)
     : mainAnnDialog(ctx.date, reopen, b.dataset.mainEdit, mainSources)))); // one still kept the old way
   const box = (id, was) => { const b = el.querySelector(id); return b.disabled ? was !== false : b.checked; }; // a week with none doesn't change the remembered choice
-  const readOpts = () => ({ footer: el.querySelector("#pg-o-footer").value.trim(), birthdays: box("#pg-o-bday", o.birthdays), backAnn: box("#pg-o-ann", o.backAnn), backAct: box("#pg-o-act", o.backAct), backYouth: box("#pg-o-youth", o.backYouth), backCouncil: box("#pg-o-council", o.backCouncil), hymnQr: el.querySelector("#pg-o-qr").checked });
+  const readOpts = () => ({ footer: el.querySelector("#pg-o-footer").value.trim(), birthdays: box("#pg-o-bday", o.birthdays), backAnn: box("#pg-o-ann", o.backAnn), backAct: box("#pg-o-act", o.backAct), backYouth: box("#pg-o-youth", o.backYouth), backCouncil: box("#pg-o-council", o.backCouncil), hymnQr: el.querySelector("#pg-o-qr").checked, textPlus });
+  let textPlus = textPlusOf(o.textPlus); // remembered with the other choices when the program is printed
   // the scripture or thought: kept on this Sunday's plan, saved a moment after typing stops (and on Print / Close)
   let thStyle = th0?.style || "q", thSaved = JSON.stringify(th0), side = "front", pvTimer = null, thTimer = null;
   const tv = (id) => el.querySelector(id).value.replace(/\s+/g, " ").trim();
@@ -252,7 +256,16 @@ export function openProgramDialog(ctx) {
     const fitNote = (d) => { const bk = d.querySelector(".back .bk"), off = !bk || bk.classList.contains("th-off"); // is the thought on the page?
       fit.classList.toggle("hidden", !t); fit.classList.toggle("no", !!t && off);
       if (t) fit.textContent = off ? "No room on the back this Sunday, so it will be left off. Shorten it, or untick something on the back." : "✓ It fits on the back this Sunday"; };
-    paint(frame, html, show, both ? null : fitNote);
+    // bigger text on a page that is already full: the page shrinks itself, so say so
+    const tsNote = el.querySelector("#pg-ts-note");
+    el.querySelector("#pg-ts-val").textContent = textPlus ? `${textPlus > 0 ? "+" : "−"}${Math.abs(textPlus)} pt` : "usual";
+    el.querySelector("#pg-ts-dn").disabled = textPlus <= -1; el.querySelector("#pg-ts-up").disabled = textPlus >= 1.5;
+    const shrunk = (d) => { const fi = d.querySelector(".prog:not(.back) .inner"), bk = d.querySelector(".back .bk");
+      const front = !!fi && (!!fi.style.zoom || !!fi.style.getPropertyValue("--head")), pic = !!fi && !front && !!fi.style.getPropertyValue("--logo"), back = !!bk && !!bk.style.zoom;
+      const msg = textPlus > 0 && (front || back) ? `The ${front && back ? "front and the back are" : front ? "front is" : "back is"} full at this size, so ${front && back ? "they were" : "it was"} shrunk to fit. Larger text does not help ${front && back ? "them" : "it"} this Sunday.`
+        : textPlus > 0 && pic ? "To make room for the larger text, the picture at the top of the front was made smaller." : "";
+      tsNote.textContent = msg; tsNote.classList.toggle("hidden", !msg); };
+    paint(frame, html, show, (d) => { shrunk(d); if (!both) fitNote(d); });
     el.querySelector(".pg-noback").classList.toggle("hidden", hasBack); frame2.classList.toggle("hidden", !hasBack);
     if (both) { if (hasBack) paint(frame2, html, "back", fitNote); else { fit.classList.toggle("hidden", !t); fit.classList.toggle("no", !!t); if (t) fit.textContent = "Nothing else prints on the back, so tick something under “On the back” to print it."; } } };
   // a window made wider or narrower: one preview or two
@@ -264,6 +277,8 @@ export function openProgramDialog(ctx) {
   el.addEventListener("change", (e) => { if (e.target.closest(".pg-left")) soon(); });
   el.querySelector(".pg-th").addEventListener("focusin", () => { if (side !== "back") { side = "back"; soon(); } }); // typing a thought: look at the back
   el.querySelectorAll("[data-pv]").forEach((c) => c.addEventListener("click", () => { side = c.dataset.pv; draw(); }));
+  el.querySelector("#pg-ts-dn").addEventListener("click", () => { textPlus = textPlusOf(textPlus - 0.5); draw(); });
+  el.querySelector("#pg-ts-up").addEventListener("click", () => { textPlus = textPlusOf(textPlus + 0.5); draw(); });
   el.querySelectorAll("[data-th-style]").forEach((b) => b.addEventListener("click", () => { thStyle = b.dataset.thStyle;
     el.querySelectorAll("[data-th-style]").forEach((x) => x.classList.toggle("on", x === b)); side = "back"; draw(); clearTimeout(thTimer); thTimer = setTimeout(saveThought, 400); }));
   draw();
@@ -1097,7 +1112,14 @@ function backPage({ ann, acts, weeks, council, mainBar = "", youth = [], annBann
   return parts.length || mainBar ? `<div class="prog back"><div class="bk">${mainBar ? `<div class="main-bk">${mainBar}</div>` : ""}${parts.join("")}</div></div>` : "";
 }
 
+// Text size (Jordan, 2026-12-27): opts.textPlus (−1 … +1.5 points, in half points) is added to every type size on the
+// printed page. The page still fits itself afterwards, so on a full Sunday bigger text can be shrunk back again.
+export const textPlusOf = (v) => Math.max(-1, Math.min(1.5, Math.round((Number(v) || 0) * 2) / 2));
 export function buildProgramHtml(ctx, opts = {}) {
+  const html = buildProgramHtml0(ctx, opts), d = opts.online ? 0 : textPlusOf(opts.textPlus);
+  return d ? html.replace(/<style>[\s\S]*?<\/style>/, (css) => css.replace(/(font-size:\s*(?:calc\()?)(\d+(?:\.\d+)?)pt/g, (m, a, n) => `${a}${+(Number(n) + d).toFixed(2)}pt`)) : html;
+}
+function buildProgramHtml0(ctx, opts = {}) {
   const o = { footer: "", ...opts }; // the back's parts print only when asked for (the Program window passes them; the shared online copy does not)
   const s = ctx.settings || programSettings; // the public page passes the snapshot's settings
   const m = ctx.m || {};

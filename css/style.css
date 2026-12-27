@@ -3614,3 +3614,6 @@ button.src-yn { cursor: pointer; } button.src-yn:hover { border-color: currentCo
 .pg-both .pg-two { grid-template-columns: minmax(0, 1fr) 40.5rem; }
 .pg-both .pg-pv { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; align-items: start; }
 .pg-both .pg-pane-b, .pg-both .pg-pane-l { display: block; } .pg-both .pg-pv-h .view-toggle { display: none; }
+/* Program window: text size (2026-12-27) */
+.pg-pv-h { gap: .6rem; flex-wrap: wrap; } .pg-ts { display: inline-flex; align-items: center; gap: .3rem; margin-left: auto; } .pg-ts .btn { padding: .15rem .45rem; font-weight: 700; } .pg-ts b { min-width: 3.3rem; text-align: center; font-size: .84rem; }
+.pg-ts-note { margin-top: .4rem; font-size: .82rem; color: #7a4b00; background: var(--pending-soft); border-radius: 8px; padding: .35rem .6rem; } .pg-ts-note.hidden { display: none; }
