@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Rising Generation Schedule</title>
+<link rel="icon" href="assets/program-logo.jpg">
+<style>
+  /* The Rising Generation Schedule by link (2026-12-26): no sign-in, not listed by search engines */
+  html, body { margin: 0; background: #e9ecef; color: #111; font: 15px/1.4 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; }
+  #ps { padding: .7rem; }
+  .ps-msg { text-align: center; padding: 3rem 1.2rem; color: #1f2733; }
+  .ps-page { background: #fff; max-width: 8.5in; margin: 0 auto; padding: .35in .4in; box-shadow: 0 4px 18px rgba(0,0,0,.12); font-size: 10pt; }
+  .ps-narrow { display: none; }
+  .ps-foot { text-align: center; font-size: 12px; color: #5b6675; padding: .6rem 0 1.2rem; }
+  .ps-foot button { font: inherit; border: 1px solid #c5ccd5; background: #fff; border-radius: 7px; padding: .3rem .8rem; cursor: pointer; margin-bottom: .5rem; }
+  @media (max-width: 640px) {
+    .ps-wide { display: none; } .ps-narrow { display: block; max-width: 30rem; margin: 0 auto; }
+    .ps-narrow h1 { font-size: 1.15rem; margin: .2rem 0 .1rem; } .ps-narrow .sub { font-size: .8rem; margin-bottom: .5rem; } .ps-narrow .key { flex-wrap: wrap; gap: .4rem; font-size: .8rem; margin-bottom: .6rem; }
+    .ps-card { background: #fff; border-radius: 10px; padding: .55rem .75rem .6rem; margin-bottom: .45rem; box-shadow: 0 1px 4px rgba(0,0,0,.07); } .ps-mo { margin-top: 1rem; }
+    .ps-week { display: flex; align-items: baseline; gap: .5rem; margin-bottom: .2rem; } .ps-week b { font-size: 1rem; } .ps-week span { font-size: .78rem; color: #5b6675; }
+    .ps-off { font-size: .85rem; font-style: italic; color: #777; }
+    .ps-line { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr); gap: .5rem; align-items: start; font-size: .92rem; padding: .12rem 0; } .ps-line > span { color: #5b6675; font-size: .8rem; padding-top: .12rem; }
+    .ps-line b { display: inline-block; font-weight: 600; border-radius: 4px; padding: 0 .35rem; margin: 0 .25rem .15rem 0; }
+  }
+  @media print { html, body { background: #fff; } #ps { padding: 0; } .ps-page { box-shadow: none; padding: 0; max-width: none; } .ps-foot { display: none; } .ps-wide { display: block !important; } .ps-narrow { display: none !important; } * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+</style>
+</head>
+<body>
+<div id="ps"><div class="ps-msg">Loading the schedule…</div></div>
+<div class="ps-foot"><button type="button" onclick="window.print()">🖨 Print</button><br>6th Ward</div>
+<script type="module">
+  import { renderPublicSchedule } from "./js/public-schedule.js?v=1798339172";
+  renderPublicSchedule(new URLSearchParams(location.search).get("s") || "", document.getElementById("ps"));
+</script>
+</body>
+</html>

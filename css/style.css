@@ -3524,3 +3524,14 @@ button.src-yn { cursor: pointer; } button.src-yn:hover { border-color: currentCo
 .src-cmp { display: grid; gap: 0; font-size: .9rem; } .src-cmp-h, .src-cmp-r { display: grid; grid-template-columns: 1.4rem minmax(0, 1fr) 6.5rem 7.5rem; gap: .6rem; align-items: center; padding: .4rem .2rem; border-top: 1px solid var(--line); }
 .src-cmp-h { border-top: 0; font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--ink-soft); } .src-cmp-r { cursor: pointer; } .src-cmp-r input { width: auto; margin: 0; }
 .src-cmp-r i { font-style: normal; font-size: .74rem; color: var(--ink-soft); margin-left: .3rem; } .src-cmp-r b { font-weight: 600; }
+/* Rising Generation Schedule window (2026-12-26): filters, ways to send it, and the picture that gets sent */
+.rg-modal { max-width: 60rem; }
+.rg-bar, .rg-send { display: flex; align-items: center; gap: .45rem; flex-wrap: wrap; margin-bottom: .55rem; }
+.rg-l { font-size: .82rem; color: var(--ink-soft); } .rg-l2 { margin-left: .8rem; }
+.rg-send .row-sub { margin-left: auto; }
+.rg-linkbox { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; background: #e8eef7; border-radius: 9px; padding: .5rem .7rem; margin-bottom: .55rem; font-size: .84rem; }
+.rg-linkbox.hidden { display: none; } .rg-linkbox span { flex: 1 1 100%; } .rg-linkbox input { flex: 1 1 14rem; min-width: 0; font: inherit; font-size: .82rem; padding: .3rem .5rem; border: 1px solid var(--line); border-radius: 7px; background: #fff; }
+.rg-prev { background: #e9ecef; border-radius: 10px; padding: .7rem; max-height: 62vh; overflow: auto; text-align: center; }
+.rg-prev img { max-width: 100%; height: auto; background: #fff; box-shadow: 0 2px 12px rgba(0,0,0,.14); }
+@media (max-width: 560px) { .rg-l { flex-basis: 100%; } .rg-l2 { margin-left: 0; } .rg-send .row-sub { margin-left: 0; flex-basis: 100%; }
+  .rg-modal .view-toggle .chip { white-space: nowrap; padding: .28rem .42rem; font-size: .77rem; } }

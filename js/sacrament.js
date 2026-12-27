@@ -2,17 +2,18 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1797871998";
-import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1797871998";
+import { db } from "./firebase-init.js?v=1798339172";
+import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1798339172";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1797871998";
-import { HYMNS } from "./hymns.js?v=1797871998";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1797871998";
-import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1797871998";
-import { fmtPhone } from "./phone.js?v=1797871998";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, BANNER_MAX, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday } from "./program.js?v=1797871998";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1798339172";
+import { HYMNS } from "./hymns.js?v=1798339172";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1798339172";
+import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1798339172";
+import { fmtPhone } from "./phone.js?v=1798339172";
+import { RISING_CSS, risingTable, risingCanvas, canvasJpeg, canvasPdf, shortName } from "./rising.js?v=1798339172";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, BANNER_MAX, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday } from "./program.js?v=1798339172";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -533,7 +534,7 @@ export function initSacrament() {
         </div>
         <button class="btn btn-sm" id="btn-fold-all" title="Fold every week down to its header, or open them all again">Fold all weeks</button>
         <button class="btn btn-sm" id="btn-toggle-past">Show previous Sundays</button>
-        <button class="btn btn-sm" id="btn-rising" title="The year's Primary and youth speakers and prayers on one page — open it, print it, or save it as a PDF">Rising Generation Schedule</button>
+        <button class="btn btn-sm" id="btn-rising" title="The year's Primary and youth speakers and prayers on one page — for everyone or one group; send it as a PDF, a JPEG or a link">Rising Generation Schedule</button>
         ${canDo("sacrament", "edit") ? `<button class="btn" id="btn-edit-bishopric">⚙ Settings</button>` : ""}
       </div>
     </div>
@@ -568,7 +569,9 @@ export function initSacrament() {
     groupMap = new Map(); groupNames = new Map();
     people.forEach((x) => { if (x && x.n && GROUPS.some(([g]) => g === x.g)) { groupMap.set(groupKey(x.n), x.g); groupNames.set(groupKey(x.n), String(x.n).trim()); } });
     render();
+    refreshRisingLinks();
   }, () => {});
+  watchRisingLinks();
   watchActivities();
   onSnapshot(doc(db, "settings", "mainAnnouncements"), (snap) => { mainAnnList = (snap.exists() ? snap.data().list : null) || []; carryMainOver(); render(); }, () => {});
   watchMainBySunday(() => { render(); meetingWatchers.forEach((fn) => { try { fn(); } catch { /* a page that isn't drawn yet */ } }); });
@@ -583,6 +586,7 @@ export function initSacrament() {
     qs.docs.forEach((d) => (meetings[d.id] = d.data()));
     render();
     meetingWatchers.forEach((fn) => { try { fn(); } catch (e) { console.warn("[sacrament] watcher", e); } });
+    refreshRisingLinks(); // a shared Rising Generation link follows the plans
     if (pendingLink) { const d = pendingLink; pendingLink = null; if (meetings[d]) viewMeeting(d); else toast("That Sunday isn't planned yet"); }
   });
 }
@@ -3194,32 +3198,123 @@ function printDoc({ title, sub, heads, body, tight }) {
 </div></body></html>`;
 }
 
-// ---- Rising Generation Schedule (2026-12-14) ----
+// ---- Rising Generation Schedule (2026-12-14; a window with filters and ways to send it, 2026-12-26) ----
 // The year's Primary and youth speakers and the opening / closing prayers, shaded by group (Sheet ▸ Groups).
-// Built from the plans each time it is opened, so it is always current; Print ▸ Save as PDF keeps a copy.
-function risingGenHtml(year) {
-  const heads = ["Week", "Primary speaker", "Youth speaker", "Opening prayer", "Closing prayer"];
-  const names = (list) => (list.length === 1
-    ? `<td${groupOf(list[0]) ? ` class="grp-${groupOf(list[0])}"` : ""}>${esc(list[0])}</td>`
-    : `<td>${list.map((n) => `<span${groupOf(n) ? ` class="grp-${groupOf(n)} chip"` : ""}>${esc(n)}</span>`).join(" ")}</td>`);
-  const dates = sundaysOfYear(year);
-  const body = dates.map((date) => {
-    const m = meetings[date];
-    const type = m?.type || defaultTypeFor(date);
-    const d = new Date(date + "T12:00:00");
-    const kind = type !== "sacrament" && !NO_MEETING(type) ? `<span class="k">${esc(sheetTypeLabel(type))}</span>` : "";
-    const week = `<th>${esc(d.toLocaleDateString("en-US", { month: "short", day: "numeric" }))}${kind}</th>`;
-    const cls = [nthSunday(date) === 1 ? "mo" : "", NO_MEETING(type) ? "nomtg" : ""].filter(Boolean).join(" ");
-    if (NO_MEETING(type)) return `<tr class="${cls}">${week}<td colspan="4" class="off">${esc(typeLabel(m, date))} — no sacrament meeting</td></tr>`;
+// Built from the plans each time, so it is always current. It can be shown for everyone or for one group (Primary,
+// Young Men, Young Women) and sent as a PDF, a JPEG, or a link that needs no sign-in (js/rising.js draws all three).
+const RG_COLS = [["primarySpeaker", "Primary speaker"], ["youthSpeaker", "Youth speaker"], ["invocation", "Opening prayer"], ["benediction", "Closing prayer"]];
+function risingModel(year, filter = "all", names = "full") {
+  const show = (n) => (names === "short" ? shortName(n) : n);
+  let rows = sundaysOfYear(year).map((date) => {
+    const m = meetings[date], type = m?.type || defaultTypeFor(date), d = new Date(date + "T12:00:00");
+    const base = { month: d.getMonth(), week: d.toLocaleDateString("en-US", { month: "short", day: "numeric" }), kind: type !== "sacrament" && !NO_MEETING(type) ? sheetTypeLabel(type) : "", mo: nthSunday(date) === 1 };
+    if (NO_MEETING(type)) return { ...base, off: `${typeLabel(m, date)} — no sacrament meeting`, cells: [] };
     const items = itemsFor(m, date);
-    const of = (k) => items.filter((i) => i.kind === k && !i.none && i.name).map((i) => String(i.name).trim());
-    const speaker = (k) => (NO_SPEAKERS(type) ? `<td class="off"></td>` : names(of(k)));
-    const prayer = (k) => { const l = of(k); const org = prayerOrg(items.find((i) => i.kind === k), date); return l.length ? names(l) : `<td class="ph">${esc(ORG_ABBR[org] || org)}</td>`; }; // grey RS / EQ = whose Sunday it is
-    return `<tr class="${cls}">${week}${speaker("primarySpeaker")}${speaker("youthSpeaker")}${prayer("invocation")}${prayer("benediction")}</tr>`;
-  }).join("");
-  return printDoc({ title: `Rising Generation Schedule · ${year}`, sub: "Primary and youth speakers and prayers", heads, body, tight: dates.length > 40 });
+    const of = (k) => items.filter((i) => i.kind === k && !i.none && i.name).map((i) => String(i.name).trim()).map((n) => ({ n, g: groupOf(n) }));
+    return { ...base, off: "", cells: RG_COLS.map(([k]) => { const speaker = k.endsWith("Speaker");
+      if (speaker && NO_SPEAKERS(type)) return { names: [], blank: true };
+      const l = of(k); if (l.length || speaker) return { names: l };
+      const org = prayerOrg(items.find((i) => i.kind === k), date); return { names: [], ph: ORG_ABBR[org] || org }; }) }; // grey RS / EQ = whose Sunday it is
+  });
+  let cols = RG_COLS.map(([, label]) => label);
+  if (filter !== "all") { // one group: only their names, only the Sundays they are on, only the columns they use
+    rows = rows.filter((r) => !r.off).map((r) => ({ ...r, cells: r.cells.map((c) => ({ names: (c.names || []).filter((x) => x.g === filter) })) })).filter((r) => r.cells.some((c) => c.names.length));
+    const keep = RG_COLS.map((_, i) => rows.some((r) => r.cells[i].names.length));
+    cols = cols.filter((_, i) => keep[i]); rows = rows.map((r, ri) => ({ ...r, cells: r.cells.filter((_, i) => keep[i]), mo: ri > 0 && rows[ri - 1].month !== r.month }));
+  }
+  rows = rows.map(({ month, ...r }) => ({ ...r, cells: r.cells.map((c) => ({ ...c, names: (c.names || []).map((x) => ({ n: show(x.n), g: x.g })) })) }));
+  const key = GROUPS.map(([g]) => g).filter((g) => rows.some((r) => r.cells.some((c) => (c.names || []).some((x) => x.g === g))));
+  return { year, filter, title: `Rising Generation Schedule · ${year}`, label: filter === "all" ? "" : (GROUPS.find(([g]) => g === filter) || [])[1] || "",
+    sub: filter === "all" ? "Primary and youth speakers and prayers" : "Speakers and prayers", asOf: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
+    heads: ["Week", ...cols], key, rows };
 }
-function openRisingGen() { openProgramWindow(risingGenHtml(viewYear)); }
+const risingPrintHtml = (m) => `<!doctype html><html><head><meta charset="utf-8"><title>${esc(m.title)}${m.label ? " — " + esc(m.label) : ""}</title>
+<style>
+  @page { size: letter portrait; margin: .4in; } * { box-sizing: border-box; }
+  body { margin: 0; font: ${m.rows.length > 40 ? "8.8" : "9.5"}pt/${m.rows.length > 40 ? "1.15" : "1.25"} -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: #111; }
+  .bar { position: sticky; top: 0; display: flex; gap: .6rem; align-items: center; padding: .55rem .9rem; background: #1f2733; color: #fff; font: 600 14px/1.2 -apple-system, "Segoe UI", sans-serif; }
+  .bar button { font: inherit; padding: .4rem .9rem; border: 0; border-radius: 6px; background: #fff; color: #1f2733; cursor: pointer; } .bar span { opacity: .8; font-weight: 400; }
+  .page { padding: .3in .4in; max-width: 8.5in; margin: 0 auto; }
+  ${RISING_CSS}
+  @media print { .bar { display: none; } .page { padding: 0; max-width: none; } * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+</style></head><body>
+<div class="bar"><button onclick="window.print()">🖨 Print</button><span>To make a PDF here, choose “Save as PDF” as the printer.</span></div>
+<div class="page">${risingTable(m)}</div></body></html>`;
+
+// The link (no sign-in): the schedule is copied to public/{token}, the same way a Sunday's program is shared. One link for
+// each year + group + way of writing names; the token is kept in settings/risingShare so the link stays the same, and the
+// copy is refreshed whenever the plans change while someone who can edit them has the app open.
+let risingLinks = {};                 // "2027|all|full" → token
+const risingSent = new Map();         // token → what was last published (to skip a write when nothing changed)
+const risingKey = (year, filter, names) => `${year}|${filter}|${names}`;
+const risingUrl = (token) => `${location.origin}${location.pathname.replace(/[^/]*$/, "")}schedule.html?s=${token}`;
+async function publishRising(token, m) {
+  const body = JSON.stringify(m);
+  if (risingSent.get(token) === body) return;
+  await setDoc(doc(db, "public", token), { kind: "rising", model: m, publishedAt: serverTimestamp() });
+  risingSent.set(token, body);
+}
+let risingTimer = null;
+function refreshRisingLinks() { // after the plans or the groups change: bring every shared copy up to date
+  if (!canDo("sacrament", "edit") || !Object.keys(risingLinks).length) return;
+  clearTimeout(risingTimer);
+  risingTimer = setTimeout(() => { Object.entries(risingLinks).forEach(([k, token]) => { const [y, f, n] = k.split("|");
+    publishRising(token, risingModel(Number(y), f, n)).catch((e) => console.warn("[rising] link not refreshed", e)); }); }, 2500);
+}
+function watchRisingLinks() {
+  onSnapshot(doc(db, "settings", "risingShare"), (snap) => { risingLinks = (snap.exists() && snap.data().links) || {}; refreshRisingLinks(); }, () => {});
+}
+
+function openRisingGen() {
+  const year = viewYear, ed = canDo("sacrament", "edit");
+  let filter = "all", names = "full", canvas = null, model = null, url = "";
+  const el = openModal(`<h3 style="margin-bottom:.4rem">Rising Generation Schedule · ${year}</h3>
+    <div class="rg-bar"><span class="rg-l">Show</span><span class="view-toggle" id="rg-filter">${[["all", "Everyone"], ...GROUPS].map(([g, label]) => `<button type="button" class="chip${g === "all" ? " active" : ""}" data-rgf="${g}">${esc(label)}</button>`).join("")}</span>
+      <span class="rg-l rg-l2">Names</span><span class="view-toggle" id="rg-names"><button type="button" class="chip active" data-rgn="full">Full names</button><button type="button" class="chip" data-rgn="short" title="First name and last initial — for a copy that may travel further">First name + initial</button></span></div>
+    <div class="rg-send"><button type="button" class="btn btn-primary btn-sm" id="rg-pdf">⬇ PDF</button><button type="button" class="btn btn-primary btn-sm" id="rg-jpg">⬇ JPEG</button>
+      <button type="button" class="btn btn-sm hidden" id="rg-share">📤 Share…</button>${ed ? `<button type="button" class="btn btn-sm" id="rg-link">🔗 Copy link</button>` : ""}<button type="button" class="btn btn-sm" id="rg-print">🖨 Print</button>
+      <span class="row-sub" id="rg-count"></span></div>
+    <div class="rg-linkbox hidden" id="rg-linkbox"></div>
+    <div class="rg-prev"><img id="rg-img" alt="The schedule as it will be sent"></div>
+    <div class="modal-actions"><span></span><div class="right"><button class="btn" id="rg-close" type="button">Close</button></div></div>`);
+  el.classList.add("modal-wide", "rg-modal");
+  const $ = (sel) => el.querySelector(sel);
+  const fileName = (ext) => `${model.title.replace(" · ", " ")}${model.label ? " - " + model.label : ""}${names === "short" ? " (initials)" : ""}.${ext}`;
+  const download = (blob, name) => { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000); };
+  const linkBox = () => { const token = risingLinks[risingKey(year, filter, names)], box = $("#rg-linkbox"); if (!box) return;
+    box.classList.toggle("hidden", !token); if (!token) return;
+    box.innerHTML = `<span>🔗 <b>Anyone with this link can see this schedule</b>, no sign-in. It updates when the plans change.</span><input readonly value="${esc(risingUrl(token))}" id="rg-url"><button type="button" class="btn btn-sm" id="rg-copy">Copy</button><button type="button" class="btn btn-sm btn-ghost btn-danger" id="rg-stop">Stop sharing</button>`;
+    $("#rg-url").addEventListener("focus", (e) => e.target.select());
+    $("#rg-copy").addEventListener("click", () => copyLink(risingUrl(token)));
+    $("#rg-stop").addEventListener("click", async () => { if (!confirm("Stop sharing this link? Anyone who has it will see “no longer active”.")) return;
+      const links = { ...risingLinks }; delete links[risingKey(year, filter, names)];
+      try { await deleteDoc(doc(db, "public", token)); await setDoc(doc(db, "settings", "risingShare"), { links, updatedAt: serverTimestamp() }); risingSent.delete(token); risingLinks = links; toast("Link turned off"); linkBox(); }
+      catch (err) { toast("Couldn't turn it off: " + (err.code || err.message)); } }); };
+  const copyLink = async (u) => { try { await navigator.clipboard.writeText(u); toast("Link copied"); } catch { window.prompt("Copy this link", u); } };
+  const draw = () => { model = risingModel(year, filter, names); canvas = risingCanvas(model);
+    if (url) URL.revokeObjectURL(url);
+    url = URL.createObjectURL(canvasJpeg(canvas, 0.9)); $("#rg-img").src = url;
+    const people = new Set(model.rows.flatMap((r) => r.cells.flatMap((c) => (c.names || []).map((x) => x.n))));
+    $("#rg-count").textContent = model.rows.length ? `${model.rows.length} Sunday${model.rows.length === 1 ? "" : "s"} · ${people.size} ${people.size === 1 ? "person" : "people"}` : "Nobody in this group is on the schedule yet";
+    ["#rg-pdf", "#rg-jpg", "#rg-print", "#rg-link"].forEach((id) => { const b = $(id); if (b) b.disabled = !model.rows.length; });
+    linkBox(); };
+  el.querySelectorAll("[data-rgf]").forEach((b) => b.addEventListener("click", () => { filter = b.dataset.rgf; el.querySelectorAll("[data-rgf]").forEach((x) => x.classList.toggle("active", x === b)); draw(); }));
+  el.querySelectorAll("[data-rgn]").forEach((b) => b.addEventListener("click", () => { names = b.dataset.rgn; el.querySelectorAll("[data-rgn]").forEach((x) => x.classList.toggle("active", x === b)); draw(); }));
+  $("#rg-close").addEventListener("click", () => { if (url) URL.revokeObjectURL(url); closeModal(); });
+  $("#rg-print").addEventListener("click", () => openProgramWindow(risingPrintHtml(model)));
+  $("#rg-jpg").addEventListener("click", async () => { try { download(canvasJpeg(canvas), fileName("jpg")); } catch (err) { toast(err.message || "Couldn't make the JPEG"); } });
+  $("#rg-pdf").addEventListener("click", async () => { try { download(await canvasPdf(canvas), fileName("pdf")); } catch (err) { toast(err.message || "Couldn't make the PDF"); } });
+  // on a phone: hand the picture straight to Messages, Mail and so on
+  try { if (navigator.canShare && navigator.canShare({ files: [new File([new Blob(["x"])], "x.jpg", { type: "image/jpeg" })] })) { const sb = $("#rg-share"); sb.classList.remove("hidden");
+    sb.addEventListener("click", async () => { try { await navigator.share({ files: [new File([canvasJpeg(canvas)], fileName("jpg"), { type: "image/jpeg" })], title: model.title }); } catch (err) { if (err?.name !== "AbortError") toast("Couldn't share it"); } }); } } catch {}
+  $("#rg-link")?.addEventListener("click", async () => { const k = risingKey(year, filter, names);
+    try { let token = risingLinks[k];
+      if (!token) { token = newShareToken(); const links = { ...risingLinks, [k]: token }; await publishRising(token, model); await setDoc(doc(db, "settings", "risingShare"), { links, updatedAt: serverTimestamp() }); risingLinks = links; }
+      else await publishRising(token, model);
+      linkBox(); await copyLink(risingUrl(token)); }
+    catch (err) { toast("Couldn't make the link: " + (err.code || err.message)); } });
+  draw();
+}
 
 // ---- Print / save as PDF (2026-12-13) ----
 // Exactly what the sheet shows: the Sundays in view and the columns that are not hidden, as a plain table.
