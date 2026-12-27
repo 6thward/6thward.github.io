@@ -2,19 +2,19 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1798352417";
-import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1798352417";
+import { db } from "./firebase-init.js?v=1798353334";
+import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1798353334";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1798352417";
-import { HYMNS } from "./hymns.js?v=1798352417";
-import { HYMN_VERSES } from "./hymn-verses.js?v=1798352417";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1798352417";
-import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1798352417";
-import { fmtPhone } from "./phone.js?v=1798352417";
-import { RISING_CSS, risingTable, risingView, risingFilter, risingCanvas, canvasJpeg, canvasPdf, shortName } from "./rising.js?v=1798352417";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, BANNER_MAX, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday, versesLabel, setProgramCtxProvider } from "./program.js?v=1798352417";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1798353334";
+import { HYMNS } from "./hymns.js?v=1798353334";
+import { HYMN_VERSES } from "./hymn-verses.js?v=1798353334";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1798353334";
+import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1798353334";
+import { fmtPhone } from "./phone.js?v=1798353334";
+import { RISING_CSS, risingTable, risingView, risingFilter, risingCanvas, canvasJpeg, canvasPdf, shortName } from "./rising.js?v=1798353334";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, BANNER_MAX, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday, versesLabel, setProgramCtxProvider } from "./program.js?v=1798353334";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -2728,7 +2728,7 @@ export function programCtx(date) {
     const token = newShareToken();
     return (await patchMeeting(date, (x) => { x.shareToken = token; }, { quiet: true })) ? token : ""; }; // patchMeeting publishes it
 
-  return { m: meetings[date], date, labels, ensureShare, birthdays: programBirthdays(date), activities: actsP, bannerAnn: topAnn.map((a) => ({ org: a.org, title: a.text, sub: a.sub, to: a.to })), comingActivities: comingActivities(date), council: councilList(), mainAnn: mains, annAllowed: annOrgsAllowed(canDo("sacrament", "edit"), canDo("activities", "edit"), ctx.profile?.organization), youth: annNow.filter((a) => a.org !== "Ward" && !lead.has(a.id) && !isBanner.has(a.id)), wardAnn: annNow.filter((a) => a.org === "Ward" && !lead.has(a.id) && !isBanner.has(a.id)).map(annLine), refresh: () => programCtx(date), presidingDefault: bishopric[0] || "Bishop Christensen", conductingDefault: defaultConducting(date), fmtDate: (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) };
+  return { m: meetings[date], date, labels, ensureShare, canEdit: canDo("sacrament", "edit"), birthdays: programBirthdays(date), activities: actsP, bannerAnn: topAnn.map((a) => ({ org: a.org, title: a.text, sub: a.sub, to: a.to })), comingActivities: comingActivities(date), council: councilList(), mainAnn: mains, annAllowed: annOrgsAllowed(canDo("sacrament", "edit"), canDo("activities", "edit"), ctx.profile?.organization), youth: annNow.filter((a) => a.org !== "Ward" && !lead.has(a.id) && !isBanner.has(a.id)), wardAnn: annNow.filter((a) => a.org === "Ward" && !lead.has(a.id) && !isBanner.has(a.id)).map(annLine), refresh: () => programCtx(date), presidingDefault: bishopric[0] || "Bishop Christensen", conductingDefault: defaultConducting(date), fmtDate: (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) };
 }
 function openProgram(date) {
   if (!meetings[date]) return toast("Plan this Sunday first");

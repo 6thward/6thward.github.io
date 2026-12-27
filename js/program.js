@@ -6,13 +6,13 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1798352417";
+import { db } from "./firebase-init.js?v=1798353334";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1798352417";
-import { qrSvg } from "./qr.js?v=1798352417";
-import { versesLabel } from "./verses.js?v=1798352417";
+import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1798353334";
+import { qrSvg } from "./qr.js?v=1798353334";
+import { versesLabel } from "./verses.js?v=1798353334";
 export { versesLabel }; // sacrament.js takes it from here
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1798352417";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1798353334";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -149,7 +149,9 @@ export function openProgramDialog(ctx) {
   const reopen = () => openProgramDialog(ctx.refresh ? ctx.refresh() : ctx); // with whatever changed meanwhile
   const backBox = (id, on, n, label, detail, none) => `<label class="pg-bday"><input type="checkbox" id="${id}" ${on !== false && n ? "checked" : ""} ${n ? "" : "disabled"}>
         <span>${label} <span class="row-sub">· ${n ? detail : none}</span></span></label>`;
+  const th0 = cleanThought(ctx.m?.thought), thCan = !!ctx.m && ctx.canEdit !== false;
   const el = openModal(`
+    <div class="pg-two"><div class="pg-left">
     <h3 style="margin-bottom:.2rem">Program · ${esc(ctx.fmtDate(ctx.date))}</h3>
     <p class="row-sub" style="margin:0 0 .8rem">Two programs per letter sheet, side by side — cut down the middle. The names and the usual logo come from ⚙ Settings.</p>
     <div class="pg-opts">
@@ -172,14 +174,27 @@ export function openProgramDialog(ctx) {
       ${backBox("pg-o-act", o.backAct, actN, "Activities", `${actN} coming up`, "none coming up (they are added on the Activities page)")}
       ${backBox("pg-o-bday", o.birthdays, bdayN, "Birthdays", `${bdayN} name${bdayN === 1 ? "" : "s"}, ${esc(bdayRange)}`, "none for this week (the list is on the Birthdays tab)")}
       ${backBox("pg-o-council", o.backCouncil, councilN, "Ward council", `${councilN} ${councilN === 1 ? "person" : "people"}, with phone numbers`, "nobody is marked as a council member on the Users page")}
+      <div class="pg-th"><div><b>Scripture or thought</b> <span class="row-sub">· for this Sunday only · prints in the open space on the back, when there is room</span></div>
+        <label class="field"><span>Headline (optional)</span><input id="pg-th-head" maxlength="80" autocomplete="off" value="${esc(th0?.head || "")}" ${thCan ? "" : "disabled"}></label>
+        <label class="field"><span>Message</span><textarea id="pg-th-text" rows="3" maxlength="500" ${thCan ? "" : "disabled"}>${esc(th0?.text || "")}</textarea></label>
+        <label class="field"><span>Reference (optional)</span><input id="pg-th-ref" maxlength="100" autocomplete="off" value="${esc(th0?.ref || "")}" ${thCan ? "" : "disabled"}></label>
+        <div class="pg-th-styles" role="radiogroup" aria-label="How it looks">${[["q", "Quote mark"], ["b", "Outlined box"], ["c", "Corner marks"]].map(([k, label]) => `<button type="button" class="pg-th-sty${(th0?.style || "q") === k ? " on" : ""}" data-th-style="${k}" role="radio" ${thCan ? "" : "disabled"}><i class="sty-${k}"></i>${label}</button>`).join("")}</div>
+        <div class="pg-th-fit hidden" id="pg-th-fit"></div>
+      </div>
+    </div>
+    </div>
+    <div class="pg-right"><div class="pg-pv-h"><b>Preview</b><span class="view-toggle"><button type="button" class="chip active" data-pv="front">Front</button><button type="button" class="chip" data-pv="back">Back</button></span></div>
+      <div class="pg-pv" id="pg-pv"><iframe id="pg-frame" title="The program as it will print"></iframe></div>
+      <div class="row-sub" id="pg-pv-note" style="margin-top:.3rem">Shown smaller than printed. It changes as you tick and type.</div></div>
     </div>
     <div class="modal-actions">
       <span class="row-sub">Choices are remembered for next time.</span>
       <div class="right">
         <button class="btn" id="pg-cancel">Close</button>
-        <button class="btn btn-primary" id="pg-go">🖨 Preview & print</button>
+        <button class="btn btn-primary" id="pg-go">🖨 Print</button>
       </div>
     </div>`);
+  el.classList.add("modal-wide", "pg-modal");
   el.querySelector("#pg-pic-change").addEventListener("click", () => pickPictureDialog(ctx, pic, (next) => {
     const fresh = ctx.refresh ? ctx.refresh() : ctx;
     openProgramDialog({ ...fresh, m: { ...(fresh.m || ctx.m), logo: next } }); // shows the pick even if the saved plan hasn't come back yet
@@ -189,16 +204,51 @@ export function openProgramDialog(ctx) {
   el.querySelectorAll("[data-main-edit]").forEach((b) => b.addEventListener("click", () => (b.dataset.tagged
     ? youthAnnDialog(ctx.date, b.dataset.mainEdit, annAllowed, "", reopen)
     : mainAnnDialog(ctx.date, reopen, b.dataset.mainEdit, mainSources)))); // one still kept the old way
-  el.querySelector("#pg-cancel").addEventListener("click", closeModal);
+  const box = (id, was) => { const b = el.querySelector(id); return b.disabled ? was !== false : b.checked; }; // a week with none doesn't change the remembered choice
+  const readOpts = () => ({ footer: el.querySelector("#pg-o-footer").value.trim(), birthdays: box("#pg-o-bday", o.birthdays), backAnn: box("#pg-o-ann", o.backAnn), backAct: box("#pg-o-act", o.backAct), backYouth: box("#pg-o-youth", o.backYouth), backCouncil: box("#pg-o-council", o.backCouncil), hymnQr: el.querySelector("#pg-o-qr").checked });
+  // the scripture or thought: kept on this Sunday's plan, saved a moment after typing stops (and on Print / Close)
+  let thStyle = th0?.style || "q", thSaved = JSON.stringify(th0), side = "front", pvTimer = null, thTimer = null;
+  const tv = (id) => el.querySelector(id).value.replace(/\s+/g, " ").trim();
+  const readThought = () => (tv("#pg-th-text") ? { head: tv("#pg-th-head"), text: tv("#pg-th-text"), ref: tv("#pg-th-ref"), style: thStyle } : null);
+  const saveThought = async () => { clearTimeout(thTimer); if (!thCan) return; const t = readThought(), sig = JSON.stringify(t); if (sig === thSaved) return;
+    thSaved = sig;
+    try { await setDoc(doc(db, "meetings", ctx.date), { thought: t }, { merge: true }); } catch (e) { thSaved = ""; toast("Couldn't save the scripture or thought: " + (e.code || e.message)); } };
+  // The program itself, always showing on the right (Jordan, 2026-12-26): rebuilt a moment after anything changes.
+  const frame = el.querySelector("#pg-frame"), pv = el.querySelector("#pg-pv"), fit = el.querySelector("#pg-th-fit");
+  const draw = () => { const opts = readOpts(), t = readThought();
+    const html = buildProgramHtml({ ...ctx, m: { ...ctx.m, logo: pic, thought: t } }, { ...opts, qrUrl: opts.hymnQr ? qrLink(ctx.m?.shareToken || "preview") : "" });
+    const hasBack = html.includes('class="prog back"'), show = side === "back" && hasBack ? "back" : "front";
+    el.querySelectorAll("[data-pv]").forEach((c) => c.classList.toggle("active", c.dataset.pv === show));
+    el.querySelector('[data-pv="back"]').disabled = !hasBack;
+    frame.onload = () => { const d = frame.contentDocument; if (!d?.body) return;
+      const st = d.createElement("style");
+      st.textContent = ".bar{display:none!important}html,body{background:#fff!important;margin:0}.sheet{margin:0!important;width:4.25in!important;grid-template-columns:4.25in!important;box-shadow:none!important}.sheet .prog+.prog{display:none!important}.prog{border-right:0!important}"
+        + (show === "back" ? ".sheet:not(:has(.back)){display:none!important}" : ".sheet:has(.back){display:none!important}");
+      const k = Math.min(1, pv.clientWidth / (4.25 * 96));
+      setTimeout(() => { // after the page's own fit step: is the thought on it?
+        const bk = d.querySelector(".back .bk"), off = !bk || bk.classList.contains("th-off");
+        fit.classList.toggle("hidden", !t); fit.classList.toggle("no", !!t && off);
+        if (t) fit.textContent = off ? "No room on the back this Sunday, so it will be left off. Shorten it, or untick something on the back." : "✓ It fits on the back this Sunday";
+        d.head.appendChild(st); d.documentElement.style.zoom = String(k); frame.style.height = Math.ceil(11 * 96 * k) + "px"; }, 60); };
+    frame.srcdoc = html; };
+  const soon = () => { clearTimeout(pvTimer); pvTimer = setTimeout(draw, 300); };
+  el.addEventListener("input", (e) => { if (e.target.closest(".pg-left")) { if (e.target.closest(".pg-th")) { side = "back"; clearTimeout(thTimer); thTimer = setTimeout(saveThought, 900); } soon(); } }); // typing a thought: look at the back
+  el.addEventListener("change", (e) => { if (e.target.closest(".pg-left")) soon(); });
+  el.querySelector(".pg-th").addEventListener("focusin", () => { if (side !== "back") { side = "back"; soon(); } }); // typing a thought: look at the back
+  el.querySelectorAll("[data-pv]").forEach((c) => c.addEventListener("click", () => { side = c.dataset.pv; draw(); }));
+  el.querySelectorAll("[data-th-style]").forEach((b) => b.addEventListener("click", () => { thStyle = b.dataset.thStyle;
+    el.querySelectorAll("[data-th-style]").forEach((x) => x.classList.toggle("on", x === b)); side = "back"; draw(); clearTimeout(thTimer); thTimer = setTimeout(saveThought, 400); }));
+  draw();
+  el.querySelector("#pg-cancel").addEventListener("click", async () => { await saveThought(); closeModal(); });
   el.querySelector("#pg-go").addEventListener("click", async () => {
-    const box = (id, was) => { const b = el.querySelector(id); return b.disabled ? was !== false : b.checked; }; // a week with none doesn't change the remembered choice
-    const opts = { footer: el.querySelector("#pg-o-footer").value.trim(), birthdays: box("#pg-o-bday", o.birthdays), backAnn: box("#pg-o-ann", o.backAnn), backAct: box("#pg-o-act", o.backAct), backYouth: box("#pg-o-youth", o.backYouth), backCouncil: box("#pg-o-council", o.backCouncil), hymnQr: el.querySelector("#pg-o-qr").checked };
+    const opts = readOpts();
+    await saveThought();
     try { await persist({ opts }); } catch { /* still print */ }
-    // the hymn-words code needs this Sunday's program online: share it now (or refresh the shared copy)
+    // the hymn-lyrics code needs this Sunday's program online: share it now (or refresh the shared copy)
     let qrUrl = "";
     if (opts.hymnQr) { try { const token = await ctx.ensureShare?.(); if (token) qrUrl = qrLink(token); } catch { /* print without it */ }
       if (!qrUrl) toast("Printing without the hymn lyrics code: the program couldn't be shared online"); }
-    openProgramWindow(buildProgramHtml({ ...ctx, m: { ...ctx.m, logo: pic } }, { ...opts, qrUrl }));
+    openProgramWindow(buildProgramHtml({ ...ctx, m: { ...ctx.m, logo: pic, thought: readThought() } }, { ...opts, qrUrl }));
   });
 }
 
@@ -631,6 +681,11 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
 // The old front / back ticks are kept on saved items but no longer choose anything: either one means "print it".
 //   settings/mainAnnouncements { list: [{ id, title, note, from, to, front, back }] }   (from / to = "YYYY-MM-DD", inclusive)
 const mainDoc = () => doc(db, "settings", "mainAnnouncements");
+// A scripture or thought for one Sunday (2026-12-26): meetings/{date}.thought = { head, text, ref, style }.
+// It prints in the open space on the back, above the ward council, and only when the page still fits at full size.
+// style: "q" a large quote mark (the default) · "b" an outlined box · "c" four corner marks.
+export const cleanThought = (t) => (t && typeof t === "object" && String(t.text || "").trim()
+  ? { head: String(t.head || "").trim().slice(0, 80), text: String(t.text).trim().slice(0, 500), ref: String(t.ref || "").trim().slice(0, 100), style: ["q", "b", "c"].includes(t.style) ? t.style : "q" } : null);
 export const cleanMain = (raw) => (Array.isArray(raw) ? raw : []).filter((a) => a && a.title && /^\d{4}-\d{2}-\d{2}$/.test(a.from || "") && /^\d{4}-\d{2}-\d{2}$/.test(a.to || ""))
   .map((a) => ({ id: a.id || "", title: String(a.title), note: String(a.note || ""), from: a.from, to: a.to, front: a.front !== false, back: a.back !== false, src: String(a.src || ""), tagged: !!a.tagged, kind: String(a.kind || ""),
     // an activity as the main item: its days and times as a small schedule, and where it is (2026-12-26)
@@ -943,7 +998,7 @@ const TEMPLE_RESERVE = "Please reserve your own appointment online. If you need 
 const sessParts = (ss) => { const oneDay = ss.every((x) => x.date === ss[0].date);
   return ss.map((x) => ({ when: [oneDay ? "" : dOf(x.date).toLocaleDateString("en-US", { weekday: "short" }), x.time ? fmtTime(x.time) : ""].filter(Boolean).join(" "), label: x.label || "" })); };
 const sessLines = (ss, tag, cls) => sessParts(ss).map((p) => `<${tag} class="${cls}"><b>${esc(p.when)}</b>${p.when && p.label ? " · " : ""}${esc(p.label)}</${tag}>`).join("");
-function backPage({ ann, acts, weeks, council, mainBar = "", youth = [], annBanners = [] }) {
+function backPage({ ann, acts, weeks, council, mainBar = "", youth = [], annBanners = [], thought = "" }) {
   const sec = (title, sub, body) => `<div class="bk-s${title === "Ward Council" ? " bk-s-council" : ""}"><div class="bk-h"><span>${esc(title)}</span></div>${sub ? `<div class="bk-sub">${esc(sub)}</div>` : ""}${body}</div>`;
   const day = (iso) => dOf(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
   const parts = [];
@@ -1004,6 +1059,7 @@ function backPage({ ann, acts, weeks, council, mainBar = "", youth = [], annBann
     parts.push(sec("Happy Birthday", "", withDays.map((w) => `${w.extra ? `<div class="bk-why">${esc(rangeLabel(w.from, w.to))} — ${esc((w.why || "no sacrament meeting") + " on " + dOf(w.from).toLocaleDateString("en-US", { month: "long", day: "numeric" }))}</div>` : ""}
       <div class="bk-bd bk-bd-run">${run(w)}</div><div class="bk-bd bk-bd-rows">${rowsOf(w)}</div>`).join("")));
   }
+  if (thought) parts.push(thought); // in the open space above the ward council; the page's fit step leaves it off when there is no room
   // the ward council always sits at the very bottom of the back, whatever else is above it (Jordan, 2026-12-20)
   if (council.length) parts.push(sec("Ward Council", "", council.map((c, i) => `<div class="bk-c" data-i="${i}" data-p="${Number(c.prio) || 7}"><div class="r"><span class="l">${c.title ? `${esc(c.title)}: ` : ""}<b>${esc(c.name)}</b></span>${c.phone ? `<span class="dots"></span><span class="v">${esc(c.phone)}</span>` : ""}</div></div>`).join("") /* one line each: "Bishop: Name … phone" (Jordan, 2026-12-20) */));
   // the main announcement: a black bar across the top of the back (the look it had on the front; Jordan 2026-12-26)
@@ -1109,7 +1165,9 @@ export function buildProgramHtml(ctx, opts = {}) {
     ? `<div class="main-s">${a.sched.map((r) => `<b>${esc(r.day)}</b><b>${esc(r.time)}</b><span>${esc(r.label)}</span>`).join("")}</div>${a.where ? `<div class="main-w"><i>Where</i>${esc(a.where)}</div>` : ""}`
     : a.note ? `<div class="main-d-n">${esc(a.note).replace(/\n/g, "<br>")}</div>` : "");
   const mainBar = main.map((a) => `<div class="main-d"><div class="main-d-t">${esc(a.title)}</div>${mainBody(a)}</div>`).join("");
+  const th = cleanThought(m.thought);
   const back = backPage({
+    thought: th ? `<div class="bk-s bk-th th-${th.style}">${th.head ? `<div class="bk-th-h">${esc(th.head)}</div>` : ""}<div class="bk-th-m">${esc(th.text)}</div>${th.ref ? `<div class="bk-th-r">${esc(th.ref)}</div>` : ""}</div>` : "",
     mainBar: o.backAnn === true ? mainBar : "",
     ann: o.backAnn === true ? wardLines.filter((l) => !boxed.has(l)) : [],
     youth: o.backYouth === true ? cleanYouth(ctx.youth) : [],
@@ -1274,6 +1332,15 @@ export function buildProgramHtml(ctx, opts = {}) {
   .bk-act-d span { display: block; font-size: 9pt; color: #444; }
   .bk-act-w { flex: 1; min-width: 0; }
   .bk-act-w span { display: block; font-size: 9pt; color: #444; }
+  /* a scripture or thought, centred in the open space above the ward council */
+  .bk-s.bk-th { margin: auto .25in !important; text-align: center; padding: .14in .2in .15in; }
+  .bk:has(.bk-th):not(.th-off) .bk-s-council { margin-top: 0 !important; }
+  .bk.th-off .bk-th { display: none; }
+  .bk-th-h { font-variant: small-caps; letter-spacing: .07em; font-size: 10pt; font-weight: 700; margin-bottom: .05in; }
+  .bk-th-m { font-size: 12pt; line-height: 1.35; font-style: italic; } .bk-th-r { font-size: 9.5pt; margin-top: .07in; letter-spacing: .03em; }
+  .th-q::before { content: "\\201C"; display: block; font: 700 34pt/.7 Georgia, serif; height: .24in; }
+  .th-b { border: 1.25px solid #111; }
+  .th-c { background: linear-gradient(#111,#111) 0 0/.2in 1.5px no-repeat, linear-gradient(#111,#111) 0 0/1.5px .2in no-repeat, linear-gradient(#111,#111) 100% 0/.2in 1.5px no-repeat, linear-gradient(#111,#111) 100% 0/1.5px .2in no-repeat, linear-gradient(#111,#111) 0 100%/.2in 1.5px no-repeat, linear-gradient(#111,#111) 0 100%/1.5px .2in no-repeat, linear-gradient(#111,#111) 100% 100%/.2in 1.5px no-repeat, linear-gradient(#111,#111) 100% 100%/1.5px .2in no-repeat; }
   .bk-bd { font-size: 10pt; line-height: 1.45; }
   .bk-bd-run { display: none; } .bk.bd-run .bk-bd-run { display: block; } .bk.bd-run .bk-bd-rows { display: none; }
   .bk-bd-row { display: flex; gap: .12in; align-items: baseline; } .bk-bd-row .bk-bd-d { flex: 0 0 .62in; } .bk-bd-n { flex: 1; min-width: 0; }
@@ -1317,7 +1384,9 @@ export function buildProgramHtml(ctx, opts = {}) {
       el.querySelectorAll(".bk-c .r").forEach((r) => { r.style.fontSize = ""; let pt = 9.5; r.classList.remove("wrap"); while (r.scrollWidth > r.clientWidth + 1 && pt > 8) { pt -= 0.25; r.style.fontSize = pt + "pt"; } if (r.scrollWidth > r.clientWidth + 1) { r.style.fontSize = ""; r.classList.add("wrap"); } }); // still too long
       const over = () => el.scrollHeight > el.clientHeight + 1;
       // birthdays: a row for each date when everything fits at full size, otherwise the running paragraph
-      el.classList.remove("bd-run"); if (over() && el.querySelector(".bk-bd-rows")) el.classList.add("bd-run");
+      // the thought prints only when there is room: it is the first thing left off
+      el.classList.remove("bd-run", "th-off"); if (over() && el.querySelector(".bk-th")) el.classList.add("th-off");
+      if (over() && el.querySelector(".bk-bd-rows")) el.classList.add("bd-run");
       const shrinkTo = (min) => { while (over() && k > min) { k -= 0.03; el.style.zoom = k.toFixed(2); } };
       shrinkTo(0.94); // a hair smaller is not worth dropping anyone for
       if (over() && rows.length > 3) {

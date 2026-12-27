@@ -3587,3 +3587,22 @@ button.src-yn { cursor: pointer; } button.src-yn:hover { border-color: currentCo
 .ya-prev-note { font-size: .86rem; color: var(--ink-soft); padding: .3rem .1rem; }
 .ya-prev-box { max-width: 4.25in; margin: 0 auto; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.12); }
 .ya-prev-box iframe { display: block; width: 100%; height: 420px; border: 0; background: #fff; }
+/* Program window (2026-12-26): options on the left, the program always showing on the right; a scripture or thought */
+.modal.modal-wide.pg-modal { max-width: 66rem; width: min(66rem, 96vw); }
+.pg-two { display: grid; grid-template-columns: minmax(0, 1fr) 20.5rem; gap: 1.4rem; align-items: start; }
+.pg-right { position: sticky; top: 0; }
+.pg-pv-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: .4rem; }
+.pg-pv { background: #eef0f3; border-radius: 10px; padding: .45rem; } .pg-pv iframe { display: block; width: 100%; height: 760px; border: 0; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.12); }
+.pg-th { margin-top: .9rem; border: 1px solid var(--line); border-radius: 12px; padding: .7rem .8rem .8rem; background: #fafbfc; }
+.pg-th .field { margin-top: .5rem; } .pg-th .field input, .pg-th .field textarea { width: 100%; }
+.pg-th-styles { display: flex; gap: .5rem; margin-top: .6rem; }
+.pg-th-sty { flex: 1; border: 1.5px solid var(--line); border-radius: 9px; padding: .4rem .3rem .35rem; background: #fff; font: inherit; font-size: .76rem; color: var(--ink); cursor: pointer; text-align: center; }
+.pg-th-sty.on { border-color: var(--brand); box-shadow: 0 0 0 2px var(--brand-soft); } .pg-th-sty:disabled { opacity: .5; cursor: default; }
+.pg-th-sty i { display: block; height: 2.1rem; width: 78%; margin: 0 auto .25rem; position: relative; }
+.pg-th-sty i::after { content: ""; position: absolute; left: 22%; right: 22%; top: 48%; border-top: 2px solid #9aa3ad; box-shadow: 0 6px 0 #9aa3ad, 0 -6px 0 #9aa3ad; }
+.pg-th-sty .sty-q::before { content: "\201C"; position: absolute; left: 50%; top: -.25rem; transform: translateX(-50%); font: 700 1.9rem/1 Georgia, serif; color: #333; } .pg-th-sty .sty-q::after { top: 68%; box-shadow: 0 -6px 0 #9aa3ad; }
+.pg-th-sty .sty-b { border: 1.5px solid #333; }
+.pg-th-sty .sty-c { background: linear-gradient(#333,#333) 0 0/9px 1.5px no-repeat, linear-gradient(#333,#333) 0 0/1.5px 9px no-repeat, linear-gradient(#333,#333) 100% 0/9px 1.5px no-repeat, linear-gradient(#333,#333) 100% 0/1.5px 9px no-repeat, linear-gradient(#333,#333) 0 100%/9px 1.5px no-repeat, linear-gradient(#333,#333) 0 100%/1.5px 9px no-repeat, linear-gradient(#333,#333) 100% 100%/9px 1.5px no-repeat, linear-gradient(#333,#333) 100% 100%/1.5px 9px no-repeat; }
+.pg-th-fit { margin-top: .6rem; font-size: .84rem; color: #1e6b3a; background: #e6f4ea; border-radius: 8px; padding: .35rem .6rem; display: inline-block; }
+.pg-th-fit.no { color: #7a4b00; background: var(--pending-soft); } .pg-th-fit.hidden { display: none; }
+@media (max-width: 860px) { .pg-two { grid-template-columns: 1fr; } .pg-right { position: static; max-width: 22rem; margin: 0 auto; width: 100%; } }
