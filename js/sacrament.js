@@ -2,18 +2,18 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1798341919";
-import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1798341919";
+import { db } from "./firebase-init.js?v=1798342331";
+import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1798342331";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1798341919";
-import { HYMNS } from "./hymns.js?v=1798341919";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1798341919";
-import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1798341919";
-import { fmtPhone } from "./phone.js?v=1798341919";
-import { RISING_CSS, risingTable, risingView, risingFilter, risingCanvas, canvasJpeg, canvasPdf, shortName } from "./rising.js?v=1798341919";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, BANNER_MAX, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday } from "./program.js?v=1798341919";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1798342331";
+import { HYMNS } from "./hymns.js?v=1798342331";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1798342331";
+import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1798342331";
+import { fmtPhone } from "./phone.js?v=1798342331";
+import { RISING_CSS, risingTable, risingView, risingFilter, risingCanvas, canvasJpeg, canvasPdf, shortName } from "./rising.js?v=1798342331";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, BANNER_MAX, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday } from "./program.js?v=1798342331";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -3265,14 +3265,15 @@ function openRisingGen() {
   let canShare = false;
   try { canShare = !!(navigator.canShare && navigator.canShare({ files: [new File([new Blob(["x"])], "x.jpg", { type: "image/jpeg" })] })); } catch {}
   const el = openModal(`<style>${RISING_CSS}</style>
-    <div class="rg-head"><h3>Rising Generation Schedule · ${year}</h3>
+    <div class="rg-head"><h3>Rising Generation Schedule · ${year}</h3></div>
+    <div class="rg-bar"><span class="view-toggle" id="rg-filter">${[["all", "Everyone"], ...GROUPS].map(([g, label]) => `<button type="button" class="chip${g === "all" ? " active" : ""}" data-rgf="${g}">${esc(label)}</button>`).join("")}</span>
       <div class="rg-exp"><button type="button" class="btn btn-primary btn-sm" id="rg-export" aria-haspopup="true" aria-expanded="false">Export ▾</button>
         <div class="rg-menu hidden" id="rg-menu">
           <button type="button" data-rgx="pdf">⬇ PDF</button><button type="button" data-rgx="jpg">⬇ JPEG (picture)</button>
           ${canShare ? `<button type="button" data-rgx="share">📤 Share…</button>` : ""}${ed ? `<button type="button" data-rgx="link">🔗 Copy a link</button>` : ""}<button type="button" data-rgx="print">🖨 Print</button>
           <div class="rg-menu-names"><span>Names</span><span class="view-toggle"><button type="button" class="chip active" data-rgn="full">Full</button><button type="button" class="chip" data-rgn="short" title="First name and last initial — for a copy that may travel further">First + initial</button></span></div>
-        </div></div></div>
-    <div class="rg-bar"><span class="view-toggle" id="rg-filter">${[["all", "Everyone"], ...GROUPS].map(([g, label]) => `<button type="button" class="chip${g === "all" ? " active" : ""}" data-rgf="${g}">${esc(label)}</button>`).join("")}</span><span class="row-sub" id="rg-count"></span></div>
+        </div></div>
+      <span class="row-sub" id="rg-count"></span></div>
     <div class="rg-linkbox hidden" id="rg-linkbox"></div>
     <div class="rg-body" id="rg-body"></div>
     <div class="modal-actions"><span></span><div class="right"><button class="btn" id="rg-close" type="button">Close</button></div></div>`);

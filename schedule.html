@@ -15,17 +15,22 @@
   .ps-filter { display: flex; flex-wrap: wrap; justify-content: center; gap: .35rem; max-width: 8.5in; margin: 0 auto .6rem; }
   .ps-filter button { font: inherit; font-size: .9rem; border: 1px solid #c5ccd5; background: #fff; color: #1f2733; border-radius: 99px; padding: .32rem .8rem; cursor: pointer; }
   .ps-filter button.on { background: #1f4e79; border-color: #1f4e79; color: #fff; font-weight: 600; }
+  .ps-exp { position: relative; display: inline-block; margin-left: .5rem; } .ps-filter .ps-export { background: #1f4e79; border-color: #1f4e79; color: #fff; font-weight: 600; border-radius: 8px; }
+  .ps-menu { position: absolute; right: 0; top: calc(100% + 6px); min-width: 11.5rem; background: #fff; border: 1px solid #d5dae1; border-radius: 12px; box-shadow: 0 10px 28px rgba(31,39,51,.16); padding: .35rem; z-index: 5; text-align: left; }
+  .ps-menu[hidden] { display: none; }
+  .ps-filter .ps-menu button { display: block; width: 100%; text-align: left; border: 0; background: none; border-radius: 8px; padding: .5rem .65rem; font-size: .92rem; }
+  .ps-filter .ps-menu button:hover { background: #eef2f7; }
   .ps-foot { text-align: center; font-size: 12px; color: #5b6675; padding: .6rem 0 1.2rem; }
   .ps-foot button { font: inherit; border: 1px solid #c5ccd5; background: #fff; border-radius: 7px; padding: .3rem .8rem; cursor: pointer; margin-bottom: .5rem; }
-  @media (max-width: 640px) { .ps-filter { gap: .25rem; } .ps-filter button { font-size: .8rem; padding: .3rem .55rem; } .ps-page { background: none; box-shadow: none; padding: 0; max-width: 30rem; font-size: inherit; } }
+  @media (max-width: 640px) { .ps-filter { gap: .25rem; } .ps-filter button { font-size: .8rem; padding: .3rem .55rem; } .ps-exp { margin-left: 0; } .ps-page { background: none; box-shadow: none; padding: 0; max-width: 30rem; font-size: inherit; } }
   @media print { html, body { background: #fff; } #ps { padding: 0; } .ps-page { box-shadow: none; padding: 0; max-width: none; } .ps-foot, .ps-filter { display: none; } * { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
 </style>
 </head>
 <body>
 <div id="ps"><div class="ps-msg">Loading the schedule…</div></div>
-<div class="ps-foot"><button type="button" onclick="window.print()">🖨 Print</button><br>6th Ward</div>
+<div class="ps-foot">6th Ward</div>
 <script type="module">
-  import { renderPublicSchedule } from "./js/public-schedule.js?v=1798341919";
+  import { renderPublicSchedule } from "./js/public-schedule.js?v=1798342331";
   renderPublicSchedule(new URLSearchParams(location.search).get("s") || "", document.getElementById("ps"));
 </script>
 </body>
