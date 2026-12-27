@@ -15,6 +15,17 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 // "First Last" → "First L." (for a copy that goes further than the ward)
 export const shortName = (name) => { const w = String(name || "").trim().split(/\s+/).filter(Boolean); return w.length < 2 ? w.join("") : `${w.slice(0, -1).join(" ")} ${w[w.length - 1][0].toUpperCase()}.`; };
 
+// One group out of a schedule for everyone: only their names, only the Sundays they are on, only the columns they use.
+// Used by the app's filter and by the filter on the link page (which only has the shared copy to work from).
+export function risingFilter(m, g) {
+  if (!g || g === "all") return m;
+  let rows = m.rows.filter((r) => !r.off).map((r) => ({ ...r, cells: r.cells.map((c) => ({ names: (c.names || []).filter((x) => x.g === g) })) })).filter((r) => r.cells.some((c) => c.names.length));
+  const keep = m.heads.slice(1).map((_, i) => rows.some((r) => r.cells[i].names.length)), mon = (r) => String(r.week).split(" ")[0];
+  rows = rows.map((r, ri) => ({ ...r, cells: r.cells.filter((_, i) => keep[i]), mo: ri > 0 && mon(rows[ri - 1]) !== mon(r) }));
+  return { ...m, filter: g, label: (RG_GROUPS.find(([k]) => k === g) || [])[1] || "", sub: "Speakers and prayers",
+    heads: [m.heads[0], ...m.heads.slice(1).filter((_, i) => keep[i])], key: rows.length ? [g] : [], rows };
+}
+
 // ---- as a table (the print window and the link) ----
 export const RISING_CSS = `
   .rg-top { display: flex; justify-content: space-between; align-items: flex-end; gap: .2in; flex-wrap: wrap; }

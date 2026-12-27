@@ -2,18 +2,18 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1798340914";
-import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1798340914";
+import { db } from "./firebase-init.js?v=1798341648";
+import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1798341648";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1798340914";
-import { HYMNS } from "./hymns.js?v=1798340914";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1798340914";
-import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1798340914";
-import { fmtPhone } from "./phone.js?v=1798340914";
-import { RISING_CSS, risingTable, risingView, risingCanvas, canvasJpeg, canvasPdf, shortName } from "./rising.js?v=1798340914";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, BANNER_MAX, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday } from "./program.js?v=1798340914";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1798341648";
+import { HYMNS } from "./hymns.js?v=1798341648";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1798341648";
+import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1798341648";
+import { fmtPhone } from "./phone.js?v=1798341648";
+import { RISING_CSS, risingTable, risingView, risingFilter, risingCanvas, canvasJpeg, canvasPdf, shortName } from "./rising.js?v=1798341648";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, BANNER_MAX, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday } from "./program.js?v=1798341648";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -3213,20 +3213,13 @@ function risingModel(year, filter = "all", names = "full") {
     const of = (k) => items.filter((i) => i.kind === k && !i.none && i.name).map((i) => String(i.name).trim()).map((n) => ({ n, g: groupOf(n) }));
     return { ...base, off: "", cells: RG_COLS.map(([k]) => { const speaker = k.endsWith("Speaker");
       if (speaker && NO_SPEAKERS(type)) return { names: [], blank: true };
-      const l = of(k); if (l.length || speaker) return { names: l };
-      const org = prayerOrg(items.find((i) => i.kind === k), date); return { names: [], ph: ORG_ABBR[org] || org }; }) }; // grey RS / EQ = whose Sunday it is
+      return { names: of(k) }; }) }; // an open prayer is left blank — no grey RS / EQ label (Jordan 2026-12-26)
   });
-  let cols = RG_COLS.map(([, label]) => label);
-  if (filter !== "all") { // one group: only their names, only the Sundays they are on, only the columns they use
-    rows = rows.filter((r) => !r.off).map((r) => ({ ...r, cells: r.cells.map((c) => ({ names: (c.names || []).filter((x) => x.g === filter) })) })).filter((r) => r.cells.some((c) => c.names.length));
-    const keep = RG_COLS.map((_, i) => rows.some((r) => r.cells[i].names.length));
-    cols = cols.filter((_, i) => keep[i]); rows = rows.map((r, ri) => ({ ...r, cells: r.cells.filter((_, i) => keep[i]), mo: ri > 0 && rows[ri - 1].month !== r.month }));
-  }
   rows = rows.map(({ month, ...r }) => ({ ...r, cells: r.cells.map((c) => ({ ...c, names: (c.names || []).map((x) => ({ n: show(x.n), g: x.g })) })) }));
   const key = GROUPS.map(([g]) => g).filter((g) => rows.some((r) => r.cells.some((c) => (c.names || []).some((x) => x.g === g))));
-  return { year, filter, title: `Rising Generation Schedule · ${year}`, label: filter === "all" ? "" : (GROUPS.find(([g]) => g === filter) || [])[1] || "",
-    sub: filter === "all" ? "Primary and youth speakers and prayers" : "Speakers and prayers", asOf: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }),
-    heads: ["Week", ...cols], key, rows };
+  const everyone = { year, filter: "all", title: `Rising Generation Schedule · ${year}`, label: "", sub: "Primary and youth speakers and prayers",
+    asOf: new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }), heads: ["Week", ...RG_COLS.map(([, label]) => label)], key, rows };
+  return risingFilter(everyone, filter); // one group: only their names, their Sundays, their columns
 }
 const risingPrintHtml = (m) => `<!doctype html><html><head><meta charset="utf-8"><title>${esc(m.title)}${m.label ? " — " + esc(m.label) : ""}</title>
 <style>

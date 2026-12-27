@@ -3047,7 +3047,7 @@ label.field.pg-foot > span { display: block; font-size: 1rem; font-weight: 400; 
 
 /* ===== Left menu (2026-12-20) — navy column with every page under five sections; replaces the tabs across the top.
    Computer: fixed on the left, « shrinks it to a strip. Phone (≤900px): hidden behind ☰ in the slim top bar. ===== */
-:root { --side-w: 14.25rem; --side-bg: #0a1a33; --side-hi: #2f6fdb; } /* deep navy (Jordan, 2026-12-20; was #1f4e79) */
+:root { --side-w: 14.25rem; --side-bg: #222c3d; --side-hi: #3a6fc8; --side-ink: #e9edf3; } /* muted slate navy with soft-white words: pure white on the saturated deep navy (#0a1a33, 2026-12-20) glared (Jordan 2026-12-26; before that #1f4e79) */
 #app { padding-left: var(--side-w); }
 body.side-min #app { padding-left: 2.9rem; }
 .topbar { display: none; }
@@ -3058,14 +3058,14 @@ body.side-min #app { padding-left: 2.9rem; }
 .side-toggle { flex: none; border: none; background: none; color: rgba(255,255,255,.92); font: inherit; font-size: 1.25rem; font-weight: 700; line-height: 1; cursor: pointer; padding: .25rem .45rem; border-radius: 6px; }
 .side-toggle:hover { background: rgba(255,255,255,.16); color: #fff; }
 .side .tabs { display: block; flex: 1 1 auto; min-height: 0; overflow-x: hidden; overflow-y: auto; padding-bottom: .5rem; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.3) transparent; }
-.side-h { font-size: .7rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: rgba(255,255,255,.82); /* brighter + a touch larger: hard to read (Jordan 2026-12-26) */ padding: .62rem .6rem .15rem; }
+.side-h { font-size: .7rem; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: rgba(233,237,243,.66); padding: .62rem .6rem .15rem; }
 .side-group:first-child .side-h { padding-top: .2rem; }
-.side .tab { display: block; width: 100%; text-align: left; border: none; border-radius: 7px; padding: .3rem .65rem; margin: 1px 0; font-size: .9rem; font-weight: 500; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.side .tab { display: block; width: 100%; text-align: left; border: none; border-radius: 7px; padding: .3rem .65rem; margin: 1px 0; font-size: .95rem; font-weight: 500; color: var(--side-ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .side .tab:hover { background: rgba(255,255,255,.13); color: #fff; }
 .side .tab.active, .side .tab-confidential.active { background: var(--side-hi); color: #fff; font-weight: 600; }
 .side .tab:focus-visible, .side-toggle:focus-visible, .side .user-btn:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 .side .topbar-user { flex: none; display: block; border-top: 1px solid rgba(255,255,255,.2); padding-top: .45rem; margin-top: .2rem; color: #fff; }
-.side .user-btn { width: 100%; color: #fff; font-weight: 500; padding: .4rem .45rem; }
+.side .user-btn { width: 100%; color: var(--side-ink); font-weight: 500; padding: .4rem .45rem; }
 .side .user-btn:hover, .side .user-btn[aria-expanded="true"] { background: rgba(255,255,255,.14); color: #fff; }
 .side .user-btn #user-name { flex: 1; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .side .user-initial { background: #9db7d3; color: #163a5c; }
