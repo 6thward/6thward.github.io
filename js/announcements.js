@@ -9,12 +9,12 @@
 //     listed at the foot of the page so it can be changed.
 // Shown to anyone with the Sacrament Mtg page or the Activities page. A leader with only the Activities page adds
 // and changes their own organization's; the people who run the program, anyone's.
-import { can, ctx } from "./app.js?v=1798350042";
-import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO, sessionSpan, sessionLabels } from "./ui.js?v=1798350042";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1798350042";
-import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1798350042";
-import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1798350042";
-import { orgColor } from "./org-colors.js?v=1798350042";
+import { can, ctx } from "./app.js?v=1798350899";
+import { openModal, closeModal, esc, fmtTime, todayISO, comingSundayISO, sessionSpan, sessionLabels } from "./ui.js?v=1798350899";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, watchMainBySunday, mainBySunday, setSundayMain, mainsFor, ORG_PILL } from "./program.js?v=1798350899";
+import { sundayAnnouncements, setSundayAnnouncements, onMeetingsChange } from "./sacrament.js?v=1798350899";
+import { watchActivities, onActivitiesChange, allActivities } from "./activities.js?v=1798350899";
+import { orgColor } from "./org-colors.js?v=1798350899";
 
 const ORG_SHORT = {}; // organization names are spelled out on the pills (Jordan, 2026-12-20; were RS / EQ / YW / YM)
 const WHO_CLS = { Main: "w-main", Ward: "w-ward" };
@@ -122,30 +122,35 @@ function render() {
     : `<p class="row-sub" style="margin:0">Nothing yet. Add the first announcement or activity with “+ Add”.</p>`}</div>
     <p class="row-sub" style="margin:.5rem 0 0">Each square is a Sunday it prints on the program. Anything with a date is an activity and goes on the calendar too.</p>`;
 
-  // ---- By Sunday: one card per coming Sunday with everything its program carries; ☆ makes a line that Sunday's main item
+  // ---- By Sunday: one row for each coming Sunday (Jordan picked wireframe C, 2026-12-26; it was a card a Sunday): the main
+  // item, the other announcements and what is on the calendar. ☆ beside a line makes it that Sunday's main item.
   const week = (date) => {
     const s = can("sacrament") ? sundayAnnouncements(date) : { label: "", noMeeting: false, lines: [] };
-    if (s.noMeeting) return `<div class="an-week an-off"><div class="an-week-h"><b>${esc(md(date))}</b></div><div class="an-week-kind">${esc(s.label || "")}</div><div class="row-sub">No sacrament meeting, so no program.</div></div>`;
+    if (s.noMeeting) return `<div class="aw-row aw-off"><div class="aw-c aw-day"><b>${esc(md(date))}</b></div><div class="aw-c aw-offnote">${esc(s.label || "No meeting")} · no sacrament meeting, so no program</div></div>`;
     const mains = mainOn(date), over = mainBySunday()[date];
-    const star = (kind, id) => { const on = mains.some((m) => m.kind === kind && m.id === id);
+    const isMain = (kind, id) => mains.some((m) => m.kind === kind && m.id === id);
+    const star = (kind, id) => { const on = isMain(kind, id);
       return canStar ? `<button type="button" class="an-star${on ? " on" : ""}" data-star="${kind}:${esc(id)}:${date}" title="${on ? "The main item this Sunday — click to take the star off" : "Make this the main item on this Sunday"}">${on ? "★" : "☆"}</button>` : on ? `<span class="an-star on">★</span>` : ""; };
     const onAnn = running.filter((a) => a.from <= date && date <= a.to && keep(a.org, false)).sort((x, y) => (x.org === "Ward" ? 0 : 1) - (y.org === "Ward" ? 0 : 1));
     const onCal = cal.filter((a) => a.end >= date && a.printsFrom <= date && keep(a.org, a.feature === "temple")).map((a) => ({ ...a, date: a.occ.find((d) => d >= date) || a.date })); // a repeating one at its next day
-    const line = (kind, id, org, text, ok, extra = "") => { const on = mains.some((m) => m.kind === kind && m.id === id);
-      return `<div class="an-wl${on ? " an-wl-main" : ""}">${star(kind, id)}<div class="an-wl-t${ok ? " an-click" : ""}"${ok ? ` data-${kind === "act" ? "act" : "ann"}="${esc(id)}" title="Click to change"` : ""}>${org && org !== "Ward" ? whoTag(org) + " " : ""}${esc(text)}${extra}</div></div>`; };
-    return `<div class="an-week${date === focusDate ? " an-focus" : ""}" data-an-week="${date}">
-      <div class="an-week-h"><b>${esc(md(date))}</b>${orgs.length ? `<button type="button" class="btn btn-sm" data-week="${date}">+ Add</button>` : ""}</div>
-      <div class="an-week-kind">${esc(s.label || "")}${over ? ` <span class="an-mainq" title="The main item was picked for this Sunday here">★ picked${over.none ? ": none" : ""}</span>` : ""}</div>
-      <div class="an-wk-lbl">Announcements</div>
-      ${onAnn.map((a) => line("ann", a.id, a.org, a.text, mine(a.org, orgs))).join("")}
-      ${s.lines.map((l) => `<div class="an-wl"><span class="an-star-gap"></span><div class="an-wl-t${orgs.includes("Ward") ? " an-click" : ""}"${orgs.includes("Ward") ? ` data-legacy="${date}"` : ""}>${esc(l)} <span class="row-sub">· this Sunday only</span></div></div>`).join("")}
-      ${onAnn.length || s.lines.length ? "" : `<div class="row-sub an-wk-none">None.</div>`}
-      <div class="an-wk-lbl">On the calendar</div>
-      ${onCal.map((a) => line("act", a.id, a.org, `${a.sessions.some((x) => x.date >= date) ? `${sessionSpan(a.sessions.filter((x) => x.date >= date))} · ${sessionLabels(a.sessions.filter((x) => x.date >= date)).join(", ")}` : `${dayOf(a.date)}${a.time ? " · " + fmtTime(a.time) : ""}`} — ${a.title}`, mine(a.org, orgs), a.feature === "temple" ? ` <span class="an-temple-tag">${TEMPLE} temple day</span>` : a.feature === "activity" ? ` <span class="act-feat">banner</span>` : a.until ? ` <span class="act-feat">every week</span>` : "")).join("")}
-      ${onCal.length ? "" : `<div class="row-sub an-wk-none">Nothing.</div>`}
+    const line = (kind, id, org, text, ok, extra = "") => `<div class="an-wl${isMain(kind, id) ? " an-wl-main" : ""}">${star(kind, id)}<div class="an-wl-t${ok ? " an-click" : ""}"${ok ? ` data-${kind === "act" ? "act" : "ann"}="${esc(id)}" title="Click to change"` : ""}>${org && org !== "Ward" ? whoTag(org) + " " : ""}${esc(text)}${extra}</div></div>`;
+    const annLine = (a) => line("ann", a.id, a.org, a.text, mine(a.org, orgs));
+    const calLine = (a) => line("act", a.id, a.org, `${a.sessions.some((x) => x.date >= date) ? `${sessionSpan(a.sessions.filter((x) => x.date >= date))} · ${sessionLabels(a.sessions.filter((x) => x.date >= date)).join(", ")}` : `${dayOf(a.date)}${a.time ? " · " + fmtTime(a.time) : ""}`} — ${a.title}`, mine(a.org, orgs), a.feature === "temple" ? ` <span class="an-temple-tag">${TEMPLE} temple day</span>` : a.feature === "activity" ? ` <span class="act-feat">banner</span>` : a.until ? ` <span class="act-feat">every week</span>` : "");
+    const legacy = s.lines.map((l) => `<div class="an-wl"><span class="an-star-gap"></span><div class="an-wl-t${orgs.includes("Ward") ? " an-click" : ""}"${orgs.includes("Ward") ? ` data-legacy="${date}"` : ""}>${esc(l)} <span class="row-sub">· this Sunday only</span></div></div>`);
+    // the starred line(s) sit in the Main item column; everything else stays in its own column
+    const mainCol = [...onAnn.filter((a) => isMain("ann", a.id)).map(annLine), ...onCal.filter((a) => isMain("act", a.id)).map(calLine)];
+    const annCol = [...onAnn.filter((a) => !isMain("ann", a.id)).map(annLine), ...legacy];
+    const calCol = onCal.filter((a) => !isMain("act", a.id)).map(calLine);
+    const cell = (cls, label, items) => `<div class="aw-c ${cls}${items.length ? "" : " aw-cnil"}" data-l="${label}">${items.join("") || `<span class="aw-dash">—</span>`}</div>`;
+    const empty = !mainCol.length && !annCol.length && !calCol.length;
+    return `<div class="aw-row${date === focusDate ? " an-focus" : ""}${empty ? " aw-empty" : ""}" data-an-week="${date}">
+      <div class="aw-c aw-day"><b>${esc(md(date))}</b><span class="aw-kind">${esc(s.label || "")}</span>${over ? `<span class="an-mainq" title="The main item was picked for this Sunday here">★ picked${over.none ? ": none" : ""}</span>` : ""}${empty ? `<span class="aw-nil">nothing yet</span>` : ""}</div>
+      ${cell("aw-main", "Main item", mainCol)}${cell("aw-ann", "Other announcements", annCol)}${cell("aw-cal", "On the calendar", calCol)}
+      <div class="aw-c aw-add">${orgs.length ? `<button type="button" class="btn btn-sm btn-ghost" data-week="${date}">+ Add</button>` : ""}</div>
     </div>`; };
   const weekHtml = `${canStar ? `<div class="an-pickhint" title="The main item prints in a black bar at the top of the back of the program."><span class="an-pickhint-star">★</span><span><b>Main item:</b> tap the ☆ beside a line to star it.</span></div>` : ""}
-    <div class="an-weeks">${Array.from({ length: WEEKS }, (_, i) => addDaysISO(first, 7 * i)).concat(focusDate && focusDate > addDaysISO(first, 7 * (WEEKS - 1)) ? [focusDate] : []).map(week).join("")}</div>`;
+    <div class="aw-rows"><div class="aw-head"><span>Week</span><span>Main item</span><span>Other announcements</span><span>On the calendar</span><span></span></div>
+    ${Array.from({ length: WEEKS }, (_, i) => addDaysISO(first, 7 * i)).concat(focusDate && focusDate > addDaysISO(first, 7 * (WEEKS - 1)) ? [focusDate] : []).map(week).join("")}</div>`;
 
   // The Year view (Jordan, 2026-12-21): two plain lists — the temple days and the ward's activities, this year and on —
   // without every announcement mixed in. They are the same entries as the List, so nothing is entered twice.
@@ -173,13 +178,16 @@ function render() {
   panel.innerHTML = `
     <div class="panel-head">
       <div><h2>Announcements &amp; Activities</h2><p class="panel-sub">What the program carries besides the meeting itself. Give something a date and it is an activity: it goes on the calendar too. Once it has passed it is archived and leaves this page.</p></div>
-      <div class="panel-actions"><span class="view-toggle an-view"><button type="button" class="chip${view === "list" ? " active" : ""}" data-view="list">List</button><button type="button" class="chip${view === "week" ? " active" : ""}" data-view="week">By Sunday</button><button type="button" class="chip${view === "year" ? " active" : ""}" data-view="year">Year</button></span>
+      <div class="panel-actions"><span class="view-toggle an-view"><button type="button" class="chip${view === "list" ? " active" : ""}" data-view="list">List</button><button type="button" class="chip${view === "week" ? " active" : ""}" data-view="week">By Week</button><button type="button" class="chip${view === "year" ? " active" : ""}" data-view="year">Year</button></span>
         ${orgs.length ? `<button type="button" class="btn btn-primary" id="an-add">+ Add</button>` : ""}</div>
     </div>
     ${focusDate && orgs.length ? `<div class="an-came"><span>A new announcement will start on <b>${esc(dayOf(focusDate))}</b>, the Sunday you came from.</span><button type="button" class="btn btn-sm" id="an-came-x">Use the coming Sunday instead</button></div>` : ""}
     ${view === "year" ? yearHtml
       // the List and the By Sunday cards always both show (Jordan, 2026-12-21); the pills choose which is on top
-      : `${filterBar}${(view === "week" ? [["By Sunday", weekHtml], ["List", listHtml]] : [["List", listHtml], ["By Sunday", weekHtml]]).map(([t, h], i) => `<section class="an-sec${i ? " an-sec-2" : ""}"><h3 class="an-sec-h">${t}</h3>${h}</section>`).join("")}`}
+      : `${filterBar}${(view === "week" ? [["By Sunday", weekHtml], ["List", listHtml]] : [["List", listHtml], ["By Sunday", weekHtml]]).map(([t, h], i) => (t === "By Sunday"
+        // a hard break: a dark band says this is the same announcements shown another way (Jordan 2026-12-26)
+        ? `<section class="an-sec an-bys${i ? " an-sec-2" : ""}"><div class="an-band"><b>Announcements by Week</b><span>The same announcements as the list, one row for each week.</span></div><div class="an-bys-in">${h}</div></section>`
+        : `<section class="an-sec${i ? " an-sec-2" : ""}"><h3 class="an-sec-h">${t}</h3>${h}</section>`)).join("")}`}
     ${archived ? `<p style="margin:1rem 0 0"><button type="button" class="btn btn-sm" id="an-archive">Archived (${archived})</button></p>` : ""}`;
   const start = focusDate && focusDate >= first ? focusDate : first;
   panel.querySelectorAll("[data-view]").forEach((b) => b.addEventListener("click", () => { view = b.dataset.view; localStorage.setItem("sw-ann-view", view); render(); }));
