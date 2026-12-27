@@ -6,13 +6,13 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1798351735";
+import { db } from "./firebase-init.js?v=1798352417";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1798351735";
-import { qrSvg } from "./qr.js?v=1798351735";
-import { versesLabel } from "./verses.js?v=1798351735";
+import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1798352417";
+import { qrSvg } from "./qr.js?v=1798352417";
+import { versesLabel } from "./verses.js?v=1798352417";
 export { versesLabel }; // sacrament.js takes it from here
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1798351735";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1798352417";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -287,7 +287,12 @@ export function mainsFor(dateISO, legacy = [], acts = []) {
     if (o.kind === "ann") { const a = orgAnnouncements().find((x) => x.id === o.id && x.from <= dateISO && dateISO <= x.to); if (a) return [fromAnn(a)]; }
     if (o.kind === "act") { const a0 = acts.find((x) => x.id === o.id && (x.end || x.date) >= dateISO), a = a0 && { ...a0, date: (a0.occ || [a0.date]).find((d) => d >= dateISO) || a0.date };
       const ss = (a?.sessions || []).filter((x) => x.date >= dateISO); // several sessions: the days it covers, then each session
-      if (a) return [{ id: a.id, title: a.title, note: ss.length > 1 ? [sessionSpan(ss, true), ...sessionLabels(ss), a.place].filter(Boolean).join("\n") // each day or time on its own line of the bar
+      // Jordan picked wireframe A (2026-12-26): a small schedule — day and time in bold, what it is beside them — and the
+      // place on its own "Where" line. The plain-text note stays for the places that list it as words.
+      const dayS = (d) => dOf(d).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+      const t12 = (t) => { if (!t) return ""; const [h, mi] = t.split(":").map(Number); return `${((h + 11) % 12) + 1}:${String(mi || 0).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`; };
+      const sched = a ? (ss.length ? ss.map((x) => ({ day: dayS(x.date), time: t12(x.time), label: x.label || "" })) : [{ day: dayS(a.date), time: t12(a.time), label: "" }]) : [];
+      if (a) return [{ id: a.id, title: a.title, sched, where: a.place || "", note: ss.length > 1 ? [sessionSpan(ss, true), ...sessionLabels(ss), a.place].filter(Boolean).join("\n") // each day or time on its own line of the bar
         : (ss.length ? [sessionSpan(ss, true), sessionLabels(ss).join(", "), a.place] : [dOf(a.date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }), a.time ? fmtTime(a.time) : "", a.place]).filter(Boolean).join(" · "), from: dateISO, to: dateISO, front: true, back: true, src: "", tagged: true, kind: "act" }]; }
     // the starred one is gone or no longer runs that Sunday: back to what the announcements say
   }
@@ -627,7 +632,9 @@ export function youthAnnDialog(dateISO, id = "", allowed = [], startOn = "", onC
 //   settings/mainAnnouncements { list: [{ id, title, note, from, to, front, back }] }   (from / to = "YYYY-MM-DD", inclusive)
 const mainDoc = () => doc(db, "settings", "mainAnnouncements");
 export const cleanMain = (raw) => (Array.isArray(raw) ? raw : []).filter((a) => a && a.title && /^\d{4}-\d{2}-\d{2}$/.test(a.from || "") && /^\d{4}-\d{2}-\d{2}$/.test(a.to || ""))
-  .map((a) => ({ id: a.id || "", title: String(a.title), note: String(a.note || ""), from: a.from, to: a.to, front: a.front !== false, back: a.back !== false, src: String(a.src || ""), tagged: !!a.tagged, kind: String(a.kind || "") })); // src = the announcement line it was picked from (not printed twice)
+  .map((a) => ({ id: a.id || "", title: String(a.title), note: String(a.note || ""), from: a.from, to: a.to, front: a.front !== false, back: a.back !== false, src: String(a.src || ""), tagged: !!a.tagged, kind: String(a.kind || ""),
+    // an activity as the main item: its days and times as a small schedule, and where it is (2026-12-26)
+    sched: (Array.isArray(a.sched) ? a.sched : []).filter((r) => r && (r.day || r.time || r.label)).slice(0, 12).map((r) => ({ day: String(r.day || ""), time: String(r.time || ""), label: String(r.label || "") })), where: String(a.where || "") })); // src = the announcement line it was picked from (not printed twice)
 export const activeMain = (list, dateISO) => cleanMain(list).filter((a) => a.from <= dateISO && dateISO <= a.to);
 const mainWhere = (a) => (a.front || a.back ? "at the top of the back" : "not shown"); // never on the front (Jordan 2026-12-26)
 const mdShort = (iso) => dOf(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
@@ -890,7 +897,7 @@ export function publicSnapshot(m, ctx) {
     settings: { wardName: programSettings.wardName, stakeName: programSettings.stakeName, logo: m.logo || programSettings.logo || "", opts: { footer: programSettings.opts?.footer || "" } }, // m.logo = a picture for this Sunday only
     labels: ctx.labels || {},
     wardAnn: [...(ctx.wardAnn || [])], // the ward's announcements that run across Sundays
-    mainAnn: cleanMain(ctx.mainAnn).map((a) => ({ title: a.title, note: a.note, from: a.from, to: a.to, front: a.front, back: a.back })), // the shared copy shows the main announcement too
+    mainAnn: cleanMain(ctx.mainAnn).map((a) => ({ title: a.title, note: a.note, from: a.from, to: a.to, front: a.front, back: a.back, sched: a.sched, where: a.where })), // the shared copy shows the main announcement too
     publishedAt: new Date().toISOString(),
   };
 }
@@ -1098,7 +1105,10 @@ export function buildProgramHtml(ctx, opts = {}) {
     + [m.chorister ? ["Music Conductor", m.chorister] : null, m.organist ? ["Organist", m.organist] : null]
         .filter(Boolean).map(([l, v]) => leader(l, esc(v))).join("");
 
-  const mainBar = main.map((a) => `<div class="main-d"><div class="main-d-t">${esc(a.title)}</div>${a.note ? `<div class="main-d-n">${esc(a.note).replace(/\n/g, "<br>")}</div>` : ""}</div>`).join("");
+  const mainBody = (a) => (a.sched?.length
+    ? `<div class="main-s">${a.sched.map((r) => `<b>${esc(r.day)}</b><b>${esc(r.time)}</b><span>${esc(r.label)}</span>`).join("")}</div>${a.where ? `<div class="main-w"><i>Where</i>${esc(a.where)}</div>` : ""}`
+    : a.note ? `<div class="main-d-n">${esc(a.note).replace(/\n/g, "<br>")}</div>` : "");
+  const mainBar = main.map((a) => `<div class="main-d"><div class="main-d-t">${esc(a.title)}</div>${mainBody(a)}</div>`).join("");
   const back = backPage({
     mainBar: o.backAnn === true ? mainBar : "",
     ann: o.backAnn === true ? wardLines.filter((l) => !boxed.has(l)) : [],
@@ -1206,6 +1216,11 @@ export function buildProgramHtml(ctx, opts = {}) {
   .back .main-d { margin: 0; background: none; color: #111; padding: .08in .3in .1in; border-top: 3px solid #111; border-bottom: 3px solid #111; }
   .back .main-d + .main-d { border-top: 0; }
   .back .main-d-t { font-size: 15pt; } .back .main-d-n { font-size: 10pt; line-height: 1.35; margin-top: .03in; }
+  /* an activity as the main item: a small schedule (day | time | what) and a "Where" line */
+  .main-s { display: grid; grid-template-columns: auto auto auto; gap: .02in .14in; width: max-content; max-width: 100%; margin: .05in auto 0; text-align: left; font-size: 10.5pt; line-height: 1.35; }
+  .main-s b { font-weight: 700; white-space: nowrap; } .main-s span:empty { display: block; }
+  .main-w { margin: .07in auto 0; padding-top: .05in; border-top: 1px solid rgba(128,128,128,.55); font-size: 10pt; }
+  .main-w i { font-size: 8pt; font-style: normal; letter-spacing: .08em; text-transform: uppercase; opacity: .75; margin-right: .08in; }
   /* the hymn-words code at the foot of the front; online, a hymn title links to its words */
   .qrs-gap { flex: none; height: .12in; }
   .qrs { display: flex; align-items: center; justify-content: center; gap: .11in; text-align: left; border-top: 1px solid #d4d4d4; padding-top: .1in; }
