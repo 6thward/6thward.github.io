@@ -6,13 +6,13 @@
 // meeting content comes straight from that Sunday's plan.
 //
 //   settings/program  { wardName, stakeName, logo (data URL | "" = built-in), opts: {...} }
-import { db } from "./firebase-init.js?v=1798351296";
+import { db } from "./firebase-init.js?v=1798351504";
 import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, onSnapshot } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1798351296";
-import { qrSvg } from "./qr.js?v=1798351296";
-import { versesLabel } from "./verses.js?v=1798351296";
+import { openModal, closeModal, toast, esc, fmtTime, cleanSessions, sessionSpan, sessionLabels } from "./ui.js?v=1798351504";
+import { qrSvg } from "./qr.js?v=1798351504";
+import { versesLabel } from "./verses.js?v=1798351504";
 export { versesLabel }; // sacrament.js takes it from here
-import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1798351296";
+import { CHURCH_PICS, churchPicUrl } from "./church-pics.js?v=1798351504";
 
 export const DEFAULT_LOGO = "assets/program-logo.jpg"; // Christus arch, built in
 // Fixed by Jordan (2026-09-19): Presiding + Conducting always shown, speaker
@@ -287,7 +287,8 @@ export function mainsFor(dateISO, legacy = [], acts = []) {
     if (o.kind === "ann") { const a = orgAnnouncements().find((x) => x.id === o.id && x.from <= dateISO && dateISO <= x.to); if (a) return [fromAnn(a)]; }
     if (o.kind === "act") { const a0 = acts.find((x) => x.id === o.id && (x.end || x.date) >= dateISO), a = a0 && { ...a0, date: (a0.occ || [a0.date]).find((d) => d >= dateISO) || a0.date };
       const ss = (a?.sessions || []).filter((x) => x.date >= dateISO); // several sessions: the days it covers, then each session
-      if (a) return [{ id: a.id, title: a.title, note: (ss.length ? [sessionSpan(ss, true), sessionLabels(ss).join(", "), a.place] : [dOf(a.date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }), a.time ? fmtTime(a.time) : "", a.place]).filter(Boolean).join(" · "), from: dateISO, to: dateISO, front: true, back: true, src: "", tagged: true, kind: "act" }]; }
+      if (a) return [{ id: a.id, title: a.title, note: ss.length > 1 ? [sessionSpan(ss, true), ...sessionLabels(ss), a.place].filter(Boolean).join("\n") // each day or time on its own line of the bar
+        : (ss.length ? [sessionSpan(ss, true), sessionLabels(ss).join(", "), a.place] : [dOf(a.date).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }), a.time ? fmtTime(a.time) : "", a.place]).filter(Boolean).join(" · "), from: dateISO, to: dateISO, front: true, back: true, src: "", tagged: true, kind: "act" }]; }
     // the starred one is gone or no longer runs that Sunday: back to what the announcements say
   }
   return [
@@ -305,10 +306,10 @@ export function watchOrgAnnouncements(fn) {
   }, () => {});
 }
 // Show only the back page of a built program in a frame, sized to the page, with one item outlined (2026-12-26).
-function backOnly(frame, box, html, hitTitle = "") {
+function backOnly(frame, box, html, hitTitle = "", crop = true) {
   frame.onload = () => { const d = frame.contentDocument; if (!d?.body) return;
     const st = d.createElement("style");
-    st.textContent = ".bar{display:none!important}html,body{background:#fff!important;margin:0}.sheet{margin:0!important;width:4.25in!important;grid-template-columns:4.25in!important;box-shadow:none!important;height:auto!important}.sheet:not(:has(.back)){display:none!important}.sheet .prog+.prog{display:none!important}.prog{border-right:0!important;height:auto!important;padding-bottom:.25in!important}.back{padding-top:.25in!important}.ya-hit{outline:2px solid #2f6fdb;outline-offset:3px;border-radius:2px}";
+    st.textContent = ".bar{display:none!important}html,body{background:#fff!important;margin:0}.sheet{margin:0!important;width:4.25in!important;grid-template-columns:4.25in!important;box-shadow:none!important}.sheet:not(:has(.back)){display:none!important}.sheet .prog+.prog{display:none!important}.prog{border-right:0!important}" + (crop ? ".sheet,.prog{height:auto!important}.prog{padding-bottom:.25in!important}.back{padding-top:.25in!important}" : "") + ".ya-hit{outline:2px solid #2f6fdb;outline-offset:3px;border-radius:2px}";
     d.head.appendChild(st);
     if (hitTitle) [...d.querySelectorAll(".bk-ban, .bk-cal, .bk-ann > div, .main-d, .bk-temple")].filter((n) => n.textContent.includes(hitTitle)).forEach((n) => n.classList.add("ya-hit"));
     const k = Math.min(1, box.clientWidth / (4.25 * 96));
@@ -327,7 +328,7 @@ export function previewBackDialog(dateISO) {
     ${has ? `<div class="ya-prev-box" id="pb-box"><iframe id="pb-frame" title="Back of the program"></iframe></div>` : `<p style="margin:.4rem 0 .8rem">Nothing prints on the back that Sunday yet.</p>`}
     <div class="modal-actions"><span></span><div class="right"><button class="btn" id="pb-close" type="button">Close</button></div></div>`);
   el.querySelector("#pb-close").addEventListener("click", closeModal);
-  if (has) backOnly(el.querySelector("#pb-frame"), el.querySelector("#pb-box"), html);
+  if (has) backOnly(el.querySelector("#pb-frame"), el.querySelector("#pb-box"), html, "", false); // the true page, fitted the way the print is
 }
 
 // One form for announcements AND activities (Jordan, 2026-12-20): tick "This happens on a date" and it is an
@@ -930,6 +931,11 @@ const annLines = (m) => ((m?.items || []).find((it) => it.kind === "announcement
 const TEMPLE_SVG = `<svg class="bk-temple-i" viewBox="0 0 100 118" fill="none" stroke="#111" stroke-width="1.15" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M4 114h92"/><path d="M12 114l4-60h22M62 54h22l4 60"/><path d="M16 54v-4h3v4"/><path d="M22.5 54v-4h3v4"/><path d="M29 54v-4h3v4"/><path d="M35 54v-4h3v4"/><path d="M62 54v-4h3v4"/><path d="M68.5 54v-4h3v4"/><path d="M75 54v-4h3v4"/><path d="M81 54v-4h3v4"/><path d="M38 114V54M62 114V54M38 54h24"/><path d="M15 80h70M16.5 58h21.5M62 58h21.5"/><circle cx="22.5" cy="62.5" r="1.8"/><circle cx="31.5" cy="62.5" r="1.8"/><circle cx="68.5" cy="62.5" r="1.8"/><circle cx="77.5" cy="62.5" r="1.8"/><path d="M20.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M29.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M66.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M75.3 77V69.2a2.2 2.2 0 0 1 4.4 0V77z"/><path d="M46.5 77V61.5a3.5 3.5 0 0 1 7 0V77z"/><path d="M50 58.5V77M46.5 68h7"/><path d="M46.5 104V87.5a3.5 3.5 0 0 1 7 0V104z"/><path d="M50 84.5V104M46.5 94h7"/><path d="M19.8 98V88.2a2.2 2.2 0 0 1 4.4 0V98z"/><path d="M75.8 98V88.2a2.2 2.2 0 0 1 4.4 0V98z"/><circle cx="31.5" cy="86" r="1.8"/><circle cx="68.5" cy="86" r="1.8"/><path d="M28.8 104V94.7a2.7 2.7 0 0 1 5.4 0V104z"/><path d="M65.8 104V94.7a2.7 2.7 0 0 1 5.4 0V104z"/><path d="M28 104h7l4 10H21zM24.5 109h13M65 104h7l7 10H61zM62.5 109h13"/><path d="M44 114v-4a6 3 0 0 1 12 0v4"/><path d="M38 54V37h24v17"/><path d="M36 37h28"/><path d="M41 52V43.5a2.5 2.5 0 0 1 5 0V52z"/><path d="M47.5 52V43.5a2.5 2.5 0 0 1 5 0V52z"/><path d="M54 52V43.5a2.5 2.5 0 0 1 5 0V52z"/><path d="M39 37v-4h22v4M39 35h22M43 33v4M47 33v4M53 33v4M57 33v4"/><path d="M43 33V20h14v13"/><path d="M41 20h18"/><path d="M47 33V20M53 33V20"/><path d="M44.5 29v-4M49 29v-4h2v4M55.5 29v-4"/><path d="M46 20v-8h8v8"/><path d="M45 12h10"/><path d="M46 12a4 5 0 0 1 8 0"/><path d="M50 7V1.5"/><circle cx="50" cy="2.2" r="1" fill="#111" stroke="none"/></svg>`;
 // always printed in the temple day box, in italics (Jordan, 2026-12-21)
 const TEMPLE_RESERVE = "Please reserve your own appointment online. If you need assistance reserving an appointment or attending, please ask your minister, the Elders Quorum or the Relief Society.";
+// Several days or times (a stake conference): each one on its own line, the day and time in bold (Jordan, 2026-12-26;
+// they had run together in one sentence).
+const sessParts = (ss) => { const oneDay = ss.every((x) => x.date === ss[0].date);
+  return ss.map((x) => ({ when: [oneDay ? "" : dOf(x.date).toLocaleDateString("en-US", { weekday: "short" }), x.time ? fmtTime(x.time) : ""].filter(Boolean).join(" "), label: x.label || "" })); };
+const sessLines = (ss, tag, cls) => sessParts(ss).map((p) => `<${tag} class="${cls}"><b>${esc(p.when)}</b>${p.when && p.label ? " · " : ""}${esc(p.label)}</${tag}>`).join("");
 function backPage({ ann, acts, weeks, council, mainBar = "", youth = [], annBanners = [] }) {
   const sec = (title, sub, body) => `<div class="bk-s${title === "Ward Council" ? " bk-s-council" : ""}"><div class="bk-h"><span>${esc(title)}</span></div>${sub ? `<div class="bk-sub">${esc(sub)}</div>` : ""}${body}</div>`;
   const day = (iso) => dOf(iso).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
@@ -946,7 +952,7 @@ function backPage({ ann, acts, weeks, council, mainBar = "", youth = [], annBann
     .sort((x, y) => x.bkey.localeCompare(y.bkey)).slice(0, BANNER_MAX), banner = banners[0], temple = acts.find((a) => a.feature === "temple");
   const whenShort = (a) => (a.sessions?.length ? sessionSpan(a.sessions, true) : dOf(a.date).toLocaleDateString("en-US", { weekday: "short", month: "long", day: "numeric" }) + (a.time ? " · " + fmtTime(a.time) : ""));
   const kicker = (a) => (a.org && a.org !== "Ward" ? a.org : a.ann ? "Announcement" : "Ward Activity");
-  const bigBan = (a) => `<div class="bk-ban"><div class="bk-ban-k">${esc(kicker(a))}</div><div class="bk-ban-t">${esc(a.title)}</div>${a.ann ? "" : `<div class="bk-ban-w">${esc(when(a))}</div>`}${a.place || a.note ? `<div class="bk-ban-n">${esc([a.place, a.note].filter(Boolean).join(" · "))}</div>` : ""}</div>`;
+  const bigBan = (a) => `<div class="bk-ban"><div class="bk-ban-k">${esc(kicker(a))}</div><div class="bk-ban-t">${esc(a.title)}</div>${a.ann ? "" : a.sessions?.length > 1 ? `<div class="bk-ban-w">${esc(sessionSpan(a.sessions, true))}</div><div class="bk-ban-ss">${sessLines(a.sessions, "div", "bk-ban-s")}</div>` : `<div class="bk-ban-w">${esc(when(a))}</div>`}${a.place || a.note ? `<div class="bk-ban-n">${esc([a.place, a.note].filter(Boolean).join(" · "))}</div>` : ""}</div>`;
   const square = (a, extra) => `<div class="bk-ban"><div class="bk-ban-k">${esc(kicker(a))}</div><div class="bk-ban-t">${esc(a.title)}</div>${a.ann ? "" : `<div class="bk-ban-w">${esc(whenShort(a))}</div>`}${extra && (a.place || (a.ann && a.note)) ? `<div class="bk-ban-n">${esc(a.place || a.note)}</div>` : ""}</div>`;
   const bannerHtml = banners.length === 1 ? bigBan(banner) : banners.length === 2 ? `<div class="bk-ban2">${banners.map((a) => square(a, true)).join("")}</div>`
     : banners.length === 3 ? `${bigBan(banner)}<div class="bk-ban2">${banners.slice(1).map((a) => square(a, false)).join("")}</div>` : "";
@@ -972,7 +978,7 @@ function backPage({ ann, acts, weeks, council, mainBar = "", youth = [], annBann
   const actTag = (o) => genTag[o] || "";
   const calRows = acts.map((a) => { const t = actTag(a.org || ""), org = !t && a.org && a.org !== "Ward" ? a.org : "";
     const ss = a.sessions?.length ? a.sessions : null; // several sessions: the days in the date column, each session on a line under the name
-    return `<div class="bk-cal"><div class="bk-cal-d">${ss ? esc(sessionSpan(ss)) : `${esc(day(a.date))}${a.time ? `<span>${esc(fmtTime(a.time))}</span>` : ""}`}</div><div class="bk-cal-w">${t ? `<span class="bk-tag">${t}</span>` : ""}<b>${esc(a.title)}</b>${ss ? `<span class="bk-cal-s">${esc(sessionLabels(ss).join(" · "))}</span>` : ""}${org || a.place || a.note ? `<span>${esc([org, a.place, a.note].filter(Boolean).join(" · "))}</span>` : ""}</div></div>`; }).join("");
+    return `<div class="bk-cal"><div class="bk-cal-d">${ss ? esc(sessionSpan(ss)) : `${esc(day(a.date))}${a.time ? `<span>${esc(fmtTime(a.time))}</span>` : ""}`}</div><div class="bk-cal-w">${t ? `<span class="bk-tag">${t}</span>` : ""}<b>${esc(a.title)}</b>${ss ? sessLines(ss, "span", "bk-cal-s") : ""}${org || a.place || a.note ? `<span>${esc([org, a.place, a.note].filter(Boolean).join(" · "))}</span>` : ""}</div></div>`; }).join("");
   const notices = `${ann.length ? `<div class="bk-ann">${ann.map((l) => `<div>${esc(l)}</div>`).join("")}</div>` : ""}${taggedLines ? `<div class="bk-ann bk-tagged">${taggedLines}</div>` : ""}`;
   if (notices) parts.push(sec("Announcements", "", notices));
   if (calRows) parts.push(sec("On the Calendar", "", calRows));
@@ -984,9 +990,12 @@ function backPage({ ann, acts, weeks, council, mainBar = "", youth = [], annBann
     // one running paragraph — "Jan 17 Name, Name · Jan 18 Name · …" — not a row for each day: a full week of
     // birthdays has to leave room for everything else on the back (Jordan, 2026-12-20)
     const md = (iso) => dOf(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    // When the page has room, a row for each date with its names after it; when that would push anything else to shrink
+    // or be cut, the running paragraph instead. Both are printed here and the page's own fit step shows one (2026-12-26).
+    const rowsOf = (w) => w.days.map((dy) => `<div class="bk-bd-row"><span class="bk-bd-d">${esc(md(dy.date))}</span><span class="bk-bd-n">${dy.names.map(esc).join(", ")}</span></div>`).join("");
     const run = (w) => w.days.map((dy) => `<span class="bk-bd-i"><span class="bk-bd-d">${esc(md(dy.date))}</span> ${dy.names.map(esc).join(", ")}</span>`).join(`<span class="bk-bd-sep"> · </span>`);
     parts.push(sec("Happy Birthday", "", withDays.map((w) => `${w.extra ? `<div class="bk-why">${esc(rangeLabel(w.from, w.to))} — ${esc((w.why || "no sacrament meeting") + " on " + dOf(w.from).toLocaleDateString("en-US", { month: "long", day: "numeric" }))}</div>` : ""}
-      <div class="bk-bd">${run(w)}</div>`).join("")));
+      <div class="bk-bd bk-bd-run">${run(w)}</div><div class="bk-bd bk-bd-rows">${rowsOf(w)}</div>`).join("")));
   }
   // the ward council always sits at the very bottom of the back, whatever else is above it (Jordan, 2026-12-20)
   if (council.length) parts.push(sec("Ward Council", "", council.map((c, i) => `<div class="bk-c" data-i="${i}" data-p="${Number(c.prio) || 7}"><div class="r"><span class="l">${c.title ? `${esc(c.title)}: ` : ""}<b>${esc(c.name)}</b></span>${c.phone ? `<span class="dots"></span><span class="v">${esc(c.phone)}</span>` : ""}</div></div>`).join("") /* one line each: "Bishop: Name … phone" (Jordan, 2026-12-20) */));
@@ -1089,12 +1098,13 @@ export function buildProgramHtml(ctx, opts = {}) {
     + [m.chorister ? ["Music Conductor", m.chorister] : null, m.organist ? ["Organist", m.organist] : null]
         .filter(Boolean).map(([l, v]) => leader(l, esc(v))).join("");
 
-  const mainBar = main.map((a) => `<div class="main-d"><div class="main-d-t">${esc(a.title)}</div>${a.note ? `<div class="main-d-n">${esc(a.note)}</div>` : ""}</div>`).join("");
+  const mainBar = main.map((a) => `<div class="main-d"><div class="main-d-t">${esc(a.title)}</div>${a.note ? `<div class="main-d-n">${esc(a.note).replace(/\n/g, "<br>")}</div>` : ""}</div>`).join("");
   const back = backPage({
     mainBar: o.backAnn === true ? mainBar : "",
     ann: o.backAnn === true ? wardLines.filter((l) => !boxed.has(l)) : [],
     youth: o.backYouth === true ? cleanYouth(ctx.youth) : [],
-    acts: o.backAct === true ? (ctx.activities || []) : [],
+    // an activity that is the main item (the black bar) is not printed again as a banner or under On the Calendar
+    acts: o.backAct === true ? (ctx.activities || []).filter((a) => !(o.backAnn === true && main.some((x) => x.kind === "act" && x.id && x.id === a.id))) : [],
     annBanners: o.backAnn === true ? (ctx.bannerAnn || []) : [],
     weeks: o.birthdays === true ? (ctx.birthdays || []) : [],
     council: o.backCouncil === true ? (ctx.council || []) : [],
@@ -1208,6 +1218,8 @@ export function buildProgramHtml(ctx, opts = {}) {
   .bk-ban-k { font-variant: small-caps; letter-spacing: .14em; font-size: 9.5pt; }
   .bk-ban-t { font-size: 19pt; font-weight: 700; line-height: 1.1; margin: .04in 0 .06in; }
   .bk-ban-w { font-size: 11pt; font-weight: 700; }
+  .bk-ban-ss { margin-top: .03in; font-size: 10.5pt; line-height: 1.3; } .bk-ban-s b { font-weight: 700; }
+  .bk-cal-s b { font-weight: 700; }
   .bk-ban-n { font-size: 9.5pt; margin-top: .04in; line-height: 1.3; }
   .bk-temple { display: flex; align-items: center; gap: .14in; border: 1.5px solid #222; padding: .1in .14in; }
   .bk-ban + .bk-temple, .bk-ban2 + .bk-temple { margin-top: .14in; }
@@ -1243,6 +1255,8 @@ export function buildProgramHtml(ctx, opts = {}) {
   .bk-act-w { flex: 1; min-width: 0; }
   .bk-act-w span { display: block; font-size: 9pt; color: #444; }
   .bk-bd { font-size: 10pt; line-height: 1.45; }
+  .bk-bd-run { display: none; } .bk.bd-run .bk-bd-run { display: block; } .bk.bd-run .bk-bd-rows { display: none; }
+  .bk-bd-row { display: flex; gap: .12in; align-items: baseline; } .bk-bd-row .bk-bd-d { flex: 0 0 .62in; } .bk-bd-n { flex: 1; min-width: 0; }
   .bk-bd-d { font-variant: small-caps; letter-spacing: .04em; font-size: 9.5pt; font-weight: 700; white-space: nowrap; }
   .bk-bd-sep { color: #777; }
   .bk-why { font-size: 9pt; font-style: italic; color: #444; margin: .08in 0 .04in; }
@@ -1282,6 +1296,8 @@ export function buildProgramHtml(ctx, opts = {}) {
       // a ward council line that is too long for the column gets smaller type, that line only
       el.querySelectorAll(".bk-c .r").forEach((r) => { r.style.fontSize = ""; let pt = 9.5; r.classList.remove("wrap"); while (r.scrollWidth > r.clientWidth + 1 && pt > 8) { pt -= 0.25; r.style.fontSize = pt + "pt"; } if (r.scrollWidth > r.clientWidth + 1) { r.style.fontSize = ""; r.classList.add("wrap"); } }); // still too long
       const over = () => el.scrollHeight > el.clientHeight + 1;
+      // birthdays: a row for each date when everything fits at full size, otherwise the running paragraph
+      el.classList.remove("bd-run"); if (over() && el.querySelector(".bk-bd-rows")) el.classList.add("bd-run");
       const shrinkTo = (min) => { while (over() && k > min) { k -= 0.03; el.style.zoom = k.toFixed(2); } };
       shrinkTo(0.94); // a hair smaller is not worth dropping anyone for
       if (over() && rows.length > 3) {

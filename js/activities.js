@@ -3,11 +3,11 @@
 // before it (1–4, set on each activity; 2 unless changed), with no one having to retype it.
 //   activities/{id}  { org, title, date: "YYYY-MM-DD", time: "HH:MM" | "", place, note, weeks: 1–4, by, updatedMs }
 // Shown to anyone given the Activities page; the Sacrament page reads it for the program.
-import { db } from "./firebase-init.js?v=1798351296";
-import { ctx, can } from "./app.js?v=1798351296";
+import { db } from "./firebase-init.js?v=1798351504";
+import { ctx, can } from "./app.js?v=1798351504";
 import { collection, onSnapshot, doc, setDoc, deleteDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtTime, todayISO, comingSundayISO, cleanSessions } from "./ui.js?v=1798351296";
-import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, setBannerCounter, BANNER_MAX, setActivityDraftHook } from "./program.js?v=1798351296";
+import { openModal, closeModal, toast, esc, fmtTime, todayISO, comingSundayISO, cleanSessions } from "./ui.js?v=1798351504";
+import { youthAnnDialog, annOrgsAllowed, watchOrgAnnouncements, orgAnnouncements, setBannerCounter, BANNER_MAX, setActivityDraftHook } from "./program.js?v=1798351504";
 
 const ORGS = ["Ward", "Relief Society", "Elders Quorum", "Young Women", "Young Men", "Primary", "Sunday School", "Stake"];
 const DEFAULT_WEEKS = 2; // most activities show about two weeks out (Jordan, 2026-12-20; was 3)
@@ -70,7 +70,7 @@ export function programActivities(sundayISO) {
   // each activity at its next day on or after that Sunday (a repeating one moves along week by week), once its weeks have begun
   return cur().map((a) => ({ a, next: nextOn(a, sundayISO) })).filter(({ a, next }) => next && firstSunday(a) <= sundayISO)
     .sort((x, y) => x.next.localeCompare(y.next) || (x.a.time || "").localeCompare(y.a.time || ""))
-    .map(({ a, next }) => ({ date: next, time: a.time || "", org: a.org || "", title: a.title, place: a.place || "", note: [repeatNote(a, next), a.note || ""].filter(Boolean).join(" · "),
+    .map(({ a, next }) => ({ id: a.id, date: next, time: a.time || "", org: a.org || "", title: a.title, place: a.place || "", note: [repeatNote(a, next), a.note || ""].filter(Boolean).join(" · "),
       feature: !FEATURES.some(([k]) => k === a.feature) ? "" : a.feature === "activity" && bannerDays(a).length && !bannerDays(a).includes(sundayISO) ? "" : a.feature, inWindow: true, // a banner only on its picked Sundays
       sessions: sess(a).filter((x) => x.date >= sundayISO), // the sessions still to come that Sunday
       youthBap: youthBapOf(a) && youthBapOf(a).date >= sundayISO ? youthBapOf(a) : null })) // the youth baptisms, until their day has passed
