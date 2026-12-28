@@ -1,17 +1,17 @@
 // Public Self-Reliance Plan form (2026-09-27): selfreliance.html?k=TOKEN
 // No sign-in. The link's token must be an active srLinks doc; the answers
 // are written once and can't be read back by the public.
-import { db } from "./firebase-init.js?v=1798433504";
+import { db } from "./firebase-init.js?v=1798433549";
 import {
   doc, getDoc, setDoc, updateDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {
   INCOME, EXPENSES, FILE_KINDS,
   MAX_FILES_PER_KIND, MAX_FILE_BYTES, ACCEPT, money, fmtMoney, fmtBytes, totals, newId, uploadFile, chunkCount,
-} from "./sr-shared.js?v=1798433504";
+} from "./sr-shared.js?v=1798433549";
 
-import { suggestRequest } from "./sr-suggest.js?v=1798433504";
-import { showMessages, alreadyRead, readBy } from "./sr-welcome.js?v=1798433504";
+import { suggestRequest } from "./sr-suggest.js?v=1798433549";
+import { showMessages, alreadyRead, readBy } from "./sr-welcome.js?v=1798433549";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const DRAFT_KEY = "sr-draft";
@@ -66,8 +66,8 @@ export async function initForm(mount, token) {
         <h2><span class="sr-step">Step 2</span> What are my income and expenses?</h2>
         <p class="sr-help">Monthly amounts. Best estimates are fine. If you have none, type 0.</p>
         <h3>Monthly income</h3>
-        <h4 class="sr-h4">Income from jobs <b class="sr-req">*</b></h4>
-        <div class="sr-inc-head"><span>Individual</span><span>Job</span><span>Monthly income</span></div>
+        <h4 class="sr-h4">Household income <b class="sr-req">*</b></h4>
+        <div class="sr-inc-head"><span>Individual</span><span>Income source</span><span>Monthly income</span></div>
         <div id="sr-inc"></div>
         <button type="button" class="sr-btn sr-btn-ghost sr-add-row" data-add="inc">+ Add another income</button>
         ${INCOME.filter(([k]) => k !== "household").map(([k, l]) => moneyRow("income", k, l)).join("")}
@@ -213,7 +213,7 @@ function drawFiles(mount, kind) {
 // ---- lines they can add: jobs, debts, other expenses and expenses they could drop ----
 const MAX_ROWS = 15;
 const ROWS = {
-  inc: `<input data-f="inc-who" placeholder="Name" aria-label="Individual" maxlength="80" autocomplete="off"><input data-f="inc-job" placeholder="Job or employer" aria-label="Job" maxlength="120" autocomplete="off"><span class="sr-dollar"><input inputmode="decimal" data-f="inc-amount" aria-label="Monthly income" autocomplete="off"></span>`,
+  inc: `<input data-f="inc-who" placeholder="Name" aria-label="Individual" maxlength="80" autocomplete="off"><input data-f="inc-job" placeholder="Income source" aria-label="Income source" maxlength="120" autocomplete="off"><span class="sr-dollar"><input inputmode="decimal" data-f="inc-amount" aria-label="Monthly income" autocomplete="off"></span>`,
   debt: `<input data-f="debt-label" placeholder="What is it?" aria-label="Debt" maxlength="120" autocomplete="off"><span class="sr-dollar"><input inputmode="decimal" data-f="debt-amount" aria-label="Monthly payment" autocomplete="off"></span>`,
   oth: `<input data-f="oth-label" placeholder="What is it?" aria-label="Other expense" maxlength="120" autocomplete="off"><span class="sr-dollar"><input inputmode="decimal" data-f="oth-amount" aria-label="Monthly amount" autocomplete="off"></span>`,
   red: `<input data-f="red-label" placeholder="Which expense?" aria-label="Expense I could reduce or drop" maxlength="120" autocomplete="off"><span class="sr-dollar"><input inputmode="decimal" data-f="red-amount" aria-label="Amount I could save each month" autocomplete="off"></span><span class="sr-by" data-l="I will do it by"><input data-f="red-by" type="date" aria-label="I will do it by"></span>`,

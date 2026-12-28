@@ -49,7 +49,7 @@
   .sr-row .sr-file-x { min-height: 2.4rem; padding: .2rem; }
   .sr-add-row { margin: .35rem 0 .6rem; padding: .45rem .9rem; font-size: .92rem; } .sr-add-row[hidden] { display: none; }
   .sr-bad { border-color: var(--danger); background: #fff7f5; }
-  .sr-row-inc:has(.sr-bad)::after { content: "Please fill in the name, job and monthly income. If none, type 0 for the income."; grid-column: 1 / -1; color: var(--danger); font-size: .82rem; font-weight: 600; }
+  .sr-row-inc:has(.sr-bad)::after { content: "Please fill in the name, income source and monthly income. If none, type 0 for the income."; grid-column: 1 / -1; color: var(--danger); font-size: .82rem; font-weight: 600; }
   .sr-row-debt:has(.sr-bad)::after { content: "Please fill in what it is and the amount. If none, type 0 for the amount."; grid-column: 1 / -1; color: var(--danger); font-size: .82rem; font-weight: 600; }
   .sr-gov { margin: .6rem 0 .2rem; }
   .sr-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.4rem; }
@@ -100,7 +100,7 @@
 <body>
 <div id="sr"><div class="sr-loading">Opening the form…</div></div>
 <script type="module">
-  import { initForm } from "./js/sr-form.js?v=1798433504";
+  import { initForm } from "./js/sr-form.js?v=1798433549";
   initForm(document.getElementById("sr"), new URLSearchParams(location.search).get("k") || "");
 </script>
 </body>
