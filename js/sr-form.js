@@ -1,17 +1,17 @@
 // Public Self-Reliance Plan form (2026-09-27): selfreliance.html?k=TOKEN
 // No sign-in. The link's token must be an active srLinks doc; the answers
 // are written once and can't be read back by the public.
-import { db } from "./firebase-init.js?v=1798433404";
+import { db } from "./firebase-init.js?v=1798433504";
 import {
   doc, getDoc, setDoc, updateDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {
   INCOME, EXPENSES, FILE_KINDS,
   MAX_FILES_PER_KIND, MAX_FILE_BYTES, ACCEPT, money, fmtMoney, fmtBytes, totals, newId, uploadFile, chunkCount,
-} from "./sr-shared.js?v=1798433404";
+} from "./sr-shared.js?v=1798433504";
 
-import { suggestRequest } from "./sr-suggest.js?v=1798433404";
-import { showMessages, alreadyRead, readBy } from "./sr-welcome.js?v=1798433404";
+import { suggestRequest } from "./sr-suggest.js?v=1798433504";
+import { showMessages, alreadyRead, readBy } from "./sr-welcome.js?v=1798433504";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const DRAFT_KEY = "sr-draft";
@@ -97,9 +97,9 @@ export async function initForm(mount, token) {
 
       <div class="sr-card">
         <h2><span class="sr-step">Step 3</span> What other resources are available?</h2>
-        <label class="sr-field"><span>My own resources and skills</span><textarea name="resSelf" rows="3"></textarea></label>
-        <label class="sr-field"><span>Help available from family (parents, children, siblings, others)</span><textarea name="resFamily" rows="3"></textarea></label>
-        <label class="sr-field"><span>Community resources that could help</span><textarea name="resCommunity" rows="3"></textarea></label>
+        <label class="sr-field"><span>My own resources and skills <b class="sr-req">*</b></span><textarea name="resSelf" required rows="3"></textarea></label>
+        <label class="sr-field"><span>Help available from family (parents, children, siblings, others) <b class="sr-req">*</b></span><textarea name="resFamily" required rows="3"></textarea></label>
+        <label class="sr-field"><span>Community resources that could help <b class="sr-req">*</b></span><em class="sr-specific sr-note">If you need assistance knowing what community resources are available, please indicate that below.</em><textarea name="resCommunity" required rows="3"></textarea></label>
       </div>
 
       <div class="sr-card">
