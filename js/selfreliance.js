@@ -1,16 +1,16 @@
 // Self-Reliance page (2026-09-27) — who has sent in a Self-Reliance Plan, and
 // what they answered. Only the bishop and people given this page can open
 // it; the rules enforce that, not just the menu.
-import { db } from "./firebase-init.js?v=1798435657";
-import { ctx, can } from "./app.js?v=1798435657";
+import { db } from "./firebase-init.js?v=1798436051";
+import { ctx, can } from "./app.js?v=1798436051";
 import {
   collection, onSnapshot, doc, getDocs, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { initCases, setAppPlans } from "./sr-cases.js?v=1798435657";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1798435657";
+import { initCases, setAppPlans } from "./sr-cases.js?v=1798436051";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1798436051";
 import {
   INCOME, EXPENSES, FILE_KINDS, fmtMoney, fmtBytes, money, totals, newId, formLink, fetchFile,
-} from "./sr-shared.js?v=1798435657";
+} from "./sr-shared.js?v=1798436051";
 
 let plans = [];
 let links = [];
@@ -146,7 +146,7 @@ function planHtml(p) {
         <div class="sr-money-cols">
           <table class="sr-mt"><thead><tr><th>Income</th><th class="num"></th></tr></thead><tbody>${incomeRows()}${p.governmentType ? `<tr><td colspan="2"><span class="row-sub">Kind of government assistance:</span> ${esc(p.governmentType)}</td></tr>` : ""}</tbody>
             <tfoot><tr><td>Total income</td><td class="num">${fmtMoney(t.income)}</td></tr></tfoot></table>
-          <table class="sr-mt"><thead><tr><th>Expenses</th><th class="num"></th></tr></thead><tbody>${moneyRows(EXPENSES.filter(([k]) => k in (p.expenses || {}) && !(k === "debt" && (p.debts || []).length) && !(k === "utilities" && (p.utilities || []).length)), p.expenses)}${listRows((p.utilities || []).map((r) => ({ label: `Utility · ${r.label || "not named"}`, amount: r.amount })))}${listRows((p.debts || []).map((r) => ({ label: `Debt · ${r.label || "not named"}`, amount: r.amount })))}${listRows(p.otherExpenses)}</tbody>
+          <table class="sr-mt"><thead><tr><th>Expenses</th><th class="num"></th></tr></thead><tbody>${moneyRows(EXPENSES.filter(([k]) => k in (p.expenses || {}) && !(k === "debt" && (p.debts || []).length) && !(k === "utilities" && (p.utilities || []).length) && !(k === "insurance" && (p.insurance || []).length)), p.expenses)}${listRows((p.insurance || []).map((r) => ({ label: `Insurance · ${r.label || "not named"}`, amount: r.amount })))}${listRows((p.utilities || []).map((r) => ({ label: `Utility · ${r.label || "not named"}`, amount: r.amount })))}${listRows((p.debts || []).map((r) => ({ label: `Debt · ${r.label || "not named"}`, amount: r.amount })))}${listRows(p.otherExpenses)}</tbody>
             <tfoot><tr><td>Total expenses</td><td class="num">${fmtMoney(t.expenses)}</td></tr></tfoot></table>
         </div>
         <div class="sr-net-line ${t.net < 0 ? "neg" : ""}"><span>Income minus expenses</span><b>${fmtMoney(t.net)}</b></div>

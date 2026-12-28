@@ -11,7 +11,7 @@
 //   selfReliance/{sid}                 the answers + a list of files
 //   selfReliance/{sid}/chunks/{f}_{i}  { f: fileId, i: index, d: Bytes }
 //   srLinks/{token}                    a form link that is allowed to submit
-import { db } from "./firebase-init.js?v=1798435657";
+import { db } from "./firebase-init.js?v=1798436051";
 import {
   doc, collection, getDocs, setDoc, Bytes,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
@@ -27,12 +27,16 @@ export const EXPENSES = [
   ["housing", "Housing"],
   ["water", "Water"],
   ["medical", "Medical"],
-  ["transportation", "Transportation"],
+  ["transportation", "Transportation"], // older forms; now car payment, gas and bus pass (2026-12-27)
+  ["carPayment", "Car payment"],
+  ["gas", "Gas for the car"],
+  ["bus", "Bus pass, other rides"],
   ["education", "Education"],
   ["debt", "Debt payments"],
   ["clothing", "Clothing"],
   ["power", "Electricity, fuel"],
   ["utilities", "Utilities"], // 2026-12-27: replaces water + power, which only older forms carry
+  ["insurance", "Insurance"],
   ["cell", "Cell phone"],
   ["internet", "Internet"],
 ];
