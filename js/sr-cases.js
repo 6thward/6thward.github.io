@@ -18,19 +18,19 @@
 //   plan[]     — the plan, as dated notes { id, at, text, by } (2026-10-11)
 
 // Same privacy as the rest of this page: only the bishop and people given Self-Reliance.
-import { db } from "./firebase-init.js?v=1798432728";
-import { ctx, can, goTab } from "./app.js?v=1798432728";
+import { db } from "./firebase-init.js?v=1798432931";
+import { ctx, can, goTab } from "./app.js?v=1798432931";
 import {
   collection, onSnapshot, doc, addDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { uploadAttachment, fetchAttachment, openAttachment, deleteAttachment, fmtBytes, fileIcon, MAX_ATTACH_BYTES, ATTACH_ACCEPT } from "./files.js?v=1798432728";
-import { notesHtml, toggleTodoLine, handleNoteKeys, toolbarHtml, wireToolbar, plainLine, inlineFmt } from "./notes.js?v=1798432728";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1798432728";
+import { uploadAttachment, fetchAttachment, openAttachment, deleteAttachment, fmtBytes, fileIcon, MAX_ATTACH_BYTES, ATTACH_ACCEPT } from "./files.js?v=1798432931";
+import { notesHtml, toggleTodoLine, handleNoteKeys, toolbarHtml, wireToolbar, plainLine, inlineFmt } from "./notes.js?v=1798432931";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1798432931";
 import {
   INC, EXP, QA, parseCsv, mapResponses, personKey, respTotals, fmtUsd, isBlank, writeupSections,
   parseBudgetCsv, parseMoney, budgetTotals, fmtUsdC,
-} from "./sr-import.js?v=1798432728";
-import { suggestRequest } from "./sr-suggest.js?v=1798432728";
+} from "./sr-import.js?v=1798432931";
+import { suggestRequest } from "./sr-suggest.js?v=1798432931";
 
 let mount = null, cases = [], started = false, openId = null, openRi = null;
 let loaded = null, markLoaded = null; // resolves once the cards have arrived (for opening one from another page)
@@ -308,7 +308,7 @@ const num = (v) => { const n = Number(v); return isFinite(n) && n > 0 ? Math.rou
 function formBudget(c) {
   const mk = (label, amount) => ({ label, amount, note: "", orig: amount });
   const fromPlan = (p) => ({ at: planDate(p),
-    income: APP_INC.map(([k, l]) => [l, num(p.income?.[k])]).filter(([, a]) => a != null).map(([l, a]) => mk(l, a)),
+    income: APP_INC.map(([k, l]) => [l, num(p.income?.[k]), k]).filter(([, a]) => a != null).map(([l, a, k]) => ({ ...mk(l, a), note: k === "government" ? String(p.governmentType || "") : "" })), // food stamps, utility help… goes in the line's note
     expenses: [...APP_EXP.map(([k, l]) => [l, num(p.expenses?.[k])]), ...(p.otherExpenses || []).map((x) => [String(x.label || "Other").trim() || "Other", num(x.amount)])].filter(([, a]) => a != null).map(([l, a]) => mk(l, a)),
     reduce: (p.reduce || []).map((x) => ({ label: String(x.label || "").trim(), amount: num(x.amount) })).filter((x) => x.label && x.amount != null) });
   const fromResp = (r) => ({ at: iso2(r.at),

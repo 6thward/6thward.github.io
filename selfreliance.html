@@ -27,6 +27,10 @@
   .sr-field > span { font-size: .88rem; font-weight: 600; }
   .sr-field i { font-weight: 400; color: var(--soft); font-style: normal; }
   .sr-req { color: var(--danger); }
+  .sr-specific { color: var(--danger); font-style: normal; font-weight: 700; margin-left: .35rem; }
+  .sr-miss input, .sr-miss textarea { border-color: var(--danger); background: #fff7f5; }
+  .sr-field.sr-miss::after, .sr-money.sr-miss > span:first-child::after { content: "Please fill this in"; display: block; color: var(--danger); font-size: .82rem; font-weight: 600; }
+  .sr-money.sr-miss > span:first-child::after { content: "If none, type 0"; }
   input, textarea { font: inherit; color: inherit; width: 100%; padding: .6rem .7rem; border: 1.5px solid var(--line); border-radius: 9px; background: #fff; }
   textarea { resize: vertical; min-height: 4.5rem; }
   input:focus, textarea:focus { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px rgba(31,78,121,.15); }
@@ -35,6 +39,7 @@
   .sr-dollar { position: relative; flex: 0 0 8.2rem; }
   .sr-dollar::before { content: "$"; position: absolute; left: .6rem; top: 50%; transform: translateY(-50%); color: var(--soft); }
   .sr-dollar input { padding-left: 1.4rem; text-align: right; font-variant-numeric: tabular-nums; }
+  .sr-gov { margin: .6rem 0 .2rem; }
   .sr-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.4rem; }
   .sr-other { display: flex; gap: .6rem; align-items: center; padding: .3rem 0; }
   .sr-other > input { flex: 1; }
@@ -78,7 +83,7 @@
 <body>
 <div id="sr"><div class="sr-loading">Opening the form…</div></div>
 <script type="module">
-  import { initForm } from "./js/sr-form.js?v=1798432728";
+  import { initForm } from "./js/sr-form.js?v=1798432931";
   initForm(document.getElementById("sr"), new URLSearchParams(location.search).get("k") || "");
 </script>
 </body>

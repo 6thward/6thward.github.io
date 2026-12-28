@@ -1,17 +1,17 @@
 // Public Self-Reliance Plan form (2026-09-27): selfreliance.html?k=TOKEN
 // No sign-in. The link's token must be an active srLinks doc; the answers
 // are written once and can't be read back by the public.
-import { db } from "./firebase-init.js?v=1798432728";
+import { db } from "./firebase-init.js?v=1798432931";
 import {
   doc, getDoc, setDoc, updateDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {
   INCOME, EXPENSES, OTHER_EXPENSE_ROWS, REDUCE_ROWS, PLAN_ROWS, FILE_KINDS,
   MAX_FILES_PER_KIND, MAX_FILE_BYTES, ACCEPT, money, fmtMoney, fmtBytes, totals, newId, uploadFile, chunkCount,
-} from "./sr-shared.js?v=1798432728";
+} from "./sr-shared.js?v=1798432931";
 
-import { suggestRequest } from "./sr-suggest.js?v=1798432728";
-import { showMessages, alreadyRead, readBy } from "./sr-welcome.js?v=1798432728";
+import { suggestRequest } from "./sr-suggest.js?v=1798432931";
+import { showMessages, alreadyRead, readBy } from "./sr-welcome.js?v=1798432931";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const DRAFT_KEY = "sr-draft";
@@ -28,8 +28,8 @@ export async function initForm(mount, token) {
   if (!alreadyRead(token)) await showMessages(mount, token, ward, link.data().specialist, link.data().person); // the bishop's messages come first (2026-12-27)
 
   const moneyRow = (group, key, label) => `
-    <label class="sr-money"><span>${esc(label)}</span>
-      <span class="sr-dollar"><input inputmode="decimal" data-money="${group}.${key}" placeholder="0.00" autocomplete="off"></span></label>`;
+    <label class="sr-money"><span>${esc(label)} <b class="sr-req">*</b></span>
+      <span class="sr-dollar"><input inputmode="decimal" data-money="${group}.${key}" required autocomplete="off"></span></label>`;
   const today = new Date(); const iso = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
 
   mount.innerHTML = `
@@ -37,7 +37,7 @@ export async function initForm(mount, token) {
       <div class="sr-card sr-intro">
         <h1>Self-Reliance Plan</h1>
         <p class="sr-ward">${esc(ward)}</p>
-        <p>This plan helps you and your leaders see your needs, what you have to work with, and the steps you'll take. Fill in what you can — your bishop, Relief Society president or elders quorum president can help with the rest.</p>
+        <p>This plan helps you and your leaders see your needs, what you have to work with, and the steps you'll take. Everything marked <b class="sr-req">*</b> is required. Your bishop, Relief Society president or elders quorum president can help if you have questions.</p>
         <p class="sr-private">🔒 What you enter goes only to your bishop and the leaders he assigns to help you. It isn't visible to anyone else, and this page can't show it again after you send it.</p>
       </div>
 
@@ -46,10 +46,10 @@ export async function initForm(mount, token) {
         <div class="sr-grid">
           <label class="sr-field"><span>Name <b class="sr-req">*</b></span><input name="name" required autocomplete="name"></label>
           <label class="sr-field"><span>Spouse's name <i>(if married)</i></span><input name="spouse" autocomplete="off"></label>
-          <label class="sr-field"><span>Phone</span><input name="phone" type="tel" inputmode="tel" autocomplete="tel"></label>
+          <label class="sr-field"><span>Phone <b class="sr-req">*</b></span><input name="phone" required type="tel" inputmode="tel" autocomplete="tel"></label>
           <label class="sr-field"><span>Email</span><input name="email" type="email" autocomplete="email"></label>
-          <label class="sr-field sr-wide"><span>Address</span><input name="address" autocomplete="street-address"></label>
-          <label class="sr-field"><span>Adults in the home</span><input name="adults" inputmode="numeric" autocomplete="off"></label>
+          <label class="sr-field sr-wide"><span>Address <b class="sr-req">*</b></span><input name="address" required autocomplete="street-address"></label>
+          <label class="sr-field"><span>Adults in the home <b class="sr-req">*</b></span><input name="adults" required inputmode="numeric" autocomplete="off"></label>
           <label class="sr-field"><span>Children in the home</span><input name="children" inputmode="numeric" autocomplete="off"></label>
         </div>
       </div>
@@ -57,31 +57,32 @@ export async function initForm(mount, token) {
       <div class="sr-card">
         <h2><span class="sr-step">Step 1</span> What are my needs?</h2>
         <p class="sr-help">Right-now needs might be food, clothing, housing, or medical or emotional care. Longer-term needs might be education or better work.</p>
-        <label class="sr-field"><span>What would help most right now?</span><textarea name="needsNow" rows="4"></textarea></label>
+        <label class="sr-field"><span>What would help most right now? <b class="sr-req">*</b> <em class="sr-specific">Be specific</em></span><textarea name="needsNow" required rows="4"></textarea></label>
         <p class="sr-nudge" id="sr-nudge" hidden>To help your leaders act quickly, name what you need and about how much — for example: groceries for two weeks, this month’s rent ($850), or a bed for a child.</p>
         <label class="sr-field"><span>Longer-term needs</span><textarea name="needsLater" rows="3"></textarea></label>
       </div>
 
       <div class="sr-card">
         <h2><span class="sr-step">Step 2</span> What are my income and expenses?</h2>
-        <p class="sr-help">Monthly amounts. Best estimates are fine.</p>
+        <p class="sr-help">Monthly amounts. Best estimates are fine. If you have none, type 0.</p>
         <h3>Monthly income</h3>
         ${INCOME.map(([k, l]) => moneyRow("income", k, l)).join("")}
-        <div class="sr-total"><span>Total income</span><b id="sr-t-income">$0.00</b></div>
+        <label class="sr-field sr-gov"><span>What kind of government assistance? <i>(optional)</i></span><input name="governmentType" maxlength="200" placeholder="Food stamps, utility assistance, housing…" autocomplete="off"></label>
+        <div class="sr-total"><span>Total income</span><b id="sr-t-income"></b></div>
 
         <h3>Monthly expenses</h3>
         <div class="sr-two">${EXPENSES.map(([k, l]) => moneyRow("expenses", k, l)).join("")}</div>
         <div class="sr-others">
           ${Array.from({ length: OTHER_EXPENSE_ROWS }, (_, i) => `
-          <div class="sr-other"><input data-other-label="${i}" placeholder="Other expense (what is it?)" autocomplete="off"><span class="sr-dollar"><input inputmode="decimal" data-other-amount="${i}" placeholder="0.00" autocomplete="off"></span></div>`).join("")}
+          <div class="sr-other"><input data-other-label="${i}" placeholder="Other expense (what is it?)" autocomplete="off"><span class="sr-dollar"><input inputmode="decimal" data-other-amount="${i}" autocomplete="off"></span></div>`).join("")}
         </div>
-        <div class="sr-total"><span>Total expenses</span><b id="sr-t-expenses">$0.00</b></div>
-        <div class="sr-total sr-net"><span>Income minus expenses</span><b id="sr-t-net">$0.00</b></div>
+        <div class="sr-total"><span>Total expenses</span><b id="sr-t-expenses"></b></div>
+        <div class="sr-total sr-net"><span>Income minus expenses</span><b id="sr-t-net"></b></div>
 
         <h3>Expenses I could reduce or drop</h3>
         ${Array.from({ length: REDUCE_ROWS }, (_, i) => `
-          <div class="sr-other"><input data-reduce-label="${i}" placeholder="Which expense?" autocomplete="off"><span class="sr-dollar"><input inputmode="decimal" data-reduce-amount="${i}" placeholder="0.00" autocomplete="off"></span></div>`).join("")}
-        <div class="sr-total"><span>Total I could save</span><b id="sr-t-reduce">$0.00</b></div>
+          <div class="sr-other"><input data-reduce-label="${i}" placeholder="Which expense?" autocomplete="off"><span class="sr-dollar"><input inputmode="decimal" data-reduce-amount="${i}" autocomplete="off"></span></div>`).join("")}
+        <div class="sr-total"><span>Total I could save</span><b id="sr-t-reduce"></b></div>
       </div>
 
       <div class="sr-card">
@@ -138,14 +139,17 @@ export async function initForm(mount, token) {
   restoreDraft(form);
   const person = link.data().person || readBy(token); // the names they typed before the messages (or an older link made for one person) are filled in, and can be changed
   if (person) { if (!form.elements.name.value) form.elements.name.value = person.name || ""; if (!form.elements.spouse.value) form.elements.spouse.value = person.spouse || ""; }
+  // totals stay blank until an amount is typed, so nothing on the form starts at $0.00 (Jordan, 2026-12-27)
+  const typed = (sel) => [...form.querySelectorAll(sel)].some((i) => i.value.trim());
   const recalc = () => {
     const t = totals(read(form));
-    mount.querySelector("#sr-t-income").textContent = fmtMoney(t.income);
-    mount.querySelector("#sr-t-expenses").textContent = fmtMoney(t.expenses);
-    const net = mount.querySelector("#sr-t-net"); net.textContent = fmtMoney(t.net); net.classList.toggle("neg", t.net < 0);
-    mount.querySelector("#sr-t-reduce").textContent = fmtMoney(t.reduce);
+    const inc = typed('[data-money^="income."]'), exp = typed('[data-money^="expenses."],[data-other-amount]');
+    mount.querySelector("#sr-t-income").textContent = inc ? fmtMoney(t.income) : "";
+    mount.querySelector("#sr-t-expenses").textContent = exp ? fmtMoney(t.expenses) : "";
+    const net = mount.querySelector("#sr-t-net"); net.textContent = inc && exp ? fmtMoney(t.net) : ""; net.classList.toggle("neg", t.net < 0);
+    mount.querySelector("#sr-t-reduce").textContent = typed("[data-reduce-amount]") ? fmtMoney(t.reduce) : "";
   };
-  form.addEventListener("input", () => { recalc(); saveDraft(form); });
+  form.addEventListener("input", (e) => { if (e.target.value.trim()) mark(e.target, false); recalc(); saveDraft(form); });
   // a gentle prompt when the answer does not say what is needed (Jordan, 2026-12-21) — it never stops them from sending
   const needsBox = form.querySelector('[name="needsNow"]'), nudge = form.querySelector("#sr-nudge");
   const nudgeNow = () => { const t = needsBox.value.trim(); nudge.hidden = !(t.split(/\s+/).length >= 2 && suggestRequest(t).vague); };
@@ -154,7 +158,7 @@ export async function initForm(mount, token) {
 
   // tidy money on blur: "1,200" → 1200.00
   form.querySelectorAll("[data-money],[data-other-amount],[data-reduce-amount]").forEach((i) => i.addEventListener("blur", () => {
-    if (i.value.trim()) i.value = money(i.value).toFixed(2); recalc();
+    if (i.value.trim()) i.value = /\d/.test(i.value) ? money(i.value).toFixed(2) : ""; recalc(); // no digits = not an amount, so it stays blank
   }));
 
   form.querySelectorAll("[data-file]").forEach((inp) => inp.addEventListener("change", () => {
@@ -184,6 +188,7 @@ function drawFiles(mount, kind) {
   mount.querySelector(`.sr-files[data-kind="${kind}"] .sr-add-file`).hidden = picked[kind].length >= MAX_FILES_PER_KIND;
 }
 
+const mark = (el, on) => { el.closest("label")?.classList.toggle("sr-miss", on); if (on) el.setAttribute("aria-invalid", "true"); else el.removeAttribute("aria-invalid"); };
 function showErr(mount, msg) {
   const e = mount.querySelector("#sr-err");
   e.textContent = msg; e.hidden = !msg;
@@ -198,7 +203,7 @@ function read(form) {
     name: v("name"), spouse: v("spouse"), phone: v("phone"), email: v("email"), address: v("address"),
     adults: v("adults"), children: v("children"),
     needsNow: v("needsNow"), needsLater: v("needsLater"),
-    income: {}, expenses: {}, otherExpenses: [], reduce: [],
+    income: {}, governmentType: v("governmentType"), expenses: {}, otherExpenses: [], reduce: [],
     resSelf: v("resSelf"), resFamily: v("resFamily"), resCommunity: v("resCommunity"),
     plan: [], serviceIdeas: v("serviceIdeas"),
     signature: v("signature"), signedOn: v("signedOn"), spouseSignature: v("spouseSignature"), spouseSignedOn: v("spouseSignedOn"),
@@ -213,25 +218,34 @@ function read(form) {
 
 // A refresh or a dropped connection shouldn't lose a long form. Kept in
 // sessionStorage, so it's gone when the tab closes. Files aren't kept.
+// Each answer is kept under its own field's name, so adding a field never shifts the others.
+const draftFields = (form) => [...form.querySelectorAll("input:not([type=file]):not([type=checkbox]), textarea")].map((el) => [el.name || Object.entries(el.dataset).map((x) => x.join(":")).join(), el]);
 function saveDraft(form) {
   try {
     const d = {};
-    form.querySelectorAll("input:not([type=file]):not([type=checkbox]), textarea").forEach((el, i) => { if (el.value) d[i] = el.value; });
+    draftFields(form).forEach(([k, el]) => { if (el.value) d[k] = el.value; });
     sessionStorage.setItem(DRAFT_KEY, JSON.stringify(d));
   } catch { /* private mode */ }
 }
 function restoreDraft(form) {
   try {
     const d = JSON.parse(sessionStorage.getItem(DRAFT_KEY) || "{}");
-    form.querySelectorAll("input:not([type=file]):not([type=checkbox]), textarea").forEach((el, i) => { if (d[i] && !el.value) el.value = d[i]; else if (d[i] && el.type === "date") el.value = d[i]; });
+    draftFields(form).forEach(([k, el]) => { if (d[k] && (!el.value || el.type === "date")) el.value = d[k]; });
   } catch { /* nothing to restore */ }
 }
 
 async function submit(mount, form, token) {
   showErr(mount, "");
   const p = read(form);
-  if (!p.name) { form.elements.name.focus(); return showErr(mount, "Please enter your name."); }
-  if (!p.signature) { form.elements.signature.focus(); return showErr(mount, "Please type your full name as your signature."); }
+  const need = [...form.querySelectorAll("input[required]:not([type=checkbox]), textarea[required]")];
+  const missing = need.filter((el) => (el.dataset.money ? !/\d/.test(el.value) : !el.value.trim())); // an amount needs a number, even 0
+  need.forEach((el) => mark(el, missing.includes(el)));
+  if (missing.length) { // each one is marked red, and the page goes to the first
+    const e = mount.querySelector("#sr-err"); e.hidden = false;
+    e.textContent = missing.length === 1 ? "One required answer is missing. It is marked in red." : `${missing.length} required answers are missing. They are marked in red.`;
+    missing[0].focus({ preventScroll: true }); missing[0].closest("label").scrollIntoView({ block: "center", behavior: "smooth" });
+    return;
+  }
   if (!form.elements.agree.checked) return showErr(mount, "Please tick the box above the Send button.");
 
   const files = [];
