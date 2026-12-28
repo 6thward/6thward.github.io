@@ -11,7 +11,7 @@
 //   selfReliance/{sid}                 the answers + a list of files
 //   selfReliance/{sid}/chunks/{f}_{i}  { f: fileId, i: index, d: Bytes }
 //   srLinks/{token}                    a form link that is allowed to submit
-import { db } from "./firebase-init.js?v=1798432931";
+import { db } from "./firebase-init.js?v=1798433103";
 import {
   doc, collection, getDocs, setDoc, Bytes,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
@@ -33,7 +33,6 @@ export const EXPENSES = [
   ["clothing", "Clothing"],
   ["power", "Electricity, fuel"],
 ];
-export const OTHER_EXPENSE_ROWS = 4;  // "Other (specify)" lines
 export const REDUCE_ROWS = 3;         // expenses that can be reduced or eliminated
 export const PLAN_ROWS = 6;           // resources/skills · steps · by when
 

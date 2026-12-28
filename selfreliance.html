@@ -39,6 +39,17 @@
   .sr-dollar { position: relative; flex: 0 0 8.2rem; }
   .sr-dollar::before { content: "$"; position: absolute; left: .6rem; top: 50%; transform: translateY(-50%); color: var(--soft); }
   .sr-dollar input { padding-left: 1.4rem; text-align: right; font-variant-numeric: tabular-nums; }
+  .sr-h4 { font-size: .93rem; font-weight: 600; margin: .8rem 0 .3rem; }
+  .sr-row, .sr-inc-head { display: grid; gap: .5rem; align-items: center; }
+  .sr-row { padding: .25rem 0; } .sr-row .sr-dollar { flex: none; }
+  .sr-row-inc, .sr-inc-head { grid-template-columns: 1fr 1.2fr 8.2rem 1.9rem; }
+  .sr-row-oth, .sr-row-debt { grid-template-columns: 1fr 8.2rem 1.9rem; } .sr-h4 i { font-weight: 400; font-style: normal; color: var(--soft); }
+  .sr-inc-head { font-size: .8rem; font-weight: 700; color: var(--soft); }
+  .sr-row .sr-file-x { min-height: 2.4rem; padding: .2rem; }
+  .sr-add-row { margin: .35rem 0 .6rem; padding: .45rem .9rem; font-size: .92rem; } .sr-add-row[hidden] { display: none; }
+  .sr-bad { border-color: var(--danger); background: #fff7f5; }
+  .sr-row-inc:has(.sr-bad)::after { content: "Please fill in the name, job and monthly income. If none, type 0 for the income."; grid-column: 1 / -1; color: var(--danger); font-size: .82rem; font-weight: 600; }
+  .sr-row-debt:has(.sr-bad)::after { content: "Please fill in what it is and the amount. If none, type 0 for the amount."; grid-column: 1 / -1; color: var(--danger); font-size: .82rem; font-weight: 600; }
   .sr-gov { margin: .6rem 0 .2rem; }
   .sr-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.4rem; }
   .sr-other { display: flex; gap: .6rem; align-items: center; padding: .3rem 0; }
@@ -77,13 +88,17 @@
     .sr-plan-head { display: none; }
     .sr-plan-row { grid-template-columns: 1fr; gap: .3rem; padding-bottom: .5rem; border-bottom: 1px solid #eef1f4; }
     .sr-dollar { flex-basis: 7rem; }
+    .sr-inc-head { display: none; }
+    .sr-row-inc { grid-template-columns: 1fr 7rem 1.9rem; padding: .5rem 0; border-bottom: 1px solid #eef1f4; }
+    .sr-row-inc > [data-f="inc-who"] { grid-column: 1 / -1; }
+    .sr-row-oth, .sr-row-debt { grid-template-columns: 1fr 7rem 1.9rem; }
   }
 </style>
 </head>
 <body>
 <div id="sr"><div class="sr-loading">Opening the form…</div></div>
 <script type="module">
-  import { initForm } from "./js/sr-form.js?v=1798432931";
+  import { initForm } from "./js/sr-form.js?v=1798433103";
   initForm(document.getElementById("sr"), new URLSearchParams(location.search).get("k") || "");
 </script>
 </body>

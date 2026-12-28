@@ -2,10 +2,10 @@
 // shared program (public/{token}, no sign-in) and lists only its hymns, in order, each with a button to its lyrics on
 // the Church's site. The app links to the lyrics and never copies them; that page is the Church's, so it can't be
 // restyled from here (their site does not allow being shown inside another page).
-import { db } from "./firebase-init.js?v=1798432931";
+import { db } from "./firebase-init.js?v=1798433103";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { hymnWordsUrl } from "./hymn-links.js?v=1798432931";
-import { versesLabel } from "./verses.js?v=1798432931";
+import { hymnWordsUrl } from "./hymn-links.js?v=1798433103";
+import { versesLabel } from "./verses.js?v=1798433103";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const LABELS = { openingHymn: "Opening Hymn", sacramentHymn: "Sacrament Hymn", intermediateHymn: "Intermediate Hymn", closingHymn: "Closing Hymn" };
