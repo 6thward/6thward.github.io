@@ -11,7 +11,7 @@
 //   selfReliance/{sid}                 the answers + a list of files
 //   selfReliance/{sid}/chunks/{f}_{i}  { f: fileId, i: index, d: Bytes }
 //   srLinks/{token}                    a form link that is allowed to submit
-import { db } from "./firebase-init.js?v=1798433935";
+import { db } from "./firebase-init.js?v=1798435500";
 import {
   doc, collection, getDocs, setDoc, Bytes,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
@@ -32,6 +32,9 @@ export const EXPENSES = [
   ["debt", "Debt payments"],
   ["clothing", "Clothing"],
   ["power", "Electricity, fuel"],
+  ["utilities", "Utilities"], // 2026-12-27: replaces water + power, which only older forms carry
+  ["cell", "Cell phone"],
+  ["internet", "Internet"],
 ];
 
 export const FILE_KINDS = [

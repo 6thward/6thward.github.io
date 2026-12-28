@@ -18,19 +18,19 @@
 //   plan[]     — the plan, as dated notes { id, at, text, by } (2026-10-11)
 
 // Same privacy as the rest of this page: only the bishop and people given Self-Reliance.
-import { db } from "./firebase-init.js?v=1798433935";
-import { ctx, can, goTab } from "./app.js?v=1798433935";
+import { db } from "./firebase-init.js?v=1798435500";
+import { ctx, can, goTab } from "./app.js?v=1798435500";
 import {
   collection, onSnapshot, doc, addDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { uploadAttachment, fetchAttachment, openAttachment, deleteAttachment, fmtBytes, fileIcon, MAX_ATTACH_BYTES, ATTACH_ACCEPT } from "./files.js?v=1798433935";
-import { notesHtml, toggleTodoLine, handleNoteKeys, toolbarHtml, wireToolbar, plainLine, inlineFmt } from "./notes.js?v=1798433935";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1798433935";
+import { uploadAttachment, fetchAttachment, openAttachment, deleteAttachment, fmtBytes, fileIcon, MAX_ATTACH_BYTES, ATTACH_ACCEPT } from "./files.js?v=1798435500";
+import { notesHtml, toggleTodoLine, handleNoteKeys, toolbarHtml, wireToolbar, plainLine, inlineFmt } from "./notes.js?v=1798435500";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1798435500";
 import {
   INC, EXP, QA, parseCsv, mapResponses, personKey, respTotals, fmtUsd, isBlank, writeupSections,
   parseBudgetCsv, parseMoney, budgetTotals, fmtUsdC,
-} from "./sr-import.js?v=1798433935";
-import { suggestRequest } from "./sr-suggest.js?v=1798433935";
+} from "./sr-import.js?v=1798435500";
+import { suggestRequest } from "./sr-suggest.js?v=1798435500";
 
 let mount = null, cases = [], started = false, openId = null, openRi = null;
 let loaded = null, markLoaded = null; // resolves once the cards have arrived (for opening one from another page)
@@ -303,7 +303,7 @@ const lastWords = (c) => [...(c.responses || []).map((r) => ({ at: iso2(r.at), t
 // The newest form they filled out — this app's own form, or a response imported from the specialist's Google Form — read
 // as budget lines { label, amount, note }, plus what they said they could reduce or drop (the in-app form asks for amounts).
 const APP_INC = [["household", "Household members"], ["other", "Other sources (family, others)"], ["government", "Government assistance"]];
-const APP_EXP = [["tithes", "Tithes, offerings"], ["food", "Food"], ["housing", "Housing"], ["water", "Water"], ["medical", "Medical"], ["transportation", "Transportation"], ["education", "Education"], ["debt", "Debt payments"], ["clothing", "Clothing"], ["power", "Electricity, fuel"]];
+const APP_EXP = [["tithes", "Tithes, offerings"], ["food", "Food"], ["housing", "Housing"], ["water", "Water"], ["medical", "Medical"], ["transportation", "Transportation"], ["education", "Education"], ["debt", "Debt payments"], ["clothing", "Clothing"], ["power", "Electricity, fuel"], ["utilities", "Utilities"], ["cell", "Cell phone"], ["internet", "Internet"]];
 const num = (v) => { const n = Number(v); return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null; };
 function formBudget(c) {
   const mk = (label, amount) => ({ label, amount, note: "", orig: amount });
@@ -312,7 +312,7 @@ function formBudget(c) {
     income: [["household", p.incomes, ""], ["other", p.otherIncomes, "Other source"], ["government", p.govIncomes, "Government assistance"]].flatMap(([k, list, tag]) => (list || []).length
       ? list.map((r) => ({ ...mk([r.who, r.job || r.source].filter(Boolean).join(" · ") || "Income", num(r.amount)), note: tag }))
       : [{ ...mk(APP_INC.find(([x]) => x === k)[1], num(p.income?.[k])), note: k === "government" ? String(p.governmentType || "") : "" }]).filter((l) => l.amount != null),
-    expenses: [...APP_EXP.filter(([k]) => k !== "debt" || !(p.debts || []).length).map(([k, l]) => [k === "education" && p.educationFor ? `${l} · ${p.educationFor}` : l, num(p.expenses?.[k])]), ...(p.debts || []).map((r) => [`Debt · ${r.label || "not named"}`, num(r.amount)]), ...(p.otherExpenses || []).map((x) => [String(x.label || "Other").trim() || "Other", num(x.amount)])].filter(([, a]) => a != null).map(([l, a]) => mk(l, a)),
+    expenses: [...APP_EXP.filter(([k]) => !(k === "debt" && (p.debts || []).length) && !(k === "utilities" && (p.utilities || []).length)).map(([k, l]) => [k === "education" && p.educationFor ? `${l} · ${p.educationFor}` : l, num(p.expenses?.[k])]), ...(p.utilities || []).map((r) => [`Utility · ${r.label || "not named"}`, num(r.amount)]), ...(p.debts || []).map((r) => [`Debt · ${r.label || "not named"}`, num(r.amount)]), ...(p.otherExpenses || []).map((x) => [String(x.label || "Other").trim() || "Other", num(x.amount)])].filter(([, a]) => a != null).map(([l, a]) => mk(l, a)),
     reduce: (p.reduce || []).map((x) => ({ label: String(x.label || "").trim(), amount: num(x.amount), by: x.by || "" })).filter((x) => x.label && x.amount != null) });
   const fromResp = (r) => ({ at: iso2(r.at),
     income: INC.map(([k, l]) => [l, num(r.amounts?.[k])]).filter(([, a]) => a != null).map(([l, a]) => mk(l, a)),
