@@ -51,7 +51,6 @@
   .sr-bad { border-color: var(--danger); background: #fff7f5; }
   .sr-row-inc:has(.sr-bad)::after { content: "Please fill in the name, income source and monthly income. If none, type 0 for the income."; grid-column: 1 / -1; color: var(--danger); font-size: .82rem; font-weight: 600; }
   .sr-row-debt:has(.sr-bad)::after { content: "Please fill in what it is and the amount. If none, type 0 for the amount."; grid-column: 1 / -1; color: var(--danger); font-size: .82rem; font-weight: 600; }
-  .sr-gov { margin: .6rem 0 .2rem; }
   .sr-two { display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.4rem; }
   .sr-total { display: flex; justify-content: space-between; align-items: center; background: var(--brand-soft); border-radius: 9px; padding: .5rem .75rem; margin-top: .5rem; font-weight: 600; }
   .sr-total b { font-variant-numeric: tabular-nums; font-size: 1.05rem; }
@@ -92,7 +91,7 @@
     .sr-dollar { flex-basis: 7rem; }
     .sr-inc-head { display: none; }
     .sr-row-inc { grid-template-columns: 1fr 7rem 1.9rem; padding: .5rem 0; border-bottom: 1px solid #eef1f4; }
-    .sr-row-inc > [data-f="inc-who"] { grid-column: 1 / -1; }
+    .sr-row-inc > [data-f$="-who"] { grid-column: 1 / -1; }
     .sr-row-oth, .sr-row-debt { grid-template-columns: 1fr 7rem 1.9rem; }
   }
 </style>
@@ -100,7 +99,7 @@
 <body>
 <div id="sr"><div class="sr-loading">Opening the form…</div></div>
 <script type="module">
-  import { initForm } from "./js/sr-form.js?v=1798433549";
+  import { initForm } from "./js/sr-form.js?v=1798433650";
   initForm(document.getElementById("sr"), new URLSearchParams(location.search).get("k") || "");
 </script>
 </body>

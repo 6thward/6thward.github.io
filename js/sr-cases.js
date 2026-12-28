@@ -18,19 +18,19 @@
 //   plan[]     — the plan, as dated notes { id, at, text, by } (2026-10-11)
 
 // Same privacy as the rest of this page: only the bishop and people given Self-Reliance.
-import { db } from "./firebase-init.js?v=1798433549";
-import { ctx, can, goTab } from "./app.js?v=1798433549";
+import { db } from "./firebase-init.js?v=1798433650";
+import { ctx, can, goTab } from "./app.js?v=1798433650";
 import {
   collection, onSnapshot, doc, addDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { uploadAttachment, fetchAttachment, openAttachment, deleteAttachment, fmtBytes, fileIcon, MAX_ATTACH_BYTES, ATTACH_ACCEPT } from "./files.js?v=1798433549";
-import { notesHtml, toggleTodoLine, handleNoteKeys, toolbarHtml, wireToolbar, plainLine, inlineFmt } from "./notes.js?v=1798433549";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1798433549";
+import { uploadAttachment, fetchAttachment, openAttachment, deleteAttachment, fmtBytes, fileIcon, MAX_ATTACH_BYTES, ATTACH_ACCEPT } from "./files.js?v=1798433650";
+import { notesHtml, toggleTodoLine, handleNoteKeys, toolbarHtml, wireToolbar, plainLine, inlineFmt } from "./notes.js?v=1798433650";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1798433650";
 import {
   INC, EXP, QA, parseCsv, mapResponses, personKey, respTotals, fmtUsd, isBlank, writeupSections,
   parseBudgetCsv, parseMoney, budgetTotals, fmtUsdC,
-} from "./sr-import.js?v=1798433549";
-import { suggestRequest } from "./sr-suggest.js?v=1798433549";
+} from "./sr-import.js?v=1798433650";
+import { suggestRequest } from "./sr-suggest.js?v=1798433650";
 
 let mount = null, cases = [], started = false, openId = null, openRi = null;
 let loaded = null, markLoaded = null; // resolves once the cards have arrived (for opening one from another page)
@@ -308,7 +308,10 @@ const num = (v) => { const n = Number(v); return isFinite(n) && n > 0 ? Math.rou
 function formBudget(c) {
   const mk = (label, amount) => ({ label, amount, note: "", orig: amount });
   const fromPlan = (p) => ({ at: planDate(p),
-    income: [...(p.incomes || []).map((r) => [[r.who, r.job].filter(Boolean).join(" · ") || "Income", num(r.amount), "job"]), ...APP_INC.filter(([k]) => k !== "household" || !(p.incomes || []).length).map(([k, l]) => [l, num(p.income?.[k]), k])].filter(([, a]) => a != null).map(([l, a, k]) => ({ ...mk(l, a), note: k === "government" ? String(p.governmentType || "") : "" })), // food stamps, utility help… goes in the line's note
+    // one line per income when the form lists them; older forms have one amount for each kind
+    income: [["household", p.incomes, ""], ["other", p.otherIncomes, "Other source"], ["government", p.govIncomes, "Government assistance"]].flatMap(([k, list, tag]) => (list || []).length
+      ? list.map((r) => ({ ...mk([r.who, r.job || r.source].filter(Boolean).join(" · ") || "Income", num(r.amount)), note: tag }))
+      : [{ ...mk(APP_INC.find(([x]) => x === k)[1], num(p.income?.[k])), note: k === "government" ? String(p.governmentType || "") : "" }]).filter((l) => l.amount != null),
     expenses: [...APP_EXP.filter(([k]) => k !== "debt" || !(p.debts || []).length).map(([k, l]) => [k === "education" && p.educationFor ? `${l} · ${p.educationFor}` : l, num(p.expenses?.[k])]), ...(p.debts || []).map((r) => [`Debt · ${r.label || "not named"}`, num(r.amount)]), ...(p.otherExpenses || []).map((x) => [String(x.label || "Other").trim() || "Other", num(x.amount)])].filter(([, a]) => a != null).map(([l, a]) => mk(l, a)),
     reduce: (p.reduce || []).map((x) => ({ label: String(x.label || "").trim(), amount: num(x.amount), by: x.by || "" })).filter((x) => x.label && x.amount != null) });
   const fromResp = (r) => ({ at: iso2(r.at),

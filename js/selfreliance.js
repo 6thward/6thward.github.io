@@ -1,16 +1,16 @@
 // Self-Reliance page (2026-09-27) — who has sent in a Self-Reliance Plan, and
 // what they answered. Only the bishop and people given this page can open
 // it; the rules enforce that, not just the menu.
-import { db } from "./firebase-init.js?v=1798433549";
-import { ctx, can } from "./app.js?v=1798433549";
+import { db } from "./firebase-init.js?v=1798433650";
+import { ctx, can } from "./app.js?v=1798433650";
 import {
   collection, onSnapshot, doc, getDocs, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { initCases, setAppPlans } from "./sr-cases.js?v=1798433549";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1798433549";
+import { initCases, setAppPlans } from "./sr-cases.js?v=1798433650";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1798433650";
 import {
   INCOME, EXPENSES, FILE_KINDS, fmtMoney, fmtBytes, money, totals, newId, formLink, fetchFile,
-} from "./sr-shared.js?v=1798433549";
+} from "./sr-shared.js?v=1798433650";
 
 let plans = [];
 let links = [];
@@ -120,6 +120,10 @@ function planHtml(p) {
   const t = p.totals || totals(p);
   const para = (s) => (s ? esc(s).replace(/\n/g, "<br>") : `<span class="row-sub">— nothing entered —</span>`);
   const moneyRows = (defs, vals) => defs.map(([k, l]) => `<tr><td>${esc(l)}${k === "education" && p.educationFor ? ` · ${esc(p.educationFor)}` : ""}</td><td class="num">${money(vals?.[k]) ? fmtMoney(money(vals[k])) : `<span class="row-sub">—</span>`}</td></tr>`).join("");
+  // each kind of income: their own lines when the form has them, or the one amount on older forms
+  const incomeRows = () => [["household", p.incomes, ""], ["other", p.otherIncomes, "other source"], ["government", p.govIncomes, "government"]].map(([k, list, tag]) => (list || []).length
+    ? list.map((r) => `<tr><td>${esc([r.who, r.job || r.source].filter(Boolean).join(" · ") || "Income")}${tag ? ` <span class="row-sub">(${tag})</span>` : ""}</td><td class="num">${fmtMoney(money(r.amount))}</td></tr>`).join("")
+    : moneyRows(INCOME.filter(([x]) => x === k), p.income)).join("");
   const listRows = (rows) => (rows || []).map((r) => `<tr><td>${esc(r.label || "Other")}</td><td class="num">${fmtMoney(money(r.amount))}</td></tr>`).join("");
   return `
     <div class="sr-view">
@@ -140,7 +144,7 @@ function planHtml(p) {
       </div>
       <div class="sr-sec"><h4><span class="sr-step-tag">Step 2</span> Income and expenses <span class="row-sub">(monthly)</span></h4>
         <div class="sr-money-cols">
-          <table class="sr-mt"><thead><tr><th>Income</th><th class="num"></th></tr></thead><tbody>${(p.incomes || []).map((r) => `<tr><td>${esc([r.who, r.job].filter(Boolean).join(" · ") || "Income")}</td><td class="num">${fmtMoney(money(r.amount))}</td></tr>`).join("")}${moneyRows((p.incomes || []).length ? INCOME.filter(([k]) => k !== "household") : INCOME, p.income)}${p.governmentType ? `<tr><td colspan="2"><span class="row-sub">Kind of government assistance:</span> ${esc(p.governmentType)}</td></tr>` : ""}</tbody>
+          <table class="sr-mt"><thead><tr><th>Income</th><th class="num"></th></tr></thead><tbody>${incomeRows()}${p.governmentType ? `<tr><td colspan="2"><span class="row-sub">Kind of government assistance:</span> ${esc(p.governmentType)}</td></tr>` : ""}</tbody>
             <tfoot><tr><td>Total income</td><td class="num">${fmtMoney(t.income)}</td></tr></tfoot></table>
           <table class="sr-mt"><thead><tr><th>Expenses</th><th class="num"></th></tr></thead><tbody>${moneyRows((p.debts || []).length ? EXPENSES.filter(([k]) => k !== "debt") : EXPENSES, p.expenses)}${listRows((p.debts || []).map((r) => ({ label: `Debt · ${r.label || "not named"}`, amount: r.amount })))}${listRows(p.otherExpenses)}</tbody>
             <tfoot><tr><td>Total expenses</td><td class="num">${fmtMoney(t.expenses)}</td></tr></tfoot></table>
