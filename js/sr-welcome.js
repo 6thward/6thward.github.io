@@ -23,6 +23,7 @@ export const MESSAGES = [
   ] },
   { title: "Who will help you", body: [ // {specialist} = the name set on the Self-Reliance page ▸ Form link; {him} follows Brother / Sister
     "{specialist} serves as our ward’s self-reliance specialist, and I have asked {him} to work with you to fill this form out, and to provide and summarize the needed information, so that we can best assess your situation and prayerfully know how to best help and use our sacred and limited resources.",
+    "I testify of the love of Heavenly Father and Jesus Christ. I know They live and They love you, and this inspired program is a testament to me of Their love for Their children.",
     "May God bless.",
   ] },
   { title: "About this form", last: true, body: [
