@@ -76,14 +76,15 @@ export function showMessages(mount, token, ward, specialist = "", person = null)
     const draw = (move) => {
       if (step === 0) {
         mount.innerHTML = `<style>${CSS}</style><div class="sr-card srw">${top()}<h1 tabindex="-1">Welcome</h1><p class="sr-ward">${esc(ward)}</p>
-          <form novalidate><fieldset class="srw-who"><legend>Who is filling this out?</legend><p class="srw-hint">If you are married, please choose Brother &amp; Sister and enter both names.</p>${["Brother", "Sister", "Brother & Sister"].map((w) => `<label><input type="radio" name="who" value="${esc(w)}"${who === w ? " checked" : ""}> ${esc(w)}</label>`).join("")}</fieldset>
-          <div class="srw-names"><label class="sr-field"><span data-l1></span><input name="first" autocomplete="given-name" maxlength="40" value="${esc(firsts[0])}"></label>
-          <label class="sr-field" data-two><span>Sister’s first name</span><input name="first2" autocomplete="off" maxlength="40" value="${esc(firsts[1])}"></label>
-          <label class="sr-field"><span>Last name</span><input name="last" autocomplete="family-name" maxlength="60" value="${esc(last)}"></label></div>
+          <form novalidate><fieldset class="srw-who"><legend>Who is filling this out? <b class="sr-req">*</b></legend><p class="srw-hint">If you are married, please choose Brother &amp; Sister and enter both names.</p>${["Brother", "Sister", "Brother & Sister"].map((w) => `<label><input type="radio" name="who" value="${esc(w)}"${who === w ? " checked" : ""}> ${esc(w)}</label>`).join("")}</fieldset>
+          <div class="srw-names"><label class="sr-field"><span><span data-l1></span> <b class="sr-req">*</b></span><input name="first" aria-required="true" autocomplete="given-name" maxlength="40" value="${esc(firsts[0])}"></label>
+          <label class="sr-field" data-two><span>Sister’s first name <b class="sr-req">*</b></span><input name="first2" aria-required="true" autocomplete="off" maxlength="40" value="${esc(firsts[1])}"></label>
+          <label class="sr-field"><span>Last name <b class="sr-req">*</b></span><input name="last" aria-required="true" autocomplete="family-name" maxlength="60" value="${esc(last)}"></label></div>
           <p class="srw-err" role="alert"></p><div class="srw-nav"><button class="sr-btn sr-btn-primary" type="submit">Continue</button></div></form></div>`;
         const f = mount.querySelector("form"), E = f.elements, val = (k) => E[k].value.replace(/\s+/g, " ").trim();
-        const pair = () => { const both = E.who.value === "Brother & Sister"; f.querySelector("[data-two]").hidden = !both; f.querySelector("[data-l1]").textContent = both ? "Brother’s first name" : "First name"; };
-        f.addEventListener("change", pair); pair(); f.addEventListener("input", () => err(""));
+        const pair = () => { const both = E.who.value === "Brother & Sister"; f.querySelector("[data-two]").hidden = !both; f.querySelector("[data-l1]").textContent = both ? "Brother’s first name" : "First name";
+          const full = !!E.who.value && !!val("first") && !!val("last") && (!both || !!val("first2")), b = f.querySelector("[type=submit]"); b.setAttribute("aria-disabled", String(!full)); b.classList.toggle("srw-reading", !full); }; // grey until everything is filled in
+        f.addEventListener("change", pair); pair(); f.addEventListener("input", () => { err(""); pair(); });
         f.addEventListener("submit", (e) => { e.preventDefault(); who = E.who.value; const both = who === "Brother & Sister"; firsts[0] = val("first"); firsts[1] = both ? val("first2") : ""; last = val("last");
           if (!who) return err("Please choose Brother, Sister, or Brother & Sister.");
           for (const [k, msg] of [["first", both ? "Please enter the brother’s first name." : "Please enter your first name."], ...(both ? [["first2", "Please enter the sister’s first name."]] : []), ["last", "Please enter your last name."]]) if (!val(k)) { E[k].focus(); return err(msg); }

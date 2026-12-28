@@ -1,8 +1,8 @@
 // The Rising Generation Schedule by link (2026-12-26): schedule.html?s=TOKEN — reads the copy a leader shared
 // (public/{token}, no sign-in) and shows it. Only what the schedule itself shows is in that copy.
-import { db } from "./firebase-init.js?v=1798431176";
+import { db } from "./firebase-init.js?v=1798431266";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { RISING_CSS, RG_GROUPS, risingView, risingFilter, risingCanvas, canvasJpeg, canvasPdf } from "./rising.js?v=1798431176";
+import { RISING_CSS, RG_GROUPS, risingView, risingFilter, risingCanvas, canvasJpeg, canvasPdf } from "./rising.js?v=1798431266";
 
 export async function renderPublicSchedule(token, mount) {
   const fail = (msg) => { mount.innerHTML = `<div class="ps-msg">${msg}</div>`; };
