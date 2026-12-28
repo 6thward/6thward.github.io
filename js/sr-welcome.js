@@ -1,6 +1,6 @@
 // The bishop's messages before the Self-Reliance form (Jordan, 2026-12-27): people read these, one screen at a time,
 // before the form opens. The words are the bishop's own — change them here. No imports: the form page is on its own.
-// One link goes to everyone, so the first screen asks how to greet them (Brother / Sister / both, and the last name).
+// One link goes to everyone, so the first screen asks who is filling it out and their names (Jordan, 2026-12-27: "let them put their own names").
 // Read once per tab: a refresh in the middle of the form goes straight back to the form.
 
 // On each page the button stays plain grey for at least this long (longer when there is more to read), then turns blue. Nothing moves: a button that filled up pulled the
@@ -31,7 +31,7 @@ const SCREENS = MESSAGES.flatMap((m, mi) => m.parts.map((x, i) => ({ title: m.ti
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const KEY = "sr-read";
 // Initials typed on the last page (Jordan, 2026-12-27: option B, once at the end). They go to the bishop with the form, so they
-// are kept for this tab in case of a refresh: { token, initials, spouseInitials, at }.
+// are kept for this tab in case of a refresh: { token, initials, spouseInitials, at, name, spouse }.
 const INI_KEY = "sr-initials"; let typed = null;
 export const readBy = (token) => { let r = typed; try { r = r || JSON.parse(sessionStorage.getItem(INI_KEY) || "null"); } catch { /* private mode */ } return r?.token === token ? r : null; };
 const cleanIni = (v) => String(v || "").replace(/[^\p{L}]/gu, "").toUpperCase().slice(0, 4);
@@ -39,11 +39,12 @@ export const alreadyRead = (token) => { try { return sessionStorage.getItem(KEY)
 
 const CSS = `
   .srw { padding: 1.3rem 1.3rem 1.2rem; } .srw h1 { font-size: 1.45rem; margin: 0 0 .7rem; letter-spacing: -.01em; } .srw h1:focus { outline: none; }
-  .srw p { margin: 0 0 .85rem; font-size: 1.18rem; line-height: 1.6; } .srw-hello { font-weight: 600; }
+  .srw p { margin: 0 0 .85rem; font-size: 1.18rem; line-height: 1.6; } .srw-hello { font-weight: 600; } .srw .srw-red { color: #b3261e; font-weight: 600; margin-top: -.3rem; }
   .srw-q { border-left: 3px solid var(--brand); margin: .2rem 0 1rem; padding: .1rem 0 .1rem 1rem; } .srw-q p { font-family: Georgia, "Times New Roman", serif; font-size: 1.16rem; } .srw-q p:last-child { margin-bottom: 0; }
   .srw-top { display: flex; align-items: center; justify-content: space-between; font-size: .84rem; color: var(--soft); margin-bottom: .8rem; } .srw-bar { flex: 0 0 9rem; height: .32rem; border-radius: 9px; background: #d9dee5; overflow: hidden; } .srw-bar i { display: block; height: 100%; background: var(--brand); border-radius: 9px; }
   .srw-who { display: flex; gap: .5rem; flex-wrap: wrap; margin: 0 0 1rem; border: 0; padding: 0; } .srw-who legend { font-weight: 600; font-size: .92rem; margin-bottom: .4rem; padding: 0; }
   .srw-who label { flex: 1 1 8rem; display: flex; gap: .5rem; align-items: center; border: 1.5px solid var(--line); border-radius: 10px; padding: .65rem .75rem; cursor: pointer; } .srw-who input { width: 1.1rem; height: 1.1rem; flex: none; } .srw-who label:has(:checked) { border-color: var(--brand); background: var(--brand-soft); }
+  .srw-names { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0 .9rem; } .srw-names [hidden] { display: none; }
   .srw-nav { display: flex; gap: .6rem; margin-top: 1.1rem; } .srw-nav .sr-btn-primary { flex: 1; } .srw-err { color: var(--danger); font-weight: 600; font-size: .92rem; margin: .3rem 0 0; } .srw-err:empty { margin: 0; } .srw-wait:not(:empty) { color: #6b4a10; background: #fdf6e3; border-radius: 8px; padding: .55rem .75rem; font-weight: 400; font-size: .95rem; }
   .srw-body { flex: 1 1 auto; }
   .srw-ini { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin: .7rem 0 0; } .srw-ini b { font-weight: 600; } .srw-ini label { display: flex; align-items: center; gap: .5rem; }
@@ -51,8 +52,8 @@ const CSS = `
   @media (min-width: 700px) { /* every page the same size, the buttons always in the same place */
     .srw { box-sizing: border-box; min-height: 42.5rem; display: flex; flex-direction: column; padding: 1.9rem 2.6rem 1.8rem; margin-top: 1.5vh; }
     #sr:has(.srw) { max-width: 70rem; }
-    .srw h1 { font-size: 2.05rem; margin-bottom: .85rem; } .srw p { font-size: 1.45rem; line-height: 1.5; margin-bottom: .95rem; } .srw .srw-q p { font-size: 1.42rem; } .srw .sr-btn { font-size: 1.2rem; } .srw .srw-top { font-size: .95rem; } .srw .sr-field > span, .srw .srw-who legend { font-size: 1.1rem; } .srw .srw-who label, .srw input[name=last] { font-size: 1.2rem; } .srw .srw-wait:not(:empty) { font-size: 1.1rem; margin: .6rem 0 0; } .srw .sr-ward { font-size: 1.02rem; }
-    .srw .srw-ini { font-size: 1.15rem; }
+    .srw h1 { font-size: 2.05rem; margin-bottom: .85rem; } .srw p { font-size: 1.45rem; line-height: 1.44; margin-bottom: .7rem; } .srw .srw-q p { font-size: 1.42rem; } .srw .sr-btn { font-size: 1.2rem; } .srw .srw-top { font-size: .95rem; } .srw .sr-field > span, .srw .srw-who legend { font-size: 1.1rem; } .srw .srw-who label, .srw-names input { font-size: 1.2rem; } .srw .srw-wait:not(:empty) { font-size: 1.1rem; margin: .6rem 0 0; } .srw .sr-ward { font-size: 1.02rem; }
+    .srw .srw-ini { font-size: 1.15rem; } .srw .srw-err { font-size: 1.1rem; }
     .srw.srw-long p { font-size: 1.28rem; line-height: 1.42; margin-bottom: .6rem; } .srw.srw-long .srw-q p { font-size: 1.24rem; } .srw.srw-long h1 { margin-bottom: .6rem; } .srw.srw-long .srw-q { margin-bottom: 0; } /* the whole quote, same size box */
     .srw form { flex: 1 1 auto; display: flex; flex-direction: column; } .srw form .srw-nav { margin-top: auto; }
   }
@@ -66,7 +67,7 @@ export function showMessages(mount, token, ward, specialist = "", person = null)
   const fill = (p) => (sp ? p.replace("{specialist}", sp) : p.replace("{specialist} serves as our ward’s self-reliance specialist, and I have asked {him}", "I have asked our ward’s self-reliance specialist")).replace("{him}", him);
   return new Promise((resolve) => {
     // a phone that sleeps must not count: the clock is only added while the page is showing
-    let step = known ? 1 : 0, who = known ? person.greet : "", last = known ? String(person.name).trim().split(/\s+/).pop() : "", timer = 0; const spent = [], ini = ["", ""]; // spent[step] = how long that screen has been read: going back never starts it over
+    let step = known ? 1 : 0, who = known ? person.greet : "", last = known ? String(person.name).trim().split(/\s+/).pop() : "", timer = 0; const spent = [], ini = ["", ""], firsts = ["", ""]; // firsts = the first names they type on the first screen // spent[step] = how long that screen has been read: going back never starts it over
     // step 0 = the greeting question, then the messages
     const total = SCREENS.length + 1;
     const top = () => `<div class="srw-top"><span>${step ? `Page ${step} of ${SCREENS.length}` : "Before the form"}</span><span class="srw-bar" aria-hidden="true"><i style="width:${Math.round((step + 1) / total * 100)}%"></i></span></div>`;
@@ -76,18 +77,23 @@ export function showMessages(mount, token, ward, specialist = "", person = null)
       if (step === 0) {
         mount.innerHTML = `<style>${CSS}</style><div class="sr-card srw">${top()}<h1 tabindex="-1">Welcome</h1><p class="sr-ward">${esc(ward)}</p>
           <p>Before the self-reliance form opens, please read a few short messages from your bishop.</p>
-          <form novalidate><fieldset class="srw-who"><legend>How should we greet you?</legend>${["Brother", "Sister", "Brother & Sister"].map((w) => `<label><input type="radio" name="who" value="${esc(w)}"${who === w ? " checked" : ""}> ${esc(w)}</label>`).join("")}</fieldset>
-          <label class="sr-field"><span>Last name</span><input name="last" autocomplete="family-name" maxlength="60" value="${esc(last)}"></label>
+          <form novalidate><fieldset class="srw-who"><legend>Who is filling this out?</legend>${["Brother", "Sister", "Brother & Sister"].map((w) => `<label><input type="radio" name="who" value="${esc(w)}"${who === w ? " checked" : ""}> ${esc(w)}</label>`).join("")}</fieldset>
+          <div class="srw-names"><label class="sr-field"><span data-l1></span><input name="first" autocomplete="given-name" maxlength="40" value="${esc(firsts[0])}"></label>
+          <label class="sr-field" data-two><span>Sister’s first name</span><input name="first2" autocomplete="off" maxlength="40" value="${esc(firsts[1])}"></label>
+          <label class="sr-field"><span>Last name</span><input name="last" autocomplete="family-name" maxlength="60" value="${esc(last)}"></label></div>
           <p class="srw-err" role="alert"></p><div class="srw-nav"><button class="sr-btn sr-btn-primary" type="submit">Continue</button></div></form></div>`;
-        const f = mount.querySelector("form");
-        f.addEventListener("submit", (e) => { e.preventDefault(); who = f.elements.who.value; last = f.elements.last.value.replace(/\s+/g, " ").trim();
-          if (!who) return err("Please choose Brother, Sister, or Brother & Sister."); if (!last) { f.elements.last.focus(); return err("Please enter your last name."); }
+        const f = mount.querySelector("form"), E = f.elements, val = (k) => E[k].value.replace(/\s+/g, " ").trim();
+        const pair = () => { const both = E.who.value === "Brother & Sister"; f.querySelector("[data-two]").hidden = !both; f.querySelector("[data-l1]").textContent = both ? "Brother’s first name" : "First name"; };
+        f.addEventListener("change", pair); pair(); f.addEventListener("input", () => err(""));
+        f.addEventListener("submit", (e) => { e.preventDefault(); who = E.who.value; const both = who === "Brother & Sister"; firsts[0] = val("first"); firsts[1] = both ? val("first2") : ""; last = val("last");
+          if (!who) return err("Please choose Brother, Sister, or Brother & Sister.");
+          for (const [k, msg] of [["first", both ? "Please enter the brother’s first name." : "Please enter your first name."], ...(both ? [["first2", "Please enter the sister’s first name."]] : []), ["last", "Please enter your last name."]]) if (!val(k)) { E[k].focus(); return err(msg); }
           go(1); });
       } else {
         const m = SCREENS[step - 1], two = who === "Brother & Sister", first = (n) => String(n || "").trim().split(/\s+/)[0];
-        const names = !two ? ["Initials"] : known && person.spouse ? [first(person.name), first(person.spouse)] : ["Brother", "Sister"];
+        const names = !two ? ["Initials"] : known ? (person.spouse ? [first(person.name), first(person.spouse)] : ["Brother", "Sister"]) : firsts;
         mount.innerHTML = `<style>${CSS}</style><div class="sr-card srw${m.q.length > 1 ? " srw-long" : ""}">${top()}<h1 tabindex="-1">${esc(m.title)}</h1>
-          <div class="srw-body">${m.hello ? `<p class="srw-hello">Hi, ${esc(who)} ${esc(last)},</p>` : ""}${m.p.map((p) => `<p>${esc(fill(p)).replace(/\n/g, "<br>")}</p>`).join("")}
+          ${m.hello ? `<p class="srw-red">Please read this entire message before accessing the form</p>` : ""}<div class="srw-body">${m.hello ? `<p class="srw-hello">Hi, ${esc(who)} ${esc(last)},</p>` : ""}${m.p.map((p) => `<p>${esc(fill(p)).replace(/\n/g, "<br>")}</p>`).join("")}
           ${m.q.length ? `<blockquote class="srw-q">${m.q.map((p) => `<p>${esc(p)}</p>`).join("")}</blockquote>` : ""}</div>
           ${m.last ? `<div class="srw-ini"><b>${two ? "We" : "I"} have read all ${SCREENS.length} pages</b>${names.map((n, i) => `<label><span>${esc(n)}</span><input data-ini="${i}" value="${esc(ini[i])}" maxlength="8" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false"${two ? ` aria-label="Initials for ${esc(n)}"` : ""}></label>`).join("")}</div>` : ""}
           <p class="srw-err srw-wait" role="alert"></p><div class="srw-nav">${known && step === 1 ? "" : `<button class="sr-btn sr-btn-ghost" type="button" data-back>Back</button>`}<button class="sr-btn sr-btn-primary" type="button" data-next>${m.last ? "Open the form ›" : `${two ? "We" : "I"} have read this ›`}</button></div></div>`;
@@ -107,7 +113,7 @@ export function showMessages(mount, token, ward, specialist = "", person = null)
           if (!waited()) return warn("wait", "It looks like that was quick. Please read the whole message, then tap again.");
           if (empty()) { empty().focus(); return warn("ini", two ? "Please type both sets of initials." : "Please type your initials."); }
           if (!m.last) return go(step + 1);
-          typed = { token, initials: cleanIni(ini[0]), spouseInitials: two ? cleanIni(ini[1]) : "", at: Date.now() };
+          typed = { token, initials: cleanIni(ini[0]), spouseInitials: two ? cleanIni(ini[1]) : "", at: Date.now(), ...(known ? {} : { name: `${firsts[0]} ${last}`, spouse: two ? `${firsts[1]} ${last}` : "" }) }; // the names they typed go onto the form
           try { sessionStorage.setItem(INI_KEY, JSON.stringify(typed)); sessionStorage.setItem(KEY, token); } catch { /* private mode: they would read them again after a refresh */ }
           window.scrollTo({ top: 0 }); resolve(); });
       }

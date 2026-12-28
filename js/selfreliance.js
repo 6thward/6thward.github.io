@@ -1,16 +1,16 @@
 // Self-Reliance page (2026-09-27) — who has sent in a Self-Reliance Plan, and
 // what they answered. Only the bishop and people given this page can open
 // it; the rules enforce that, not just the menu.
-import { db } from "./firebase-init.js?v=1798430737";
-import { ctx, can } from "./app.js?v=1798430737";
+import { db } from "./firebase-init.js?v=1798431018";
+import { ctx, can } from "./app.js?v=1798431018";
 import {
   collection, onSnapshot, doc, getDocs, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { initCases, setAppPlans } from "./sr-cases.js?v=1798430737";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1798430737";
+import { initCases, setAppPlans } from "./sr-cases.js?v=1798431018";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1798431018";
 import {
   INCOME, EXPENSES, FILE_KINDS, fmtMoney, fmtBytes, money, totals, newId, formLink, fetchFile,
-} from "./sr-shared.js?v=1798430737";
+} from "./sr-shared.js?v=1798431018";
 
 let plans = [];
 let links = [];
@@ -270,7 +270,8 @@ function printPlan(p) {
   w.document.close();
 }
 
-// ---- a link for one person (Jordan, 2026-12-27) ----
+// ---- older links made for one person ----
+// No new ones are made: he wants one link for anyone, and they type their own names (Jordan, 2026-12-27). Any already sent keep working.
 // srLinks/{token}.person = { greet, name, spouse }: the messages greet them by name and the form has their name filled in.
 // The name is stored with the link, never written in the address itself. It works like any form link until it is turned off.
 const personLinks = () => links.filter((l) => l.active && l.person).sort((a, b) => (tsDate(b.createdAt)?.getTime() || 0) - (tsDate(a.createdAt)?.getTime() || 0));
@@ -278,31 +279,13 @@ const lastName = (n) => String(n || "").trim().split(/\s+/).pop();
 const personMsg = (l) => `Hi ${l.person.greet} ${lastName(l.person.name)}, here is the Self-Reliance Plan form. Please read the short messages first, fill in what you can, and press Send. It goes straight to the bishop.\n${formLink(l.token)}`;
 function personBox() {
   const list = personLinks();
-  return `<h4 class="srl-h" style="margin-top:.2rem">Link for one person</h4>
-    <p class="row-sub" style="margin:0 0 .5rem">Greets them by name and fills in their name on the form.</p>
-    <div class="srl-new"><label class="field"><span>Greeting</span><select id="srp-greet"><option>Brother</option><option>Sister</option><option>Brother &amp; Sister</option></select></label>
-      <label class="field"><span>First and last name</span><input id="srp-name" maxlength="80" autocomplete="off"></label>
-      <label class="field hidden" id="srp-spouse-l"><span>Spouse's first and last name</span><input id="srp-spouse" maxlength="80" autocomplete="off"></label>
-      <button class="btn btn-primary" id="srp-make" type="button">Create their link</button></div>
+  return `${list.length ? `<h4 class="srl-h">Links made for one person</h4><p class="row-sub" style="margin:0 0 .5rem">These still work until you turn them off.</p>` : ""}
     ${list.length ? `<div class="srl-list">${list.map((l) => { const sent = plans.some((p) => p.link === l.token), t = esc(l.token);
       return `<div class="srl-row"><div class="srl-who"><b>${l.person.spouse ? `${esc(l.person.name)} & ${esc(l.person.spouse)}` : `${esc(l.person.greet)} ${esc(l.person.name)}`}</b><div class="row-sub">${sent ? "✓ Form sent in" : "Not sent in yet"}</div></div>
         <button class="btn btn-sm" type="button" data-srp-copy="${t}">Copy</button><a class="btn btn-sm" href="sms:?&body=${encodeURIComponent(personMsg(l))}">Text it</a><button class="btn btn-sm btn-ghost btn-danger" type="button" data-srp-off="${t}" title="Their link stops working">Turn off</button></div>`; }).join("")}</div>` : ""}`;
 }
 function wirePersonBox(el) {
-  const greet = el.querySelector("#srp-greet"); if (!greet) return;
-  const both = () => greet.value.includes("&");
-  greet.addEventListener("change", () => el.querySelector("#srp-spouse-l").classList.toggle("hidden", !both()));
-  const val = (id) => el.querySelector(id).value.replace(/\s+/g, " ").trim();
-  const copy = async (token) => { try { await navigator.clipboard.writeText(formLink(token)); toast("Link copied"); } catch { window.prompt("Copy this link", formLink(token)); } };
-  el.querySelector("#srp-make").addEventListener("click", async () => {
-    const name = val("#srp-name"); if (name.split(" ").length < 2) return toast("Type their first and last name");
-    const person = { greet: greet.value, name, spouse: both() ? val("#srp-spouse") : "" }, token = newId(22);
-    const specialist = links.find((x) => x.active && x.specialist)?.specialist || "";
-    try {
-      await setDoc(doc(db, "srLinks", token), { active: true, person, specialist, ward: "St. George East Stake · 6th Ward", createdAt: serverTimestamp(), createdBy: ctx.name || "" });
-      if (!links.some((x) => x.token === token)) links = [...links, { token, active: true, person, specialist, createdAt: new Date() }];
-      openLinks(); await copy(token);
-    } catch (err) { toast("Couldn't create the link: " + (err.code || err.message)); } });
+    const copy = async (token) => { try { await navigator.clipboard.writeText(formLink(token)); toast("Link copied"); } catch { window.prompt("Copy this link", formLink(token)); } };
   el.querySelectorAll("[data-srp-copy]").forEach((b) => b.addEventListener("click", () => copy(b.dataset.srpCopy)));
   el.querySelectorAll("[data-srp-off]").forEach((b) => b.addEventListener("click", async () => { const token = b.dataset.srpOff;
     if (!confirm("Turn off this link? It stops working for them. A form they already sent in is kept.")) return;
@@ -318,14 +301,13 @@ function openLinks() {
   const msg = `Here's the Self-Reliance Plan form. Fill in what you can and press Send — it goes straight to the bishop.\n${url}`;
   const el = openModal(`
     <h3>Self-Reliance form link</h3>
-    ${editor ? personBox() : ""}
-    <h4 class="srl-h">Link for anyone</h4>
-    <p class="row-sub" style="margin:0 0 .7rem">It asks how to greet them first. Anyone with this link can fill in the form — no PIN or sign-in. They can't see anything anyone has sent, including their own, once it's submitted.</p>
+    <p class="row-sub" style="margin:0 0 .7rem">One link for everyone. They type their own names first. Anyone with this link can fill in the form — no PIN or sign-in. They can't see anything anyone has sent, including their own, once it's submitted.</p>
     ${active ? `
     <label class="field"><span>Link</span>
       <div style="display:flex;gap:.4rem"><input id="srl-url" value="${esc(url)}" readonly style="flex:1"><button class="btn" id="srl-copy">Copy</button></div></label>
     ${editor ? `<label class="field" style="margin-top:.7rem"><span>Self-reliance specialist · named in the messages people read before the form</span>
       <div style="display:flex;gap:.4rem"><input id="srl-spec" maxlength="80" autocomplete="off" placeholder="Brother or Sister, first and last name" value="${esc(active.specialist || "")}" style="flex:1"><button class="btn" id="srl-spec-save" type="button">Save</button></div></label>` : ""}
+    ${editor ? personBox() : ""}
     <div class="modal-actions" style="flex-wrap:wrap;gap:.4rem">
       <div style="display:flex;gap:.4rem;flex-wrap:wrap">
         <a class="btn btn-primary" href="sms:?&body=${encodeURIComponent(msg)}">💬 Text it</a>

@@ -1,17 +1,17 @@
 // Public Self-Reliance Plan form (2026-09-27): selfreliance.html?k=TOKEN
 // No sign-in. The link's token must be an active srLinks doc; the answers
 // are written once and can't be read back by the public.
-import { db } from "./firebase-init.js?v=1798430737";
+import { db } from "./firebase-init.js?v=1798431018";
 import {
   doc, getDoc, setDoc, updateDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {
   INCOME, EXPENSES, OTHER_EXPENSE_ROWS, REDUCE_ROWS, PLAN_ROWS, FILE_KINDS,
   MAX_FILES_PER_KIND, MAX_FILE_BYTES, ACCEPT, money, fmtMoney, fmtBytes, totals, newId, uploadFile, chunkCount,
-} from "./sr-shared.js?v=1798430737";
+} from "./sr-shared.js?v=1798431018";
 
-import { suggestRequest } from "./sr-suggest.js?v=1798430737";
-import { showMessages, alreadyRead, readBy } from "./sr-welcome.js?v=1798430737";
+import { suggestRequest } from "./sr-suggest.js?v=1798431018";
+import { showMessages, alreadyRead, readBy } from "./sr-welcome.js?v=1798431018";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const DRAFT_KEY = "sr-draft";
@@ -136,7 +136,7 @@ export async function initForm(mount, token) {
 
   const form = mount.querySelector("#sr-form");
   restoreDraft(form);
-  const person = link.data().person; // a link made for one person: their name is filled in, and can be changed
+  const person = link.data().person || readBy(token); // the names they typed before the messages (or an older link made for one person) are filled in, and can be changed
   if (person) { if (!form.elements.name.value) form.elements.name.value = person.name || ""; if (!form.elements.spouse.value) form.elements.spouse.value = person.spouse || ""; }
   const recalc = () => {
     const t = totals(read(form));

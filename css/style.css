@@ -3624,6 +3624,5 @@ button.src-yn { cursor: pointer; } button.src-yn:hover { border-color: currentCo
 @media (max-width: 760px) { .st-box-body li .st-ann-h { display: inline-block; padding: .5rem .5rem .5rem 0; } } /* easy to tap: a miss would go to the Announcements page */
 /* Self-Reliance ▸ Form link: a link for one person (2026-12-27) */
 .srl-h { font-size: .95rem; margin: 1.2rem 0 .15rem; padding-top: .9rem; border-top: 1px solid var(--line); } h3 + .srl-h { border-top: 0; padding-top: 0; }
-.srl-new { display: grid; grid-template-columns: 9.5rem 1fr; gap: .5rem .6rem; align-items: end; } .srl-new #srp-spouse-l, .srl-new #srp-make { grid-column: 2; } .srl-new #srp-make { justify-self: start; }
+
 .srl-list { margin-top: .7rem; border: 1px solid var(--line); border-radius: 10px; max-height: 15rem; overflow: auto; } .srl-row { display: flex; align-items: center; gap: .4rem; padding: .45rem .6rem; border-bottom: 1px solid #eef0f3; flex-wrap: wrap; } .srl-row:last-child { border: 0; } .srl-who { flex: 1 1 10rem; min-width: 0; font-size: .92rem; }
-@media (max-width: 520px) { .srl-new { grid-template-columns: 1fr; } .srl-new #srp-spouse-l, .srl-new #srp-make { grid-column: 1; } }
