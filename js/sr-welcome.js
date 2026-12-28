@@ -3,10 +3,9 @@
 // One link goes to everyone, so the first screen asks how to greet them (Brother / Sister / both, and the last name).
 // Read once per tab: a refresh in the middle of the form goes straight back to the form.
 
-// Each screen's button fills up while they read and only then becomes "I have read this" (Jordan picked wireframe B,
-// 2026-12-27). The wait = the words on the screen at the speed the average adult reads; time away from the page doesn't count.
-const WORDS_A_MINUTE = 238;
-const readMs = (m) => Math.ceil([...m.p, ...m.q].join(" ").split(/\s+/).length / WORDS_A_MINUTE * 60) * 1000;
+// On each page the button stays plain grey for this long, then turns blue. Nothing moves: a button that filled up pulled the
+// eye away from the message (Jordan, 2026-12-27). Time away from the page doesn't count.
+const WAIT_MS = 15000;
 
 // Eight pages, none of them long (Jordan, 2026-12-27: "maybe 6 to 8 pages"). A message can run over several parts, one to a
 // page: "Continue" between parts, "I have read this" at the end of a message. A part is { p: [paragraphs] } or { q: [paragraphs of the quote] }.
@@ -46,14 +45,13 @@ const CSS = `
   .srw-who { display: flex; gap: .5rem; flex-wrap: wrap; margin: 0 0 1rem; border: 0; padding: 0; } .srw-who legend { font-weight: 600; font-size: .92rem; margin-bottom: .4rem; padding: 0; }
   .srw-who label { flex: 1 1 8rem; display: flex; gap: .5rem; align-items: center; border: 1.5px solid var(--line); border-radius: 10px; padding: .65rem .75rem; cursor: pointer; } .srw-who input { width: 1.1rem; height: 1.1rem; flex: none; } .srw-who label:has(:checked) { border-color: var(--brand); background: var(--brand-soft); }
   .srw-nav { display: flex; gap: .6rem; margin-top: 1.1rem; } .srw-nav .sr-btn-primary { flex: 1; } .srw-err { color: var(--danger); font-weight: 600; font-size: .92rem; margin: .3rem 0 0; } .srw-err:empty { margin: 0; } .srw-wait:not(:empty) { color: #6b4a10; background: #fdf6e3; border-radius: 8px; padding: .55rem .75rem; font-weight: 400; font-size: .95rem; }
-  .srw-nav [data-next] { position: relative; overflow: hidden; } .srw-nav [data-next] span { position: relative; } .srw-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #bfd2e6; transition: width .2s linear; }
   .srw-body { flex: 1 1 auto; }
   @media (min-width: 700px) { /* every page the same size, the buttons always in the same place */
     .srw { box-sizing: border-box; height: 36rem; display: flex; flex-direction: column; padding: 2rem 2.4rem 1.9rem; margin-top: 5vh; }
     .srw h1 { font-size: 1.75rem; margin-bottom: .9rem; } .srw p { font-size: 1.24rem; line-height: 1.62; margin-bottom: 1rem; } .srw-q p { font-size: 1.22rem; } .srw .srw-wait:not(:empty) { font-size: 1.02rem; margin: .6rem 0 0; } .srw .sr-ward { font-size: 1.02rem; }
     .srw form { flex: 1 1 auto; display: flex; flex-direction: column; } .srw form .srw-nav { margin-top: auto; }
   }
-  .srw-nav .srw-reading { background: #e3e8ee; border-color: #e3e8ee; color: #4b5766; cursor: default; }`;
+  .srw-nav .srw-reading { background: #e3e8ee; border-color: #e3e8ee; color: #7b8794; cursor: default; }`;
 
 // Shows the screens in turn; resolves when the last one is done and the form may open.
 // person = { greet: "Brother" | "Sister" | "Brother & Sister", name, spouse } on a link made for one person: no greeting question.
@@ -85,13 +83,12 @@ export function showMessages(mount, token, ward, specialist = "", person = null)
         mount.innerHTML = `<style>${CSS}</style><div class="sr-card srw">${top()}<h1 tabindex="-1">${esc(m.title)}</h1>
           <div class="srw-body">${m.hello ? `<p class="srw-hello">Hi, ${esc(who)} ${esc(last)},</p>` : ""}${m.p.map((p) => `<p>${esc(fill(p))}</p>`).join("")}
           ${m.q.length ? `<blockquote class="srw-q">${m.q.map((p) => `<p>${esc(p)}</p>`).join("")}</blockquote>` : ""}</div>
-          <p class="srw-err srw-wait" role="alert"></p><div class="srw-nav">${known && step === 1 ? "" : `<button class="sr-btn sr-btn-ghost" type="button" data-back>Back</button>`}<button class="sr-btn sr-btn-primary" type="button" data-next><i class="srw-fill"></i><span></span></button></div></div>`;
-        const btn = mount.querySelector("[data-next]"), fillBar = btn.querySelector(".srw-fill"), need = readMs(m), here = step;
+          <p class="srw-err srw-wait" role="alert"></p><div class="srw-nav">${known && step === 1 ? "" : `<button class="sr-btn sr-btn-ghost" type="button" data-back>Back</button>`}<button class="sr-btn sr-btn-primary" type="button" data-next>${m.last ? "Open the form ›" : m.end ? "I have read this ›" : "Continue ›"}</button></div></div>`;
+        const btn = mount.querySelector("[data-next]"), need = WAIT_MS, here = step;
         let seen = performance.now();
         const show = () => { const ready = (spent[here] || 0) >= need; if (btn.getAttribute("aria-disabled") !== String(!ready)) {
-            btn.setAttribute("aria-disabled", String(!ready)); btn.classList.toggle("srw-reading", !ready);
-            btn.querySelector("span").textContent = !ready ? "Please read…" : m.last ? "Open the form ›" : m.end ? "I have read this ›" : "Continue ›"; if (ready) err(""); }
-          fillBar.style.width = ready ? "0" : `${Math.min(100, (spent[here] || 0) / need * 100)}%`; if (ready) clearInterval(timer); };
+            btn.setAttribute("aria-disabled", String(!ready)); btn.classList.toggle("srw-reading", !ready); if (ready) err(""); }
+          if (ready) clearInterval(timer); };
         timer = setInterval(() => { const now = performance.now(); if (document.visibilityState === "visible") spent[here] = (spent[here] || 0) + Math.min(now - seen, 1000); seen = now; show(); }, 200);
         show();
         mount.querySelector("[data-back]")?.addEventListener("click", () => go(step - 1));
