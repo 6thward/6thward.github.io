@@ -55,12 +55,14 @@ const CSS = `
   .srw-nav .srw-reading { background: #e3e8ee; border-color: #e3e8ee; color: #4b5766; cursor: default; }`;
 
 // Shows the screens in turn; resolves when the last one is done and the form may open.
-export function showMessages(mount, token, ward, specialist = "") {
+// person = { greet: "Brother" | "Sister" | "Brother & Sister", name, spouse } on a link made for one person: no greeting question.
+export function showMessages(mount, token, ward, specialist = "", person = null) {
+  const known = !!(person?.greet && person?.name);
   const sp = String(specialist || "").trim(), him = /^bro(ther|\.)?\s/i.test(sp) ? "him" : /^sis(ter|\.)?\s/i.test(sp) ? "her" : "them";
   const fill = (p) => (sp ? p.replace("{specialist}", sp) : p.replace("{specialist} serves as our ward’s self-reliance specialist, and I have asked {him}", "I have asked our ward’s self-reliance specialist")).replace("{him}", him);
   return new Promise((resolve) => {
     // a phone that sleeps must not count: the clock is only added while the page is showing
-    let step = 0, who = "", last = "", timer = 0; const spent = []; // spent[step] = how long that screen has been read: going back never starts it over
+    let step = known ? 1 : 0, who = known ? person.greet : "", last = known ? String(person.name).trim().split(/\s+/).pop() : "", timer = 0; const spent = []; // spent[step] = how long that screen has been read: going back never starts it over
     // step 0 = the greeting question, then the messages
     const total = SCREENS.length + 1;
     const top = () => `<div class="srw-top"><span>${step ? `Message ${SCREENS[step - 1].msg} of ${MESSAGES.length}` : "Before the form"}</span><span class="srw-bar" aria-hidden="true"><i style="width:${Math.round((step + 1) / total * 100)}%"></i></span></div>`;
@@ -82,7 +84,7 @@ export function showMessages(mount, token, ward, specialist = "") {
         mount.innerHTML = `<style>${CSS}</style><div class="sr-card srw">${top()}<h1 tabindex="-1">${esc(m.title)}</h1>
           ${m.hello ? `<p class="srw-hello">Hi, ${esc(who)} ${esc(last)},</p>` : ""}${m.p.map((p) => `<p>${esc(fill(p))}</p>`).join("")}
           ${m.q.length ? `<blockquote class="srw-q">${m.q.map((p) => `<p>${esc(p)}</p>`).join("")}</blockquote>` : ""}
-          <p class="srw-err srw-wait" role="alert"></p><div class="srw-nav"><button class="sr-btn sr-btn-ghost" type="button" data-back>Back</button><button class="sr-btn sr-btn-primary" type="button" data-next><i class="srw-fill"></i><span></span></button></div></div>`;
+          <p class="srw-err srw-wait" role="alert"></p><div class="srw-nav">${known && step === 1 ? "" : `<button class="sr-btn sr-btn-ghost" type="button" data-back>Back</button>`}<button class="sr-btn sr-btn-primary" type="button" data-next><i class="srw-fill"></i><span></span></button></div></div>`;
         const btn = mount.querySelector("[data-next]"), fillBar = btn.querySelector(".srw-fill"), need = readMs(m), here = step;
         let seen = performance.now();
         const show = () => { const ready = (spent[here] || 0) >= need; if (btn.getAttribute("aria-disabled") !== String(!ready)) {
@@ -91,7 +93,7 @@ export function showMessages(mount, token, ward, specialist = "") {
           fillBar.style.width = ready ? "0" : `${Math.min(100, (spent[here] || 0) / need * 100)}%`; if (ready) clearInterval(timer); };
         timer = setInterval(() => { const now = performance.now(); if (document.visibilityState === "visible") spent[here] = (spent[here] || 0) + Math.min(now - seen, 1000); seen = now; show(); }, 200);
         show();
-        mount.querySelector("[data-back]").addEventListener("click", () => go(step - 1));
+        mount.querySelector("[data-back]")?.addEventListener("click", () => go(step - 1));
         btn.addEventListener("click", () => {
           if ((spent[here] || 0) < need) return err("It looks like that was quick. Please read the whole message, then tap again.");
           if (!m.last) return go(step + 1);
