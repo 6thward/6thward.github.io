@@ -28,7 +28,7 @@
   .sr-field i { font-weight: 400; color: var(--soft); font-style: normal; }
   .sr-req { color: var(--danger); }
   .sr-specific { color: var(--danger); font-style: normal; font-weight: 700; margin-left: .35rem; }
-  .sr-note { margin: 0 0 .15rem; font-size: .88rem; font-weight: 600; }
+  .sr-note { margin: 0 0 .3rem; font-size: .88rem; font-weight: 600; }
   .sr-miss input, .sr-miss textarea { border-color: var(--danger); background: #fff7f5; }
   .sr-field.sr-miss::after, .sr-money.sr-miss > span:first-child::after { content: "Please fill this in"; display: block; color: var(--danger); font-size: .82rem; font-weight: 600; }
   .sr-money.sr-miss > span:first-child::after { content: "If none, type 0"; }
@@ -99,7 +99,7 @@
 <body>
 <div id="sr"><div class="sr-loading">Opening the form…</div></div>
 <script type="module">
-  import { initForm } from "./js/sr-form.js?v=1798433685";
+  import { initForm } from "./js/sr-form.js?v=1798433747";
   initForm(document.getElementById("sr"), new URLSearchParams(location.search).get("k") || "");
 </script>
 </body>

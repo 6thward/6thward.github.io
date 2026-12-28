@@ -1,17 +1,17 @@
 // Public Self-Reliance Plan form (2026-09-27): selfreliance.html?k=TOKEN
 // No sign-in. The link's token must be an active srLinks doc; the answers
 // are written once and can't be read back by the public.
-import { db } from "./firebase-init.js?v=1798433685";
+import { db } from "./firebase-init.js?v=1798433747";
 import {
   doc, getDoc, setDoc, updateDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {
   EXPENSES, FILE_KINDS,
   MAX_FILES_PER_KIND, MAX_FILE_BYTES, ACCEPT, money, fmtMoney, fmtBytes, totals, newId, uploadFile, chunkCount,
-} from "./sr-shared.js?v=1798433685";
+} from "./sr-shared.js?v=1798433747";
 
-import { suggestRequest } from "./sr-suggest.js?v=1798433685";
-import { showMessages, alreadyRead, readBy } from "./sr-welcome.js?v=1798433685";
+import { suggestRequest } from "./sr-suggest.js?v=1798433747";
+import { showMessages, alreadyRead, readBy } from "./sr-welcome.js?v=1798433747";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const DRAFT_KEY = "sr-draft";
@@ -67,6 +67,7 @@ export async function initForm(mount, token) {
         <p class="sr-help">Monthly amounts. Best estimates are fine. If you have none, type 0.</p>
         <h3>Monthly income</h3>
         <h4 class="sr-h4">Household income <b class="sr-req">*</b></h4>
+        <p class="sr-specific sr-note">Please add all monthly incomes from each member of the household.</p>
         <div class="sr-inc-head"><span>Individual</span><span>Income source</span><span>Monthly income</span></div>
         <div id="sr-inc"></div>
         <button type="button" class="sr-btn sr-btn-ghost sr-add-row" data-add="inc">+ Add another income</button>
