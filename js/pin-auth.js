@@ -13,7 +13,7 @@ import {
   getAuth, createUserWithEmailAndPassword, signInWithEmailAndPassword,
   deleteUser, signOut,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
-import { firebaseConfig, pinEmail, PIN_LENGTH } from "./firebase-init.js?v=1798383084";
+import { firebaseConfig, pinEmail, PIN_LENGTH } from "./firebase-init.js?v=1798427147";
 
 function sideAuth() {
   const name = "pin-admin";

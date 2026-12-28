@@ -3617,3 +3617,8 @@ button.src-yn { cursor: pointer; } button.src-yn:hover { border-color: currentCo
 /* Program window: text size (2026-12-27) */
 .pg-pv-h { gap: .6rem; flex-wrap: wrap; } .pg-ts { display: inline-flex; align-items: center; gap: .3rem; margin-left: auto; } .pg-ts .btn { padding: .15rem .45rem; font-weight: 700; } .pg-ts b { min-width: 3.3rem; text-align: center; font-size: .84rem; }
 .pg-ts-note { margin-top: .4rem; font-size: .82rem; color: #7a4b00; background: var(--pending-soft); border-radius: 8px; padding: .35rem .6rem; } .pg-ts-note.hidden { display: none; }
+/* Sunday card ▸ Announcements: headlines only, an arrow opens the details (2026-12-27) */
+.st-box-body li .st-ann-h { cursor: pointer; color: inherit; border-radius: 5px; } .st-ann-h:hover b { color: var(--brand); } .st-ann-h:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+.st-ann-car { display: inline-block; width: .42rem; height: .42rem; margin: 0 .3rem .1rem .3rem; border-right: 2px solid var(--brand); border-bottom: 2px solid var(--brand); transform: rotate(-45deg); vertical-align: middle; } .st-ann-car.open { transform: rotate(45deg); margin-bottom: .25rem; }
+.st-ann-d { color: var(--ink-soft); font-size: .95em; line-height: 1.4; margin: .1rem 0 .3rem; }
+@media (max-width: 760px) { .st-box-body li .st-ann-h { display: inline-block; padding: .5rem .5rem .5rem 0; } } /* easy to tap: a miss would go to the Announcements page */

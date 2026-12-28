@@ -2,19 +2,19 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1798383084";
-import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1798383084";
+import { db } from "./firebase-init.js?v=1798427147";
+import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1798427147";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1798383084";
-import { HYMNS } from "./hymns.js?v=1798383084";
-import { HYMN_VERSES } from "./hymn-verses.js?v=1798383084";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1798383084";
-import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1798383084";
-import { fmtPhone } from "./phone.js?v=1798383084";
-import { RISING_CSS, risingTable, risingView, risingFilter, risingCanvas, canvasJpeg, canvasPdf, shortName } from "./rising.js?v=1798383084";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, BANNER_MAX, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday, versesLabel, setProgramCtxProvider } from "./program.js?v=1798383084";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1798427147";
+import { HYMNS } from "./hymns.js?v=1798427147";
+import { HYMN_VERSES } from "./hymn-verses.js?v=1798427147";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1798427147";
+import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1798427147";
+import { fmtPhone } from "./phone.js?v=1798427147";
+import { RISING_CSS, risingTable, risingView, risingFilter, risingCanvas, canvasJpeg, canvasPdf, shortName } from "./rising.js?v=1798427147";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, BANNER_MAX, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday, versesLabel, setProgramCtxProvider } from "./program.js?v=1798427147";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
@@ -468,7 +468,7 @@ const boxState = new Map(Object.entries((() => { try { return JSON.parse(localSt
 const saveBoxState = () => { try { localStorage.setItem("sw-sac-boxes", JSON.stringify(Object.fromEntries([...boxState.entries()].slice(-300)))); } catch {} };
 const pulpitVisible = () => ctx.role === "bishop" || ctx.role === "bishopric" || /^(1st|2nd|first|second)\s+counselor$/i.test(String(ctx.profile?.calling || "").trim());
 const isBoxFolded = (date, key) => { const v = boxState.get(date + ":" + key); if (v !== undefined) return !!v; const d = new Date(date + "T12:00:00"), t = new Date(); t.setHours(12, 0, 0, 0); const days = (d - t) / 86400000; return days > 13; };
-let viewYear = new Date().getFullYear();
+let viewYear = Number(comingSundayISO().slice(0, 4)); // the coming Sunday's year: after the last meeting of December that is already next year (it opened to an empty page)
 let showPast = false; // table: include the current year's earlier Sundays
 
 // 2026-09-13 — the Callings board calls this when a call is accepted: the
@@ -1328,11 +1328,16 @@ function statusChips(m, date) {
   const annMain = mainsFor(date, mainAnnList, allActivities()), annMainIds = new Set(annMain.filter((x) => x.kind === "ann").map((x) => x.id));
   const annOrg = activeYouth(orgAnnouncements(), date).filter((a) => !annMainIds.has(a.id)); // a main one shows once, as Main
   const orgTag = {}; // spelled out, as on the program
+  // Just the headline of each, with an arrow that opens its details — dates, times, place, subtext (Jordan, 2026-12-27:
+  // "to make this less busy"). Which ones are open is kept only until the page is reloaded.
+  const annItem = (key, tag, title, details) => { const lines = details.map((x) => String(x || "").trim()).filter(Boolean), k = `${date}|${key}`, open = annOpen.has(k);
+    return `<li>${tag}${lines.length ? `<span class="st-ann-h" data-annopen="${esc(k)}" role="button" tabindex="0" aria-expanded="${open}" title="${open ? "Hide the details" : "Show the details"}"><b>${esc(title)}</b> <i class="st-ann-car${open ? " open" : ""}" aria-hidden="true"></i></span>${open ? `<div class="st-ann-d">${lines.map((x) => `<div>${esc(x)}</div>`).join("")}</div>` : ""}` : `<b>${esc(title)}</b>`}</li>`; };
+  const splitLine = (t) => { const m = /^(.{2,60}?)\s*(?:—|–|-|:|,)\s+(.+)$/s.exec(String(t || "").trim()); return m ? [m[1], m[2]] : [t, ""]; }; // a line typed on this Sunday alone: the part before the dash is its headline
   const annAll = [
-    ...annMain.map((a) => `<li><span class="st-ann-tag st-ann-main">Main</span> <b>${esc(a.title)}</b>${a.note ? ` <span>${esc(a.note)}</span>` : ""}</li>`),
-    ...annOrg.filter((a) => a.org === "Ward").map((a) => `<li>${headline(annLine(a))}</li>`),
-    ...annLines.map((l) => `<li>${headline(l)}</li>`),
-    ...annOrg.filter((a) => a.org !== "Ward").map((a) => `<li><span class="st-ann-tag">${esc(orgTag[a.org] || a.org)}</span> ${esc(annLine(a))}</li>`),
+    ...annMain.map((a) => annItem(`m:${a.id || a.title}`, `<span class="st-ann-tag st-ann-main">Main</span> `, a.title, String(a.note || "").split("\n"))),
+    ...annOrg.filter((a) => a.org === "Ward").map((a) => annItem(`a:${a.id}`, "", a.text, [a.sub])),
+    ...annLines.map((l, i) => { const [h, d] = splitLine(l); return annItem(`l:${i}`, "", h, [d]); }),
+    ...annOrg.filter((a) => a.org !== "Ward").map((a) => annItem(`a:${a.id}`, `<span class="st-ann-tag">${esc(orgTag[a.org] || a.org)}</span> `, a.text, [a.sub])),
   ];
   const annBox = hid.ann ? "" : `<div class="st-box st-box-ann${can ? " st-click" : ""}"${can ? ` data-qe='{"t":"announce"}' title="Announcements are added and changed on the Announcements page — click to go there"` : ""}>
       <div class="st-box-head"><span class="st-box-title">🔈 Announcements</span>${annAll.length ? `<span class="st-box-n">${annAll.length}</span>` : ""}${xBtn("ann", "Announcements")}</div>
@@ -1508,6 +1513,11 @@ function renderCards(wrap) {
     boxState.set(date + ":wk", !isWeekFolded(date)); saveBoxState(); render();
   }));
   // fold / unfold the whole "From the pulpit" panel
+  // open / close one announcement's details, without going to the Announcements page
+  wrap.querySelectorAll("[data-annopen]").forEach((h) => { const flip = (e) => { e.preventDefault(); e.stopPropagation(); const k = h.dataset.annopen;
+      if (annOpen.has(k)) annOpen.delete(k); else annOpen.add(k);
+      render(); document.querySelector(`[data-annopen="${CSS.escape(k)}"]`)?.focus({ preventScroll: true }); };
+    h.addEventListener("click", flip); h.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") flip(e); }); });
   wrap.querySelectorAll("[data-pulpitfold]").forEach((h) => h.addEventListener("click", (e) => {
     e.stopPropagation();
     const date = h.closest("[data-date]").dataset.date, fold = !h.closest(".st-pulpit").classList.contains("folded");
@@ -2956,6 +2966,7 @@ const sheetTypeLabel = (k) => (k === "sacrament" ? "Sacrament" : SHORT_TYPE[k] |
 const GROUPS = [["p", "Primary"], ["ym", "Young Men"], ["yw", "Young Women"]];
 let groupMap = new Map();   // "first last" → "p" | "ym" | "yw"
 let groupNames = new Map(); // "first last" → the name as it was typed
+const annOpen = new Set(); // announcements whose details are open on the Sunday cards: "date|key"
 const groupKey = (name) => String(name || "").replace(/\s+/g, " ").trim().toLowerCase();
 const groupOf = (name) => groupMap.get(groupKey(name)) || "";
 
