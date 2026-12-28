@@ -1,17 +1,17 @@
 // Public Self-Reliance Plan form (2026-09-27): selfreliance.html?k=TOKEN
 // No sign-in. The link's token must be an active srLinks doc; the answers
 // are written once and can't be read back by the public.
-import { db } from "./firebase-init.js?v=1798433747";
+import { db } from "./firebase-init.js?v=1798433850";
 import {
   doc, getDoc, setDoc, updateDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {
   EXPENSES, FILE_KINDS,
   MAX_FILES_PER_KIND, MAX_FILE_BYTES, ACCEPT, money, fmtMoney, fmtBytes, totals, newId, uploadFile, chunkCount,
-} from "./sr-shared.js?v=1798433747";
+} from "./sr-shared.js?v=1798433850";
 
-import { suggestRequest } from "./sr-suggest.js?v=1798433747";
-import { showMessages, alreadyRead, readBy } from "./sr-welcome.js?v=1798433747";
+import { suggestRequest } from "./sr-suggest.js?v=1798433850";
+import { showMessages, alreadyRead, readBy } from "./sr-welcome.js?v=1798433850";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const DRAFT_KEY = "sr-draft";
@@ -113,7 +113,7 @@ export async function initForm(mount, token) {
         <h2><span class="sr-step">Step 4</span> What is my plan to become more self-reliant?</h2>
         <p class="sr-help">One line per goal. Joining a self-reliance group can be part of your plan.</p>
         <div class="sr-plan">
-          <div class="sr-plan-head"><span>Resource or skill I need</span><span>Steps I'll take</span><span>By when</span></div>
+          <div class="sr-plan-head"><span>Who</span><span>Action item, resource or skill I need</span><span>Steps I'll take</span><span>By when</span></div>
           <div id="sr-plan"></div>
         </div>
         <button type="button" class="sr-btn sr-btn-ghost sr-add-row" data-add="plan">+ Add another goal</button>
@@ -226,7 +226,7 @@ const ROWS = {
   debt: `<input data-f="debt-label" placeholder="What is it?" aria-label="Debt" maxlength="120" autocomplete="off"><span class="sr-dollar"><input inputmode="decimal" data-f="debt-amount" aria-label="Monthly payment" autocomplete="off"></span>`,
   oth: `<input data-f="oth-label" placeholder="What is it?" aria-label="Other expense" maxlength="120" autocomplete="off"><span class="sr-dollar"><input inputmode="decimal" data-f="oth-amount" aria-label="Monthly amount" autocomplete="off"></span>`,
   red: `<input data-f="red-label" placeholder="Which expense?" aria-label="Expense I could reduce or drop" maxlength="120" autocomplete="off"><span class="sr-dollar"><input inputmode="decimal" data-f="red-amount" aria-label="Amount I could save each month" autocomplete="off"></span><span class="sr-by" data-l="I will do it by"><input data-f="red-by" type="date" aria-label="I will do it by"></span>`,
-  plan: `<input data-f="plan-need" placeholder="Need" aria-label="Resource or skill I need" maxlength="300" autocomplete="off"><input data-f="plan-steps" placeholder="Steps" aria-label="Steps I'll take" maxlength="500" autocomplete="off"><span class="sr-by" data-l="By when"><input data-f="plan-when" type="date" aria-label="By when"></span>`,
+  plan: `<input data-f="plan-who" placeholder="Who" aria-label="Who in the household will do this" maxlength="80" autocomplete="off"><input data-f="plan-need" placeholder="Action or need" aria-label="Action item, resource or skill I need" maxlength="300" autocomplete="off"><input data-f="plan-steps" placeholder="Steps" aria-label="Steps I'll take" maxlength="500" autocomplete="off"><span class="sr-by" data-l="By when"><input data-f="plan-when" type="date" aria-label="By when"></span>`,
 };
 function addRow(form, kind) {
   const row = document.createElement("div");
@@ -286,7 +286,7 @@ function read(form) {
   p.expenses.debt = add(p.debts); // every debt added up, same as the jobs
   rows("oth").forEach((g) => { const label = g("label"), amount = money(g("amount")); if (label || amount) p.otherExpenses.push({ label, amount }); });
   rows("red").forEach((g) => { const label = g("label"), amount = money(g("amount")), by = g("by"); if (label || amount || by) p.reduce.push({ label, amount, by }); });
-  rows("plan").forEach((g) => { const need = g("need"), steps = g("steps"), when = g("when"); if (need || steps || when) p.plan.push({ need, steps, when }); });
+  rows("plan").forEach((g) => { const who = g("who"), need = g("need"), steps = g("steps"), when = g("when"); if (who || need || steps || when) p.plan.push({ who, need, steps, when }); });
   return p;
 }
 

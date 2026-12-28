@@ -1,16 +1,16 @@
 // Self-Reliance page (2026-09-27) — who has sent in a Self-Reliance Plan, and
 // what they answered. Only the bishop and people given this page can open
 // it; the rules enforce that, not just the menu.
-import { db } from "./firebase-init.js?v=1798433747";
-import { ctx, can } from "./app.js?v=1798433747";
+import { db } from "./firebase-init.js?v=1798433850";
+import { ctx, can } from "./app.js?v=1798433850";
 import {
   collection, onSnapshot, doc, getDocs, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { initCases, setAppPlans } from "./sr-cases.js?v=1798433747";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1798433747";
+import { initCases, setAppPlans } from "./sr-cases.js?v=1798433850";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1798433850";
 import {
   INCOME, EXPENSES, FILE_KINDS, fmtMoney, fmtBytes, money, totals, newId, formLink, fetchFile,
-} from "./sr-shared.js?v=1798433747";
+} from "./sr-shared.js?v=1798433850";
 
 let plans = [];
 let links = [];
@@ -158,7 +158,7 @@ function planHtml(p) {
         <div class="sr-q">Community</div><div class="sr-a">${para(p.resCommunity)}</div>
       </div>
       <div class="sr-sec"><h4><span class="sr-step-tag">Step 4</span> Plan</h4>
-        ${(p.plan || []).length ? `<table class="sr-mt sr-plan-t"><thead><tr><th>Resource or skill needed</th><th>Steps</th><th>By when</th></tr></thead><tbody>${p.plan.map((r) => `<tr><td>${esc(r.need || "")}</td><td>${esc(r.steps || "")}</td><td>${fmtDay(r.when)}</td></tr>`).join("")}</tbody></table>` : `<div class="sr-a"><span class="row-sub">— nothing entered —</span></div>`}
+        ${(p.plan || []).length ? `<table class="sr-mt sr-plan-t"><thead><tr>${p.plan.some((r) => r.who) ? "<th>Who</th>" : ""}<th>Action item, resource or skill needed</th><th>Steps</th><th>By when</th></tr></thead><tbody>${p.plan.map((r) => `<tr>${p.plan.some((x) => x.who) ? `<td>${esc(r.who || "")}</td>` : ""}<td>${esc(r.need || "")}</td><td>${esc(r.steps || "")}</td><td>${fmtDay(r.when)}</td></tr>`).join("")}</tbody></table>` : `<div class="sr-a"><span class="row-sub">— nothing entered —</span></div>`}
       </div>
       <div class="sr-sec"><h4><span class="sr-step-tag">Step 5</span> Work or service</h4>
         <div class="sr-q">Their ideas</div><div class="sr-a">${para(p.serviceIdeas)}</div>

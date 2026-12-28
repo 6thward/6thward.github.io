@@ -55,7 +55,7 @@
   .sr-total { display: flex; justify-content: space-between; align-items: center; background: var(--brand-soft); border-radius: 9px; padding: .5rem .75rem; margin-top: .5rem; font-weight: 600; }
   .sr-total b { font-variant-numeric: tabular-nums; font-size: 1.05rem; }
   .sr-net { background: #eef6f0; } .sr-net b { color: var(--ok); } .sr-net b.neg { color: var(--danger); }
-  .sr-plan-head, .sr-red-head { display: grid; gap: .5rem; } .sr-plan-head, .sr-row-plan { grid-template-columns: 1fr 1fr 9.5rem 1.9rem; } .sr-red-head, .sr-row-red { grid-template-columns: 1fr 8.2rem 9.5rem 1.9rem; }
+  .sr-plan-head, .sr-red-head { display: grid; gap: .5rem; } .sr-plan-head { align-items: end; } .sr-plan-head, .sr-row-plan { grid-template-columns: .8fr 1.1fr 1.1fr 9.5rem 1.9rem; } .sr-red-head, .sr-row-red { grid-template-columns: 1fr 8.2rem 9.5rem 1.9rem; }
   .sr-plan-head, .sr-red-head { font-size: .8rem; font-weight: 700; color: var(--soft); }
   .sr-row-red:has(.sr-bad)::after { content: "Please fill in the expense, the amount and the date."; grid-column: 1 / -1; color: var(--danger); font-size: .82rem; font-weight: 600; }
   .sr-files { border: 1.5px dashed var(--line); border-radius: 12px; padding: .8rem .9rem; margin-top: .7rem; }
@@ -99,7 +99,7 @@
 <body>
 <div id="sr"><div class="sr-loading">Opening the form…</div></div>
 <script type="module">
-  import { initForm } from "./js/sr-form.js?v=1798433747";
+  import { initForm } from "./js/sr-form.js?v=1798433850";
   initForm(document.getElementById("sr"), new URLSearchParams(location.search).get("k") || "");
 </script>
 </body>
