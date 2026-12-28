@@ -1,17 +1,17 @@
 // Public Self-Reliance Plan form (2026-09-27): selfreliance.html?k=TOKEN
 // No sign-in. The link's token must be an active srLinks doc; the answers
 // are written once and can't be read back by the public.
-import { db } from "./firebase-init.js?v=1798433872";
+import { db } from "./firebase-init.js?v=1798433935";
 import {
   doc, getDoc, setDoc, updateDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {
   EXPENSES, FILE_KINDS,
   MAX_FILES_PER_KIND, MAX_FILE_BYTES, ACCEPT, money, fmtMoney, fmtBytes, totals, newId, uploadFile, chunkCount,
-} from "./sr-shared.js?v=1798433872";
+} from "./sr-shared.js?v=1798433935";
 
-import { suggestRequest } from "./sr-suggest.js?v=1798433872";
-import { showMessages, alreadyRead, readBy } from "./sr-welcome.js?v=1798433872";
+import { suggestRequest } from "./sr-suggest.js?v=1798433935";
+import { showMessages, alreadyRead, readBy } from "./sr-welcome.js?v=1798433935";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const DRAFT_KEY = "sr-draft";
@@ -349,8 +349,9 @@ async function submit(mount, form, token) {
     fill.style.width = "100%";
     await updateDoc(doc(db, "selfReliance", sid), { complete: true });
     try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* fine */ }
-    mount.innerHTML = `<div class="sr-card sr-msg sr-done"><div class="sr-tick">✓</div><h2>Sent — thank you, ${esc(p.name.split(" ")[0])}</h2>
-      <p>Your form${files.length ? ` and ${files.length} file${files.length === 1 ? "" : "s"}` : ""} went to your bishop. He or a leader he assigns will be in touch.</p>
+    mount.innerHTML = `<div class="sr-card sr-msg sr-done"><div class="sr-tick">✓</div><h2>Thank you, ${esc(p.name.split(" ")[0])}</h2>
+      <p>Your form has been submitted. This will be reviewed by our Self-Reliance Specialist before it is submitted to the bishop.</p>
+      ${files.length ? `<p class="sr-help">${files.length} file${files.length === 1 ? " was" : "s were"} included.</p>` : ""}
       <p class="sr-help">You can close this page.</p></div>`;
     window.scrollTo({ top: 0 });
   } catch (err) {

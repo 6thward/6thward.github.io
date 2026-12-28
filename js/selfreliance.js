@@ -1,16 +1,16 @@
 // Self-Reliance page (2026-09-27) — who has sent in a Self-Reliance Plan, and
 // what they answered. Only the bishop and people given this page can open
 // it; the rules enforce that, not just the menu.
-import { db } from "./firebase-init.js?v=1798433872";
-import { ctx, can } from "./app.js?v=1798433872";
+import { db } from "./firebase-init.js?v=1798433935";
+import { ctx, can } from "./app.js?v=1798433935";
 import {
   collection, onSnapshot, doc, getDocs, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { initCases, setAppPlans } from "./sr-cases.js?v=1798433872";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1798433872";
+import { initCases, setAppPlans } from "./sr-cases.js?v=1798433935";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1798433935";
 import {
   INCOME, EXPENSES, FILE_KINDS, fmtMoney, fmtBytes, money, totals, newId, formLink, fetchFile,
-} from "./sr-shared.js?v=1798433872";
+} from "./sr-shared.js?v=1798433935";
 
 let plans = [];
 let links = [];
@@ -280,7 +280,7 @@ function printPlan(p) {
 // The name is stored with the link, never written in the address itself. It works like any form link until it is turned off.
 const personLinks = () => links.filter((l) => l.active && l.person).sort((a, b) => (tsDate(b.createdAt)?.getTime() || 0) - (tsDate(a.createdAt)?.getTime() || 0));
 const lastName = (n) => String(n || "").trim().split(/\s+/).pop();
-const personMsg = (l) => `Hi ${l.person.greet} ${lastName(l.person.name)}, here is the Self-Reliance Form. Please read the short messages first, fill out the form, and press Submit. It goes straight to the bishop.\n${formLink(l.token)}`;
+const personMsg = (l) => `Hi ${l.person.greet} ${lastName(l.person.name)}, here is the Self-Reliance Form. Please read the short messages first, fill out the form, and press Submit. Our Self-Reliance Specialist will review it before it goes to the bishop.\n${formLink(l.token)}`;
 function personBox() {
   const list = personLinks();
   return `${list.length ? `<h4 class="srl-h">Links made for one person</h4><p class="row-sub" style="margin:0 0 .5rem">These still work until you turn them off.</p>` : ""}
@@ -302,7 +302,7 @@ function openLinks() {
   const editor = can("selfreliance", "edit");
   const active = links.filter((l) => l.active && !l.person).sort((a, b) => (tsDate(b.createdAt)?.getTime() || 0) - (tsDate(a.createdAt)?.getTime() || 0))[0];
   const url = active ? formLink(active.token) : "";
-  const msg = `Here's the Self-Reliance Form. Please read the short messages first, fill out the form, and press Submit. It goes straight to the bishop.\n${url}`;
+  const msg = `Here's the Self-Reliance Form. Please read the short messages first, fill out the form, and press Submit. Our Self-Reliance Specialist will review it before it goes to the bishop.\n${url}`;
   const el = openModal(`
     <h3>Self-Reliance form link</h3>
     <p class="row-sub" style="margin:0 0 .7rem">One link for everyone. They type their own names first. Anyone with this link can fill in the form — no PIN or sign-in. They can't see anything anyone has sent, including their own, once it's submitted.</p>
