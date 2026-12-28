@@ -39,7 +39,7 @@ export const alreadyRead = (token) => { try { return sessionStorage.getItem(KEY)
 
 const CSS = `
   .srw { padding: 1.3rem 1.3rem 1.2rem; } .srw h1 { font-size: 1.45rem; margin: 0 0 .7rem; letter-spacing: -.01em; } .srw h1:focus { outline: none; }
-  .srw p { margin: 0 0 .85rem; font-size: 1.18rem; line-height: 1.6; } .srw-hello { font-weight: 600; } .srw .srw-red { color: #b3261e; font-weight: 600; margin-top: -.3rem; }
+  .srw p { margin: 0 0 .85rem; font-size: 1.18rem; line-height: 1.6; } .srw-hello { font-weight: 600; } .srw .srw-hint { flex: 1 0 100%; margin: 0 0 .2rem; font-size: 1.05rem; line-height: 1.4; } .srw .srw-red { color: #b3261e; font-weight: 600; margin-top: -.3rem; }
   .srw-q { border-left: 3px solid var(--brand); margin: .2rem 0 1rem; padding: .1rem 0 .1rem 1rem; } .srw-q p { font-family: Georgia, "Times New Roman", serif; font-size: 1.16rem; } .srw-q p:last-child { margin-bottom: 0; }
   .srw-top { display: flex; align-items: center; justify-content: space-between; font-size: .84rem; color: var(--soft); margin-bottom: .8rem; } .srw-bar { flex: 0 0 9rem; height: .32rem; border-radius: 9px; background: #d9dee5; overflow: hidden; } .srw-bar i { display: block; height: 100%; background: var(--brand); border-radius: 9px; }
   .srw-who { display: flex; gap: .5rem; flex-wrap: wrap; margin: 0 0 1rem; border: 0; padding: 0; } .srw-who legend { font-weight: 600; font-size: .92rem; margin-bottom: .4rem; padding: 0; }
@@ -53,7 +53,7 @@ const CSS = `
     .srw { box-sizing: border-box; min-height: 42.5rem; display: flex; flex-direction: column; padding: 1.9rem 2.6rem 1.8rem; margin-top: 1.5vh; }
     #sr:has(.srw) { max-width: 70rem; }
     .srw h1 { font-size: 2.05rem; margin-bottom: .85rem; } .srw p { font-size: 1.45rem; line-height: 1.44; margin-bottom: .7rem; } .srw .srw-q p { font-size: 1.42rem; } .srw .sr-btn { font-size: 1.2rem; } .srw .srw-top { font-size: .95rem; } .srw .sr-field > span, .srw .srw-who legend { font-size: 1.1rem; } .srw .srw-who label, .srw-names input { font-size: 1.2rem; } .srw .srw-wait:not(:empty) { font-size: 1.1rem; margin: .6rem 0 0; } .srw .sr-ward { font-size: 1.02rem; }
-    .srw .srw-ini { font-size: 1.15rem; } .srw .srw-err { font-size: 1.1rem; }
+    .srw .srw-ini { font-size: 1.15rem; } .srw .srw-err { font-size: 1.1rem; } .srw .srw-hint { font-size: 1.2rem; }
     .srw.srw-long p { font-size: 1.28rem; line-height: 1.42; margin-bottom: .6rem; } .srw.srw-long .srw-q p { font-size: 1.24rem; } .srw.srw-long h1 { margin-bottom: .6rem; } .srw.srw-long .srw-q { margin-bottom: 0; } /* the whole quote, same size box */
     .srw form { flex: 1 1 auto; display: flex; flex-direction: column; } .srw form .srw-nav { margin-top: auto; }
   }
@@ -76,8 +76,7 @@ export function showMessages(mount, token, ward, specialist = "", person = null)
     const draw = (move) => {
       if (step === 0) {
         mount.innerHTML = `<style>${CSS}</style><div class="sr-card srw">${top()}<h1 tabindex="-1">Welcome</h1><p class="sr-ward">${esc(ward)}</p>
-          <p>Before the self-reliance form opens, please read a few short messages from your bishop.</p>
-          <form novalidate><fieldset class="srw-who"><legend>Who is filling this out?</legend>${["Brother", "Sister", "Brother & Sister"].map((w) => `<label><input type="radio" name="who" value="${esc(w)}"${who === w ? " checked" : ""}> ${esc(w)}</label>`).join("")}</fieldset>
+          <form novalidate><fieldset class="srw-who"><legend>Who is filling this out?</legend><p class="srw-hint">If you are married, please choose Brother &amp; Sister and enter both names.</p>${["Brother", "Sister", "Brother & Sister"].map((w) => `<label><input type="radio" name="who" value="${esc(w)}"${who === w ? " checked" : ""}> ${esc(w)}</label>`).join("")}</fieldset>
           <div class="srw-names"><label class="sr-field"><span data-l1></span><input name="first" autocomplete="given-name" maxlength="40" value="${esc(firsts[0])}"></label>
           <label class="sr-field" data-two><span>Sister’s first name</span><input name="first2" autocomplete="off" maxlength="40" value="${esc(firsts[1])}"></label>
           <label class="sr-field"><span>Last name</span><input name="last" autocomplete="family-name" maxlength="60" value="${esc(last)}"></label></div>
