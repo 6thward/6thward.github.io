@@ -1,16 +1,16 @@
 // Self-Reliance page (2026-09-27) — who has sent in a Self-Reliance Plan, and
 // what they answered. Only the bishop and people given this page can open
 // it; the rules enforce that, not just the menu.
-import { db } from "./firebase-init.js?v=1798433103";
-import { ctx, can } from "./app.js?v=1798433103";
+import { db } from "./firebase-init.js?v=1798433242";
+import { ctx, can } from "./app.js?v=1798433242";
 import {
   collection, onSnapshot, doc, getDocs, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { initCases, setAppPlans } from "./sr-cases.js?v=1798433103";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1798433103";
+import { initCases, setAppPlans } from "./sr-cases.js?v=1798433242";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1798433242";
 import {
   INCOME, EXPENSES, FILE_KINDS, fmtMoney, fmtBytes, money, totals, newId, formLink, fetchFile,
-} from "./sr-shared.js?v=1798433103";
+} from "./sr-shared.js?v=1798433242";
 
 let plans = [];
 let links = [];
@@ -119,7 +119,7 @@ function render() {
 function planHtml(p) {
   const t = p.totals || totals(p);
   const para = (s) => (s ? esc(s).replace(/\n/g, "<br>") : `<span class="row-sub">— nothing entered —</span>`);
-  const moneyRows = (defs, vals) => defs.map(([k, l]) => `<tr><td>${esc(l)}</td><td class="num">${money(vals?.[k]) ? fmtMoney(money(vals[k])) : `<span class="row-sub">—</span>`}</td></tr>`).join("");
+  const moneyRows = (defs, vals) => defs.map(([k, l]) => `<tr><td>${esc(l)}${k === "education" && p.educationFor ? ` · ${esc(p.educationFor)}` : ""}</td><td class="num">${money(vals?.[k]) ? fmtMoney(money(vals[k])) : `<span class="row-sub">—</span>`}</td></tr>`).join("");
   const listRows = (rows) => (rows || []).map((r) => `<tr><td>${esc(r.label || "Other")}</td><td class="num">${fmtMoney(money(r.amount))}</td></tr>`).join("");
   return `
     <div class="sr-view">

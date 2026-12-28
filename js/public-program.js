@@ -1,9 +1,9 @@
 // Public program page (2026-09-20): program.html?p=TOKEN — reads the
 // published snapshot (no sign-in) and renders one program column, phone-sized.
-import { db } from "./firebase-init.js?v=1798433103";
+import { db } from "./firebase-init.js?v=1798433242";
 import { doc, getDoc } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { buildProgramHtml } from "./program.js?v=1798433103";
-import { hymnWordsUrl } from "./hymn-links.js?v=1798433103";
+import { buildProgramHtml } from "./program.js?v=1798433242";
+import { hymnWordsUrl } from "./hymn-links.js?v=1798433242";
 
 const fmtDate = (d) => new Date(d + "T12:00:00").toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
 
