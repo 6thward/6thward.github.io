@@ -22,8 +22,8 @@ export const MESSAGES = [
     { p: ["Your ability to experience true joy, happiness, and prosperity is directly connected to keeping God’s commandments. President Christofferson taught:"],
       q: ["No promise is repeated more often in Book of Mormon scripture than this: “Inasmuch as ye shall keep my commandments ye shall prosper in the land; but inasmuch as ye will not keep my commandments ye shall be cut off from my presence.”", "The lived experience of the Book of Mormon peoples over centuries demonstrates the truth of these words. “Prosper” meant enjoying the guidance and blessings of heaven in their lives. “Prosper” meant achieving levels of economic well-being that enabled them to marry, raise families, and minister to the needs of others.", "“Prospering” included the capacity to rise above hardship and trial. Through the grace of Christ, “all things work[ed] together for [their] good,” refined them, and deepened their relationship with Him.", "Alma explained that to look to God is to keep His commandments, cry unto Him continually for His support, counsel with Him in all your doings, and let your heart be full of thanks unto Him day and night."] },
   ] },
-  { title: "Who will help you", parts: [ // {him} follows Brother / Sister in the name
-    { p: ["{specialist} serves as our ward’s self-reliance specialist, and I have asked {him} to work with you to fill this form out, and to provide and summarize the needed information, so that we can best assess your situation and prayerfully know how to best help and use our sacred and limited resources.", "I testify of the love of Heavenly Father and Jesus Christ. I know They live and They love you, and this inspired program is a testament to me of Their love for their children.", "May God bless you,\nTruly yours, Bishop Christensen"] },
+  { title: "Who will help you", parts: [
+    { p: ["I have asked {specialist}, our ward’s self-reliance specialist, to work with you to fill this form out. Please fill it out accurately and thoroughly so that we can best assess your situation and prayerfully know how to best help and use our sacred and limited resources.", "I testify of the love of Heavenly Father and Jesus Christ. I know They live and They love you, and this inspired program is a testament to me of Their love for their children.", "May God bless you,\nTruly yours, Bishop Christensen"] },
   ] },
 ];
 const SCREENS = MESSAGES.flatMap((m, mi) => m.parts.map((x, i) => ({ title: m.title, hello: m.hello && i === 0, p: x.p || [], q: x.q || [], last: mi === MESSAGES.length - 1 && i === m.parts.length - 1 })));
@@ -63,8 +63,8 @@ const CSS = `
 // person = { greet: "Brother" | "Sister" | "Brother & Sister", name, spouse } on a link made for one person: no greeting question.
 export function showMessages(mount, token, ward, specialist = "", person = null) {
   const known = !!(person?.greet && person?.name);
-  const sp = String(specialist || "").trim(), him = /^bro(ther|\.)?\s/i.test(sp) ? "him" : /^sis(ter|\.)?\s/i.test(sp) ? "her" : "them";
-  const fill = (p) => (sp ? p.replace("{specialist}", sp) : p.replace("{specialist} serves as our ward’s self-reliance specialist, and I have asked {him}", "I have asked our ward’s self-reliance specialist")).replace("{him}", him);
+  const sp = String(specialist || "").trim(); // no name saved yet: "I have asked our ward's self-reliance specialist to work with you…"
+  const fill = (p) => (sp ? p.replace("{specialist}", sp) : p.replace("{specialist}, our ward’s self-reliance specialist,", "our ward’s self-reliance specialist"));
   return new Promise((resolve) => {
     // a phone that sleeps must not count: the clock is only added while the page is showing
     let step = known ? 1 : 0, who = known ? person.greet : "", last = known ? String(person.name).trim().split(/\s+/).pop() : "", timer = 0; const spent = [], ini = ["", ""], firsts = ["", ""]; // firsts = the first names they type on the first screen // spent[step] = how long that screen has been read: going back never starts it over
