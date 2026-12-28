@@ -1,17 +1,17 @@
 // Public Self-Reliance Plan form (2026-09-27): selfreliance.html?k=TOKEN
 // No sign-in. The link's token must be an active srLinks doc; the answers
 // are written once and can't be read back by the public.
-import { db } from "./firebase-init.js?v=1798433850";
+import { db } from "./firebase-init.js?v=1798433872";
 import {
   doc, getDoc, setDoc, updateDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {
   EXPENSES, FILE_KINDS,
   MAX_FILES_PER_KIND, MAX_FILE_BYTES, ACCEPT, money, fmtMoney, fmtBytes, totals, newId, uploadFile, chunkCount,
-} from "./sr-shared.js?v=1798433850";
+} from "./sr-shared.js?v=1798433872";
 
-import { suggestRequest } from "./sr-suggest.js?v=1798433850";
-import { showMessages, alreadyRead, readBy } from "./sr-welcome.js?v=1798433850";
+import { suggestRequest } from "./sr-suggest.js?v=1798433872";
+import { showMessages, alreadyRead, readBy } from "./sr-welcome.js?v=1798433872";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const DRAFT_KEY = "sr-draft";
@@ -148,7 +148,7 @@ export async function initForm(mount, token) {
       </div>
 
       <p id="sr-err" class="sr-err" hidden></p>
-      <div class="sr-actions"><button class="sr-btn sr-btn-primary" id="sr-send" type="submit">Send to my bishop</button></div>
+      <div class="sr-actions"><button class="sr-btn sr-btn-primary" id="sr-send" type="submit">Submit</button></div>
       <div class="sr-progress" id="sr-progress" hidden><div class="sr-bar"><span id="sr-bar-fill"></span></div><p id="sr-progress-text">Sending…</p></div>
     </form>`;
 
@@ -321,7 +321,7 @@ async function submit(mount, form, token) {
     missing[0].focus({ preventScroll: true }); (missing[0].closest("label") || missing[0]).scrollIntoView({ block: "center", behavior: "smooth" });
     return;
   }
-  if (!form.elements.agree.checked) return showErr(mount, "Please tick the box above the Send button.");
+  if (!form.elements.agree.checked) return showErr(mount, "Please tick the box above the Submit button.");
 
   const files = [];
   FILE_KINDS.forEach(([kind]) => picked[kind].forEach((f) => files.push({ file: f, meta: { id: newId(10), kind, name: f.name.slice(0, 140), size: f.size, type: f.type || "application/pdf", chunks: chunkCount(f.size) } })));
@@ -329,7 +329,7 @@ async function submit(mount, form, token) {
 
   const btn = mount.querySelector("#sr-send");
   const prog = mount.querySelector("#sr-progress"), fill = mount.querySelector("#sr-bar-fill"), text = mount.querySelector("#sr-progress-text");
-  btn.disabled = true; btn.textContent = "Sending…"; prog.hidden = false;
+  btn.disabled = true; btn.textContent = "Submitting…"; prog.hidden = false;
   form.querySelectorAll("input, textarea, button").forEach((el) => { if (el !== btn) el.disabled = true; });
 
   const sid = newId(20);
@@ -356,9 +356,9 @@ async function submit(mount, form, token) {
   } catch (err) {
     console.warn("[self-reliance] submit", err);
     form.querySelectorAll("input, textarea, button").forEach((el) => { el.disabled = false; });
-    btn.textContent = "Send to my bishop"; prog.hidden = true;
+    btn.textContent = "Submit"; prog.hidden = true;
     showErr(mount, err?.code === "permission-denied"
       ? "This link isn't accepting forms any more. Ask your bishop for a new link — what you typed is still here."
-      : "Something interrupted the upload. Check your connection and press Send again — what you typed is still here.");
+      : "Something interrupted the upload. Check your connection and press Submit again — what you typed is still here.");
   }
 }
