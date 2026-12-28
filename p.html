@@ -27,7 +27,7 @@
 <div id="hy"><div class="hy-msg">Loading the hymns…</div></div>
 <script type="module">
   // the printed code carries p?TOKEN (short, so the code stays small)
-  import { renderPublicHymns } from "./js/public-hymns.js?v=1798431909";
+  import { renderPublicHymns } from "./js/public-hymns.js?v=1798431974";
   const t = (location.search || "").slice(1).split("&")[0].replace(/^p=/, "");
   renderPublicHymns(/^[a-z0-9]{6,40}$/i.test(t) ? t : "", document.getElementById("hy"));
 </script>
