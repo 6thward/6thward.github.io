@@ -1,30 +1,30 @@
 // App shell: auth flow (Google + PIN), permission gating, tab routing.
-import { auth, db, googleProvider, BISHOP_EMAIL, pinEmail, isPinEmail, PIN_LENGTH } from "./firebase-init.js?v=1798433650";
+import { auth, db, googleProvider, BISHOP_EMAIL, pinEmail, isPinEmail, PIN_LENGTH } from "./firebase-init.js?v=1798433685";
 import {
   signInWithPopup, signInWithEmailAndPassword, signOut, onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast } from "./ui.js?v=1798433650";
-import { initTasks } from "./tasks.js?v=1798433650";
-import { initSacrament, openMeetingLink } from "./sacrament.js?v=1798433650";
-import { initCalendar, initBishopSchedule } from "./calendar.js?v=1798433650";
-import { initCallings } from "./callings.js?v=1798433650";
-import { initConfidential } from "./confidential.js?v=1798433650";
-import { initAdmin } from "./admin.js?v=1798433650";
-import { initBoard } from "./board.js?v=1798433650";
-import { initHomeSacrament } from "./home-sacrament.js?v=1798433650";
-import { initCouncil, initBishopric, initCounsel } from "./council.js?v=1798433650";
-import { initMessage } from "./message.js?v=1798433650";
-import { initTithingPage } from "./tithing.js?v=1798433650";
-import { initSelfReliance } from "./selfreliance.js?v=1798433650";
-import { initDocuments } from "./documents.js?v=1798433650";
-import { initBirthdays } from "./birthdays.js?v=1798433650";
-import { initActivities } from "./activities.js?v=1798433650";
-import { initAnnouncements } from "./announcements.js?v=1798433650";
-import { initProgramPage } from "./program-page.js?v=1798433650";
-import { QUICK_PIN_LENGTH, validQuickPin, derive, devicePins, rememberDevice, forgetDevice, createQuickAccount, changeQuickPin, deleteQuickAccount } from "./quick-pin.js?v=1798433650";
+import { openModal, closeModal, toast } from "./ui.js?v=1798433685";
+import { initTasks } from "./tasks.js?v=1798433685";
+import { initSacrament, openMeetingLink } from "./sacrament.js?v=1798433685";
+import { initCalendar, initBishopSchedule } from "./calendar.js?v=1798433685";
+import { initCallings } from "./callings.js?v=1798433685";
+import { initConfidential } from "./confidential.js?v=1798433685";
+import { initAdmin } from "./admin.js?v=1798433685";
+import { initBoard } from "./board.js?v=1798433685";
+import { initHomeSacrament } from "./home-sacrament.js?v=1798433685";
+import { initCouncil, initBishopric, initCounsel } from "./council.js?v=1798433685";
+import { initMessage } from "./message.js?v=1798433685";
+import { initTithingPage } from "./tithing.js?v=1798433685";
+import { initSelfReliance } from "./selfreliance.js?v=1798433685";
+import { initDocuments } from "./documents.js?v=1798433685";
+import { initBirthdays } from "./birthdays.js?v=1798433685";
+import { initActivities } from "./activities.js?v=1798433685";
+import { initAnnouncements } from "./announcements.js?v=1798433685";
+import { initProgramPage } from "./program-page.js?v=1798433685";
+import { QUICK_PIN_LENGTH, validQuickPin, derive, devicePins, rememberDevice, forgetDevice, createQuickAccount, changeQuickPin, deleteQuickAccount } from "./quick-pin.js?v=1798433685";
 
 const ROLE_RANK = { pending: 0, member: 1, bishopric: 2, bishop: 3 };
 
@@ -42,7 +42,7 @@ export const AREAS = [
   { key: "bishopric",    label: "Bishopric",      hint: "Bishopric meeting agendas — bishop, counselors, clerk and secretaries" },
   { key: "counsel",      label: "Bishop's Council", hint: "Notes and action items from the bishop's council meetings — the bishopric sees it; grant others with care" },
   { key: "confidential", label: "Bishop",         hint: "Bishop's private notes — grant with care" },
-  { key: "selfreliance", label: "Self-Reliance",  hint: "Self-Reliance Plans people send in, with their bank and credit statements — grant with care" },
+  { key: "selfreliance", label: "Self-Reliance",  hint: "Self-Reliance Forms people send in, with their bank and credit statements — grant with care" },
   { key: "tithing",      label: "Tithing Declaration", hint: "Set the bishop's available times, share the sign-up link, see who signed up and who came" },
   { key: "message",      label: "Message",        hint: "Text the ward council, an organization, a saved group or anyone with a mobile number — opens in your Messages app" },
   { key: "tasks",        label: "Tasks",          hint: "Assignments and follow-ups" },

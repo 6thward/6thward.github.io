@@ -1,17 +1,17 @@
 // Public Self-Reliance Plan form (2026-09-27): selfreliance.html?k=TOKEN
 // No sign-in. The link's token must be an active srLinks doc; the answers
 // are written once and can't be read back by the public.
-import { db } from "./firebase-init.js?v=1798433650";
+import { db } from "./firebase-init.js?v=1798433685";
 import {
   doc, getDoc, setDoc, updateDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {
   EXPENSES, FILE_KINDS,
   MAX_FILES_PER_KIND, MAX_FILE_BYTES, ACCEPT, money, fmtMoney, fmtBytes, totals, newId, uploadFile, chunkCount,
-} from "./sr-shared.js?v=1798433650";
+} from "./sr-shared.js?v=1798433685";
 
-import { suggestRequest } from "./sr-suggest.js?v=1798433650";
-import { showMessages, alreadyRead, readBy } from "./sr-welcome.js?v=1798433650";
+import { suggestRequest } from "./sr-suggest.js?v=1798433685";
+import { showMessages, alreadyRead, readBy } from "./sr-welcome.js?v=1798433685";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const DRAFT_KEY = "sr-draft";
@@ -35,9 +35,9 @@ export async function initForm(mount, token) {
   mount.innerHTML = `
     <form class="sr-form" id="sr-form" novalidate>
       <div class="sr-card sr-intro">
-        <h1>Self-Reliance Plan</h1>
+        <h1>Self-Reliance Form</h1>
         <p class="sr-ward">${esc(ward)}</p>
-        <p>This plan helps you and your leaders see your needs, what you have to work with, and the steps you'll take. Everything marked <b class="sr-req">*</b> is required. Your bishop, Relief Society president or elders quorum president can help if you have questions.</p>
+        <p>This form helps you and your leaders see your needs, what you have to work with, and the steps you'll take. Everything marked <b class="sr-req">*</b> is required. Your bishop, Relief Society president or elders quorum president can help if you have questions.</p>
         <p class="sr-private">🔒 What you enter goes only to your bishop and the leaders he assigns to help you. It isn't visible to anyone else, and this page can't show it again after you send it.</p>
       </div>
 
@@ -349,7 +349,7 @@ async function submit(mount, form, token) {
     await updateDoc(doc(db, "selfReliance", sid), { complete: true });
     try { sessionStorage.removeItem(DRAFT_KEY); } catch { /* fine */ }
     mount.innerHTML = `<div class="sr-card sr-msg sr-done"><div class="sr-tick">✓</div><h2>Sent — thank you, ${esc(p.name.split(" ")[0])}</h2>
-      <p>Your plan${files.length ? ` and ${files.length} file${files.length === 1 ? "" : "s"}` : ""} went to your bishop. He or a leader he assigns will be in touch.</p>
+      <p>Your form${files.length ? ` and ${files.length} file${files.length === 1 ? "" : "s"}` : ""} went to your bishop. He or a leader he assigns will be in touch.</p>
       <p class="sr-help">You can close this page.</p></div>`;
     window.scrollTo({ top: 0 });
   } catch (err) {

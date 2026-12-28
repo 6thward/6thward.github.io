@@ -1,16 +1,16 @@
 // Self-Reliance page (2026-09-27) — who has sent in a Self-Reliance Plan, and
 // what they answered. Only the bishop and people given this page can open
 // it; the rules enforce that, not just the menu.
-import { db } from "./firebase-init.js?v=1798433650";
-import { ctx, can } from "./app.js?v=1798433650";
+import { db } from "./firebase-init.js?v=1798433685";
+import { ctx, can } from "./app.js?v=1798433685";
 import {
   collection, onSnapshot, doc, getDocs, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { initCases, setAppPlans } from "./sr-cases.js?v=1798433650";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1798433650";
+import { initCases, setAppPlans } from "./sr-cases.js?v=1798433685";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1798433685";
 import {
   INCOME, EXPENSES, FILE_KINDS, fmtMoney, fmtBytes, money, totals, newId, formLink, fetchFile,
-} from "./sr-shared.js?v=1798433650";
+} from "./sr-shared.js?v=1798433685";
 
 let plans = [];
 let links = [];
@@ -179,7 +179,7 @@ function openPlan(p) {
   const filesOf = (kind) => (p.files || []).filter((f) => f.kind === kind);
   const el = openModal(`
     <div class="sr-modal-head">
-      <div><h3 style="margin:0">${esc(p.name || "Plan")}</h3><div class="row-sub">Self-Reliance Plan · sent ${fmtWhen(p.submittedAt)}</div></div>
+      <div><h3 style="margin:0">${esc(p.name || "Plan")}</h3><div class="row-sub">Self-Reliance Form · sent ${fmtWhen(p.submittedAt)}</div></div>
       ${statusPill(p)}
     </div>
     ${p.complete === false ? `<p class="login-error" style="margin:.5rem 0">A file upload was interrupted, so some attachments may be missing. The answers below are complete.</p>` : ""}
@@ -250,7 +250,7 @@ function printPlan(p) {
   const w = window.open("", "_blank");
   if (!w) { toast("Pop-up blocked — allow pop-ups to print"); return; }
   w.document.open();
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Self-Reliance Plan · ${esc(p.name || "")}</title><style>
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Self-Reliance Form · ${esc(p.name || "")}</title><style>
     html { color-scheme: light; } @page { size: letter; margin: .6in; }
     body { font: 12.5px/1.45 -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; color: #111; background: #fff; margin: 0; }
     .bar { position: sticky; top: 0; padding: .55rem .9rem; background: #1f2733; color: #fff; font-weight: 600; display: flex; gap: .6rem; align-items: center; }
@@ -266,8 +266,8 @@ function printPlan(p) {
     .sr-plan-t td { padding-right: .1in; } .sr-net-line { display: flex; justify-content: space-between; font-weight: 700; margin-top: .08in; padding: .05in .08in; background: #eef3f8; } .sr-net-line.neg b { color: #b3402f; }
     .sr-sig { font-family: "Snell Roundhand", "Brush Script MT", cursive; font-size: 17px; font-weight: 400; }
     @media print { .bar { display: none; } .page { margin: 0; padding: 0; max-width: none; } }
-  </style></head><body><div class="bar"><button onclick="window.print()">🖨 Print</button><span>Self-Reliance Plan</span></div>
-  <div class="page"><h1>Self-Reliance Plan</h1><p class="sub">${esc(p.name || "")} · sent ${fmtWhen(p.submittedAt)}${(p.files || []).length ? ` · ${(p.files || []).length} statement file(s) on file` : ""}</p>
+  </style></head><body><div class="bar"><button onclick="window.print()">🖨 Print</button><span>Self-Reliance Form</span></div>
+  <div class="page"><h1>Self-Reliance Form</h1><p class="sub">${esc(p.name || "")} · sent ${fmtWhen(p.submittedAt)}${(p.files || []).length ? ` · ${(p.files || []).length} statement file(s) on file` : ""}</p>
   ${planHtml(p)}
   ${p.serviceAssignment ? `<h4>Work or service assignment</h4><div class="sr-a">${esc(p.serviceAssignment).replace(/\n/g, "<br>")}</div>` : ""}
   </div></body></html>`);
@@ -280,7 +280,7 @@ function printPlan(p) {
 // The name is stored with the link, never written in the address itself. It works like any form link until it is turned off.
 const personLinks = () => links.filter((l) => l.active && l.person).sort((a, b) => (tsDate(b.createdAt)?.getTime() || 0) - (tsDate(a.createdAt)?.getTime() || 0));
 const lastName = (n) => String(n || "").trim().split(/\s+/).pop();
-const personMsg = (l) => `Hi ${l.person.greet} ${lastName(l.person.name)}, here is the Self-Reliance Plan form. Please read the short messages first, fill in what you can, and press Send. It goes straight to the bishop.\n${formLink(l.token)}`;
+const personMsg = (l) => `Hi ${l.person.greet} ${lastName(l.person.name)}, here is the Self-Reliance Form. Please read the short messages first, fill out the form, and press Send. It goes straight to the bishop.\n${formLink(l.token)}`;
 function personBox() {
   const list = personLinks();
   return `${list.length ? `<h4 class="srl-h">Links made for one person</h4><p class="row-sub" style="margin:0 0 .5rem">These still work until you turn them off.</p>` : ""}
@@ -302,7 +302,7 @@ function openLinks() {
   const editor = can("selfreliance", "edit");
   const active = links.filter((l) => l.active && !l.person).sort((a, b) => (tsDate(b.createdAt)?.getTime() || 0) - (tsDate(a.createdAt)?.getTime() || 0))[0];
   const url = active ? formLink(active.token) : "";
-  const msg = `Here's the Self-Reliance Plan form. Fill in what you can and press Send — it goes straight to the bishop.\n${url}`;
+  const msg = `Here's the Self-Reliance Form. Please read the short messages first, fill out the form, and press Send. It goes straight to the bishop.\n${url}`;
   const el = openModal(`
     <h3>Self-Reliance form link</h3>
     <p class="row-sub" style="margin:0 0 .7rem">One link for everyone. They type their own names first. Anyone with this link can fill in the form — no PIN or sign-in. They can't see anything anyone has sent, including their own, once it's submitted.</p>
@@ -332,7 +332,7 @@ function openLinks() {
     try { for (const l of links.filter((x) => x.active)) await updateDoc(doc(db, "srLinks", l.token), { specialist });
       links = links.map((x) => (x.active ? { ...x, specialist } : x)); toast(specialist ? "Saved — the form now names " + specialist : "Name removed"); }
     catch (err) { toast("Couldn't save the name: " + (err.code || err.message)); } });
-  el.querySelector("#srl-share")?.addEventListener("click", async () => { try { await navigator.share({ title: "Self-Reliance Plan", text: "Self-Reliance Plan form", url }); } catch { /* cancelled */ } });
+  el.querySelector("#srl-share")?.addEventListener("click", async () => { try { await navigator.share({ title: "Self-Reliance Form", text: "Self-Reliance Form", url }); } catch { /* cancelled */ } });
   el.querySelector("#srl-new")?.addEventListener("click", async () => {
     if (active && !confirm("Replace the link? The current one stops working for anyone who hasn't sent their form yet.")) return;
     const keepName = links.find((x) => x.active && !x.person && x.specialist)?.specialist || ""; // the new link names the same specialist, even one saved a moment ago
