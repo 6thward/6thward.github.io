@@ -6,7 +6,7 @@
 //   srMeta/split        { done: true } once every older card has been moved over; the rules let the specialist in only after that,
 //                       and from then on they refuse any write that puts a private field back on a shared record.
 // The rest of the page works with one merged card: mergeCase() on the way in, saveCase() on the way out.
-import { db } from "./firebase-init.js?v=1798436743";
+import { db } from "./firebase-init.js?v=1798437908";
 import {
   collection, doc, getDoc, getDocs, setDoc, onSnapshot, writeBatch, runTransaction, deleteField, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";

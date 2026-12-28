@@ -18,21 +18,21 @@
 //   plan[]     — the plan, as dated notes { id, at, text, by } (2026-10-11)
 
 // Same privacy as the rest of this page: only the bishop and people given Self-Reliance.
-import { db } from "./firebase-init.js?v=1798436743";
-import { ctx, can, goTab } from "./app.js?v=1798436743";
+import { db } from "./firebase-init.js?v=1798437908";
+import { ctx, can, goTab } from "./app.js?v=1798437908";
 import {
   collection, onSnapshot, doc, addDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { uploadAttachment, fetchAttachment, openAttachment, deleteAttachment, fmtBytes, fileIcon, MAX_ATTACH_BYTES, ATTACH_ACCEPT } from "./files.js?v=1798436743";
-import { notesHtml, toggleTodoLine, handleNoteKeys, toolbarHtml, wireToolbar, plainLine, inlineFmt } from "./notes.js?v=1798436743";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1798436743";
+import { uploadAttachment, fetchAttachment, openAttachment, deleteAttachment, fmtBytes, fileIcon, MAX_ATTACH_BYTES, ATTACH_ACCEPT } from "./files.js?v=1798437908";
+import { notesHtml, toggleTodoLine, handleNoteKeys, toolbarHtml, wireToolbar, plainLine, inlineFmt } from "./notes.js?v=1798437908";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1798437908";
 import {
   INC, EXP, QA, parseCsv, mapResponses, personKey, respTotals, fmtUsd, isBlank, writeupSections,
   parseBudgetCsv, parseMoney, budgetTotals, fmtUsdC,
-} from "./sr-import.js?v=1798436743";
-import { saveCase, mergeCase, privateOf, privateReady, watchPrivate } from "./sr-private.js?v=1798436743";
-import { openReview, refreshReview, reviewStep } from "./sr-review.js?v=1798436743";
-import { suggestRequest } from "./sr-suggest.js?v=1798436743";
+} from "./sr-import.js?v=1798437908";
+import { saveCase, mergeCase, privateOf, privateReady, watchPrivate } from "./sr-private.js?v=1798437908";
+import { openReview, refreshReview, reviewStep } from "./sr-review.js?v=1798437908";
+import { suggestRequest } from "./sr-suggest.js?v=1798437908";
 
 let mount = null, cases = [], started = false, openId = null, openRi = null;
 let loaded = null, markLoaded = null; // resolves once the cards have arrived (for opening one from another page)

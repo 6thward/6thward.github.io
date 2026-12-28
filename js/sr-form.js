@@ -1,17 +1,17 @@
 // Public Self-Reliance Plan form (2026-09-27): selfreliance.html?k=TOKEN
 // No sign-in. The link's token must be an active srLinks doc; the answers
 // are written once and can't be read back by the public.
-import { db } from "./firebase-init.js?v=1798436743";
+import { db } from "./firebase-init.js?v=1798437908";
 import {
   doc, getDoc, setDoc, updateDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {
   EXPENSES, FILE_KINDS,
   MAX_FILES_PER_KIND, MAX_FILE_BYTES, ACCEPT, money, fmtMoney, fmtBytes, totals, newId, uploadFile, chunkCount,
-} from "./sr-shared.js?v=1798436743";
+} from "./sr-shared.js?v=1798437908";
 
-import { suggestRequest } from "./sr-suggest.js?v=1798436743";
-import { showMessages, alreadyRead, readBy } from "./sr-welcome.js?v=1798436743";
+import { suggestRequest } from "./sr-suggest.js?v=1798437908";
+import { showMessages, alreadyRead, readBy } from "./sr-welcome.js?v=1798437908";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const DRAFT_KEY = "sr-draft";

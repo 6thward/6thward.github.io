@@ -4,16 +4,16 @@
 //   srCases/{id}.review   { rec, by, sentAt, sentBy, wuId }                   sentAt = it is with the bishop
 //   srCases/{id}.plan[]   { id, at, by, who, text, due, suggested }           the same list the card shows under Plan & goals
 // Everything saves as they type. What is typed is held here, not in the page, so closing the window never loses it.
-import { ctx, can } from "./app.js?v=1798436743";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1798436743";
-import { saveCase } from "./sr-private.js?v=1798436743";
-import { openAttachment, fmtBytes, fileIcon } from "./files.js?v=1798436743";
-import { parseMoney, fmtUsdC } from "./sr-import.js?v=1798436743";
-import { plainLine } from "./notes.js?v=1798436743";
+import { ctx, can } from "./app.js?v=1798437908";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1798437908";
+import { saveCase } from "./sr-private.js?v=1798437908";
+import { openAttachment, fmtBytes, fileIcon } from "./files.js?v=1798437908";
+import { parseMoney, fmtUsdC } from "./sr-import.js?v=1798437908";
+import { plainLine } from "./notes.js?v=1798437908";
 import {
   displayName, statusOf, requestsOf, openRequests, plansOf, planDate, filledDates, iso2, lastWords, formBudget, planOf, writeupsOf, writeupHtml,
   fmtDay, latest, planHtml, actionTypeLabel, showForm, findCase, showCase, startCase,
-} from "./sr-cases.js?v=1798436743";
+} from "./sr-cases.js?v=1798437908";
 
 // Where a person stands: 1 waiting on the form · 2 with the specialist · 3 with the bishop · 4 decided
 export function reviewStep(c) {

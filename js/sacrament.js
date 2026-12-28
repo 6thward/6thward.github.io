@@ -2,19 +2,19 @@
 // The agenda is an ordered list of items (speakers, hymns, prayers, business…)
 // that can be added, removed, reordered (drag or ▲▼), each with allotted minutes.
 // Two views: cards (with quick status) and a spreadsheet-style table with inline editing.
-import { db } from "./firebase-init.js?v=1798436743";
-import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1798436743";
+import { db } from "./firebase-init.js?v=1798437908";
+import { ctx, hasRole, can as canDo, goTab } from "./app.js?v=1798437908";
 import {
   collection, onSnapshot, doc, setDoc, deleteDoc, getDoc, getDocs, query, where, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1798436743";
-import { HYMNS } from "./hymns.js?v=1798436743";
-import { HYMN_VERSES } from "./hymn-verses.js?v=1798436743";
-import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1798436743";
-import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1798436743";
-import { fmtPhone } from "./phone.js?v=1798436743";
-import { RISING_CSS, risingTable, risingView, risingFilter, risingCanvas, canvasJpeg, canvasPdf, shortName } from "./rising.js?v=1798436743";
-import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, BANNER_MAX, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday, versesLabel, setProgramCtxProvider } from "./program.js?v=1798436743";
+import { openModal, closeModal, toast, esc, fmtDate, todayISO, comingSundayISO } from "./ui.js?v=1798437908";
+import { HYMNS } from "./hymns.js?v=1798437908";
+import { HYMN_VERSES } from "./hymn-verses.js?v=1798437908";
+import { watchBirthdays, setNoMeeting, programBirthdays } from "./birthdays.js?v=1798437908";
+import { watchActivities, programActivities, comingActivities, allActivities } from "./activities.js?v=1798437908";
+import { fmtPhone } from "./phone.js?v=1798437908";
+import { RISING_CSS, risingTable, risingView, risingFilter, risingCanvas, canvasJpeg, canvasPdf, shortName } from "./rising.js?v=1798437908";
+import { loadProgramSettings, programSettingsSection, wireProgramSettings, openProgramDialog, openProgramWindow, publishProgram, publicLink, newShareToken, activeMain, activeYouth, annLine, BANNER_MAX, watchOrgAnnouncements, orgAnnouncements, mainsFor, asMainOn, annOrgsAllowed, watchMainBySunday, versesLabel, setProgramCtxProvider } from "./program.js?v=1798437908";
 
 
 // dates in this tab are always Sundays — no weekday prefix needed
