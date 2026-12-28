@@ -1,17 +1,19 @@
 // Self-Reliance page (2026-09-27) — who has sent in a Self-Reliance Plan, and
 // what they answered. Only the bishop and people given this page can open
 // it; the rules enforce that, not just the menu.
-import { db } from "./firebase-init.js?v=1798436051";
-import { ctx, can } from "./app.js?v=1798436051";
+import { db } from "./firebase-init.js?v=1798436743";
+import { ctx, can } from "./app.js?v=1798436743";
 import {
   collection, onSnapshot, doc, getDocs, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { initCases, setAppPlans } from "./sr-cases.js?v=1798436051";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1798436051";
+import { initCases, setAppPlans } from "./sr-cases.js?v=1798436743";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1798436743";
 import {
   INCOME, EXPENSES, FILE_KINDS, fmtMoney, fmtBytes, money, totals, newId, formLink, fetchFile,
-} from "./sr-shared.js?v=1798436051";
+} from "./sr-shared.js?v=1798436743";
+import { ensureSplit, watchPrivate, privateOf, privateReady } from "./sr-private.js?v=1798436743";
 
+const full = () => can("selfreliance"); // the whole page; otherwise this is the self-reliance specialist (2026-12-27)
 let plans = [];
 let links = [];
 let started = false;
@@ -32,11 +34,11 @@ export function initSelfReliance() {
         <p class="panel-sub" id="sr-sub"></p>
       </div>
       <div style="display:flex;gap:.5rem;flex-wrap:wrap;align-items:center">
-        <div class="view-toggle" id="sr-view">
+        <div class="view-toggle${full() ? "" : " hidden"}" id="sr-view">
           <button class="chip" data-view="cards" type="button">People</button>
           <button class="chip" data-view="plans" type="button">Plans sent in</button>
         </div>
-        <button class="btn btn-primary" id="sr-link-btn" title="Get the link to the blank form, to text or email to someone">🔗 Form link</button>
+        <button class="btn btn-primary${full() ? "" : " hidden"}" id="sr-link-btn" title="Get the link to the blank form, to text or email to someone">🔗 Form link</button>
       </div>
     </div>
     <div id="sr-cards-view"></div>
@@ -61,7 +63,7 @@ export function initSelfReliance() {
     panel.querySelectorAll("#sr-view .chip").forEach((c) => c.classList.toggle("active", c.dataset.view === (cards ? "cards" : "plans")));
     panel.querySelector("#sr-cards-view").classList.toggle("hidden", !cards);
     panel.querySelector("#sr-plans-view").classList.toggle("hidden", cards);
-    panel.querySelector("#sr-sub").textContent = cards
+    panel.querySelector("#sr-sub").textContent = !full() ? "Click a name to go over the form, propose a budget and send it to the bishop." : cards
       ? "Send the form link to someone; when they fill it out they show in the table. Click a name for everything about them."
       : "Plans people have sent in. Send the form link to anyone — they don't need to sign in.";
     if (cards) initCases(panel.querySelector("#sr-cards-view"));
@@ -69,7 +71,7 @@ export function initSelfReliance() {
   };
   panel.querySelectorAll("#sr-view [data-view]").forEach((b) => b.addEventListener("click", () => showView(b.dataset.view)));
   let startView = "cards";
-  try { if (localStorage.getItem("sw-sr-view") === "plans") startView = "plans"; } catch {}
+  try { if (localStorage.getItem("sw-sr-view") === "plans" && full()) startView = "plans"; } catch {}
   showView(startView);
   panel.querySelector("#sr-link-btn").addEventListener("click", openLinks);
   panel.querySelector("#sr-f-status").addEventListener("change", (e) => { filter.status = e.target.value; render(); });
@@ -81,6 +83,9 @@ export function initSelfReliance() {
     setAppPlans(plans, openPlan); // the People table counts these too (2026-12-21)
     render();
   }, (err) => { document.getElementById("sr-rows").innerHTML = `<tr><td colspan="8" class="empty-note">Couldn't load: ${esc(err.code || err.message)}</td></tr>`; });
+  if (!full()) return;
+  watchPrivate(() => {});
+  ensureSplit().catch((err) => toast("Your private notes couldn't be moved yet: " + (err.code || err.message)));
   onSnapshot(collection(db, "srLinks"), (qs) => { links = qs.docs.map((d) => ({ token: d.id, ...d.data() })); }, () => {});
 }
 
@@ -173,8 +178,10 @@ function planHtml(p) {
     </div>`;
 }
 
-function openPlan(p) {
+function openPlan(p, back) {
   if (!p) return;
+  if (full() && !privateReady()) return toast("Still loading, try again in a moment"); // never edit notes that have not arrived
+  p = { ...p, ...(full() ? privateOf("form_" + p.id) : {}) }; // the leader notes live on the locked record
   const editor = can("selfreliance", "edit");
   const filesOf = (kind) => (p.files || []).filter((f) => f.kind === kind);
   const el = openModal(`
@@ -189,22 +196,22 @@ function openPlan(p) {
         <div class="sr-q">${esc(l)}</div>
         <div class="sr-attach">${filesOf(k).length ? filesOf(k).map((f) => `<button class="btn btn-sm sr-open" type="button" data-file="${esc(f.id)}" title="Open ${esc(f.name)}">📄 ${esc(f.name)} <span class="row-sub">${fmtBytes(f.size || 0)}</span></button>`).join("") : `<span class="row-sub">none sent</span>`}</div>`).join("")}
     </div>
-    <div class="sr-sec sr-noprint"><h4>Leader notes</h4>
+    ${!full() ? "" : `<div class="sr-sec sr-noprint"><h4>Leader notes</h4>
       <label class="field"><span>Work or service assignment agreed with the bishop</span><textarea id="sr-assign" ${editor ? "" : "disabled"} rows="2">${esc(p.serviceAssignment || "")}</textarea></label>
-      <label class="field" style="margin-top:.5rem"><span>Notes <span class="row-sub">(only people with this page see them)</span></span><textarea id="sr-notes" ${editor ? "" : "disabled"} rows="3">${esc(p.leaderNotes || "")}</textarea></label>
-    </div>
+      <label class="field" style="margin-top:.5rem"><span>Notes <span class="row-sub">(the specialist doesn't see these)</span></span><textarea id="sr-notes" ${editor ? "" : "disabled"} rows="3">${esc(p.leaderNotes || "")}</textarea></label>
+    </div>`}
     <div class="modal-actions sr-noprint">
       <div style="display:flex;gap:.4rem;flex-wrap:wrap">
         ${editor ? `<button class="btn btn-ghost btn-danger" id="sr-del">Delete</button>` : ""}
         <button class="btn" id="sr-print">🖨 Print</button>
       </div>
       <div class="right">
-        <button class="btn" id="sr-close">Close</button>
+        <button class="btn" id="sr-close">${back ? "‹ Back to the review" : "Close"}</button>
         ${editor ? `<button class="btn" id="sr-toggle">${p.status === "reviewed" ? "Mark as new" : "Mark reviewed"}</button><button class="btn btn-primary" id="sr-save">Save notes</button>` : ""}
       </div>
     </div>`);
   el.classList.add("modal-wide");
-  el.querySelector("#sr-close").addEventListener("click", closeModal);
+  el.querySelector("#sr-close").addEventListener("click", () => (back ? back() : closeModal()));
   el.querySelectorAll(".sr-open").forEach((b) => b.addEventListener("click", async () => {
     const meta = (p.files || []).find((f) => f.id === b.dataset.file);
     // open the tab first (inside the click) so pop-up blockers allow it, then fill it
@@ -221,13 +228,14 @@ function openPlan(p) {
   el.querySelector("#sr-print").addEventListener("click", () => printPlan(p));
   if (!editor) return;
   const notes = () => ({ serviceAssignment: el.querySelector("#sr-assign").value.trim(), leaderNotes: el.querySelector("#sr-notes").value.trim() });
+  const saveNotes = () => setDoc(doc(db, "srPrivate", "form_" + p.id), { ...notes(), updatedAt: serverTimestamp(), updatedBy: ctx.name || "" }, { merge: true });
   el.querySelector("#sr-save").addEventListener("click", async () => {
-    try { await updateDoc(doc(db, "selfReliance", p.id), { ...notes(), updatedAt: serverTimestamp(), updatedBy: ctx.name || "" }); toast("Saved"); closeModal(); }
+    try { await saveNotes(); toast("Saved"); closeModal(); }
     catch (err) { toast("Couldn't save: " + (err.code || err.message)); }
   });
   el.querySelector("#sr-toggle").addEventListener("click", async () => {
     const next = p.status === "reviewed" ? "new" : "reviewed";
-    try { await updateDoc(doc(db, "selfReliance", p.id), { ...notes(), status: next, reviewedBy: next === "reviewed" ? ctx.name || "" : "", updatedAt: serverTimestamp() }); toast(next === "reviewed" ? "Marked reviewed" : "Marked new"); closeModal(); }
+    try { await saveNotes(); await updateDoc(doc(db, "selfReliance", p.id), { status: next, reviewedBy: next === "reviewed" ? ctx.name || "" : "", updatedAt: serverTimestamp() }); toast(next === "reviewed" ? "Marked reviewed" : "Marked new"); closeModal(); }
     catch (err) { toast("Couldn't save: " + (err.code || err.message)); }
   });
   el.querySelector("#sr-del").addEventListener("click", async () => {
@@ -241,6 +249,7 @@ function openPlan(p) {
         await batch.commit();
       }
       await deleteDoc(doc(db, "selfReliance", p.id));
+      await deleteDoc(doc(db, "srPrivate", "form_" + p.id));
       toast("Deleted"); closeModal();
     } catch (err) { toast("Couldn't delete: " + (err.code || err.message)); }
   });

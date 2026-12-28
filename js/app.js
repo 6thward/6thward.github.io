@@ -1,30 +1,30 @@
 // App shell: auth flow (Google + PIN), permission gating, tab routing.
-import { auth, db, googleProvider, BISHOP_EMAIL, pinEmail, isPinEmail, PIN_LENGTH } from "./firebase-init.js?v=1798436051";
+import { auth, db, googleProvider, BISHOP_EMAIL, pinEmail, isPinEmail, PIN_LENGTH } from "./firebase-init.js?v=1798436743";
 import {
   signInWithPopup, signInWithEmailAndPassword, signOut, onAuthStateChanged,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-auth.js";
 import {
   doc, getDoc, setDoc, updateDoc, deleteDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { openModal, closeModal, toast } from "./ui.js?v=1798436051";
-import { initTasks } from "./tasks.js?v=1798436051";
-import { initSacrament, openMeetingLink } from "./sacrament.js?v=1798436051";
-import { initCalendar, initBishopSchedule } from "./calendar.js?v=1798436051";
-import { initCallings } from "./callings.js?v=1798436051";
-import { initConfidential } from "./confidential.js?v=1798436051";
-import { initAdmin } from "./admin.js?v=1798436051";
-import { initBoard } from "./board.js?v=1798436051";
-import { initHomeSacrament } from "./home-sacrament.js?v=1798436051";
-import { initCouncil, initBishopric, initCounsel } from "./council.js?v=1798436051";
-import { initMessage } from "./message.js?v=1798436051";
-import { initTithingPage } from "./tithing.js?v=1798436051";
-import { initSelfReliance } from "./selfreliance.js?v=1798436051";
-import { initDocuments } from "./documents.js?v=1798436051";
-import { initBirthdays } from "./birthdays.js?v=1798436051";
-import { initActivities } from "./activities.js?v=1798436051";
-import { initAnnouncements } from "./announcements.js?v=1798436051";
-import { initProgramPage } from "./program-page.js?v=1798436051";
-import { QUICK_PIN_LENGTH, validQuickPin, derive, devicePins, rememberDevice, forgetDevice, createQuickAccount, changeQuickPin, deleteQuickAccount } from "./quick-pin.js?v=1798436051";
+import { openModal, closeModal, toast } from "./ui.js?v=1798436743";
+import { initTasks } from "./tasks.js?v=1798436743";
+import { initSacrament, openMeetingLink } from "./sacrament.js?v=1798436743";
+import { initCalendar, initBishopSchedule } from "./calendar.js?v=1798436743";
+import { initCallings } from "./callings.js?v=1798436743";
+import { initConfidential } from "./confidential.js?v=1798436743";
+import { initAdmin } from "./admin.js?v=1798436743";
+import { initBoard } from "./board.js?v=1798436743";
+import { initHomeSacrament } from "./home-sacrament.js?v=1798436743";
+import { initCouncil, initBishopric, initCounsel } from "./council.js?v=1798436743";
+import { initMessage } from "./message.js?v=1798436743";
+import { initTithingPage } from "./tithing.js?v=1798436743";
+import { initSelfReliance } from "./selfreliance.js?v=1798436743";
+import { initDocuments } from "./documents.js?v=1798436743";
+import { initBirthdays } from "./birthdays.js?v=1798436743";
+import { initActivities } from "./activities.js?v=1798436743";
+import { initAnnouncements } from "./announcements.js?v=1798436743";
+import { initProgramPage } from "./program-page.js?v=1798436743";
+import { QUICK_PIN_LENGTH, validQuickPin, derive, devicePins, rememberDevice, forgetDevice, createQuickAccount, changeQuickPin, deleteQuickAccount } from "./quick-pin.js?v=1798436743";
 
 const ROLE_RANK = { pending: 0, member: 1, bishopric: 2, bishop: 3 };
 
@@ -42,7 +42,8 @@ export const AREAS = [
   { key: "bishopric",    label: "Bishopric",      hint: "Bishopric meeting agendas — bishop, counselors, clerk and secretaries" },
   { key: "counsel",      label: "Bishop's Council", hint: "Notes and action items from the bishop's council meetings — the bishopric sees it; grant others with care" },
   { key: "confidential", label: "Bishop",         hint: "Bishop's private notes — grant with care" },
-  { key: "selfreliance", label: "Self-Reliance",  hint: "Self-Reliance Forms people send in, with their bank and credit statements — grant with care" },
+  { key: "selfreliance", label: "Self-Reliance",  hint: "The whole page: forms, statements, the bishop's own notes on each person, and deleting — grant with care" },
+  { key: "srspecialist", label: "Self-Reliance: specialist", hint: "For the self-reliance specialist: forms, statements, budgets, plans and a recommendation. Never your summary, history or decision notes, and no deleting" },
   { key: "tithing",      label: "Tithing Declaration", hint: "Set the bishop's available times, share the sign-up link, see who signed up and who came" },
   { key: "message",      label: "Message",        hint: "Text the ward council, an organization, a saved group or anyone with a mobile number — opens in your Messages app" },
   { key: "tasks",        label: "Tasks",          hint: "Assignments and follow-ups" },
@@ -74,7 +75,7 @@ export function hasRole(minRole) {
 function permsForRole(role) {
   const all = (lvl) => Object.fromEntries(AREAS.map((a) => [a.key, lvl]));
   if (role === "bishop") return all("edit");
-  if (role === "bishopric") return { ...all("edit"), confidential: "", selfreliance: "", tithing: "", users: "" }; // private pages are granted by name only
+  if (role === "bishopric") return { ...all("edit"), confidential: "", selfreliance: "", srspecialist: "", tithing: "", users: "" }; // private pages are granted by name only
   if (role === "member") return { ...all(""), sacrament: "view", calendar: "view", tasks: "view" };
   return all("");
 }
@@ -469,7 +470,7 @@ onAuthStateChanged(auth, async (user) => {
   if (can("bishopric")) initBishopric();
   if (can("counsel")) initCounsel();
   if (can("confidential")) initConfidential();
-  if (can("selfreliance")) initSelfReliance();
+  if (can("selfreliance") || can("srspecialist")) initSelfReliance();
   if (can("tithing")) initTithingPage();
   if (can("documents")) initDocuments();
   if (can("sacrament")) initBirthdays(); // rides on the Sacrament Mtg page's access (the list is for its program)

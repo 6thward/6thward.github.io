@@ -103,6 +103,7 @@ service cloud.firestore {
           isBishop()
           || (('perms' in profile()) && request.resource.data.perms == profile().perms)
           || (!('perms' in profile()) && request.resource.data.perms.confidential == '' && request.resource.data.perms.selfreliance == ''
+              && (!('srspecialist' in request.resource.data.perms) || request.resource.data.perms.srspecialist == '')
               && request.resource.data.perms.tithing == '' && request.resource.data.perms.users == '')
         );
     }
@@ -387,6 +388,28 @@ service cloud.firestore {
     function srManages() {
       return isBishop() || pinLevel('selfreliance') == 'edit';
     }
+    // The self-reliance specialist (2026-12-27): forms, statements, budgets, plans and write-ups.
+    // Never srPrivate (the bishop's summary, history and decision notes), and nothing at all until
+    // the app has moved every older note there and set srMeta/split.
+    function srSplit() {
+      return exists(/databases/$(database)/documents/srMeta/split)
+        && get(/databases/$(database)/documents/srMeta/split).data.done == true;
+    }
+    function srSpecialist() {
+      return pinLevel('srspecialist') == 'edit' && srSplit();
+    }
+    // after the move, a private field can't be put back on a shared record (an old copy of the app would try)
+    function srShareable(d) {
+      return !d.keys().hasAny(['summary', 'bio', 'log', 'notes', 'actions', 'decision', 'commitments', 'leaderNotes', 'serviceAssignment'])
+        || !srSplit();
+    }
+    match /srMeta/{id} {
+      allow read: if srManages();
+      allow create, update: if srManages() && request.resource.data.done == true;
+    }
+    match /srPrivate/{id} {
+      allow read, write: if srManages();
+    }
     function srLinkOk(token) {
       return token is string && token.size() > 10 && token.size() < 64
         && exists(/databases/$(database)/documents/srLinks/$(token))
@@ -400,10 +423,18 @@ service cloud.firestore {
     // Member cards (2026-10-05): the specialist's form responses + write-up + the
     // bishop's notes for one person. Never public — same people as the rest of this page.
     match /srCases/{id} {
-      allow read, write: if srManages();
+      allow read: if srManages() || srSpecialist();
+      allow create: if (srManages() && srShareable(request.resource.data))
+        || (srSpecialist() && request.resource.data.status == 'open'
+            && request.resource.data.keys().hasOnly(['key', 'name', 'spouse', 'email', 'status', 'requested', 'responses', 'created', 'createdBy', 'createdAt']));
+      allow update: if (srManages() && srShareable(request.resource.data))
+        || (srSpecialist() && request.resource.data.diff(resource.data).affectedKeys()
+              .hasOnly(['proposed', 'review', 'plan', 'writeups', 'writeup', 'writeupBy', 'writeupAt', 'updatedAt']));
+      allow delete: if srManages();
       // files attached to a card (an invoice, a statement), stored as chunks
       match /chunks/{cid} {
-        allow read, write: if srManages();
+        allow read: if srManages() || srSpecialist();
+        allow write: if srManages();
       }
     }
     match /selfReliance/{sid} {
@@ -415,11 +446,12 @@ service cloud.firestore {
         && request.resource.data.name.size() > 0 && request.resource.data.name.size() < 200
         && request.resource.data.files is list && request.resource.data.files.size() <= 8
         && !('leaderNotes' in request.resource.data);
-      allow update: if srManages()
+      allow update: if (srManages() && srShareable(request.resource.data))
         || (resource.data.complete == false && request.resource.data.complete == true
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['complete'])
             && request.time < resource.data.submittedAt + duration.value(2, 'h'));
-      allow read, delete: if srManages();
+      allow read: if srManages() || srSpecialist();
+      allow delete: if srManages();
 
       match /chunks/{cid} {
         allow create: if exists(/databases/$(database)/documents/selfReliance/$(sid))
@@ -429,7 +461,8 @@ service cloud.firestore {
           && request.resource.data.f is string && request.resource.data.f.size() < 40
           && request.resource.data.i is int && request.resource.data.i >= 0 && request.resource.data.i < 40
           && request.resource.data.d is bytes && request.resource.data.d.size() <= 1000000;
-        allow read, delete: if srManages();
+        allow read: if srManages() || srSpecialist();
+        allow delete: if srManages();
       }
     }
 

@@ -18,19 +18,21 @@
 //   plan[]     — the plan, as dated notes { id, at, text, by } (2026-10-11)
 
 // Same privacy as the rest of this page: only the bishop and people given Self-Reliance.
-import { db } from "./firebase-init.js?v=1798436051";
-import { ctx, can, goTab } from "./app.js?v=1798436051";
+import { db } from "./firebase-init.js?v=1798436743";
+import { ctx, can, goTab } from "./app.js?v=1798436743";
 import {
-  collection, onSnapshot, doc, addDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
+  collection, onSnapshot, doc, addDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { uploadAttachment, fetchAttachment, openAttachment, deleteAttachment, fmtBytes, fileIcon, MAX_ATTACH_BYTES, ATTACH_ACCEPT } from "./files.js?v=1798436051";
-import { notesHtml, toggleTodoLine, handleNoteKeys, toolbarHtml, wireToolbar, plainLine, inlineFmt } from "./notes.js?v=1798436051";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1798436051";
+import { uploadAttachment, fetchAttachment, openAttachment, deleteAttachment, fmtBytes, fileIcon, MAX_ATTACH_BYTES, ATTACH_ACCEPT } from "./files.js?v=1798436743";
+import { notesHtml, toggleTodoLine, handleNoteKeys, toolbarHtml, wireToolbar, plainLine, inlineFmt } from "./notes.js?v=1798436743";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1798436743";
 import {
   INC, EXP, QA, parseCsv, mapResponses, personKey, respTotals, fmtUsd, isBlank, writeupSections,
   parseBudgetCsv, parseMoney, budgetTotals, fmtUsdC,
-} from "./sr-import.js?v=1798436051";
-import { suggestRequest } from "./sr-suggest.js?v=1798436051";
+} from "./sr-import.js?v=1798436743";
+import { saveCase, mergeCase, privateOf, privateReady, watchPrivate } from "./sr-private.js?v=1798436743";
+import { openReview, refreshReview, reviewStep } from "./sr-review.js?v=1798436743";
+import { suggestRequest } from "./sr-suggest.js?v=1798436743";
 
 let mount = null, cases = [], started = false, openId = null, openRi = null;
 let loaded = null, markLoaded = null; // resolves once the cards have arrived (for opening one from another page)
@@ -47,14 +49,16 @@ const STATUS_PILL = { open: "src-st-open", closed: "src-st-closed" };
 // filled out; click a name for everything. The cards are still there behind the Cards button.
 let gridView = localStorage.getItem("sw-sr-grid") === "cards" ? "cards" : "table";
 // a card is open while any request is open; with no requests at all the stored status still counts (2026-10-11)
-const statusOf = (c) => (requestsOf(c).length ? (openRequests(c).length ? "open" : "closed") : (c.status === "closed" ? "closed" : "open"));
+export const statusOf = (c) => (requestsOf(c).length ? (openRequests(c).length ? "open" : "closed") : (c.status === "closed" ? "closed" : "open"));
 
-const fmtDay = (iso) => { const d = iso ? new Date(iso) : null; return d && !isNaN(d) ? d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : ""; };
+export const fmtDay = (iso) => { const d = iso ? new Date(iso) : null; return d && !isNaN(d) ? d.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : ""; };
 const sorted = (c) => [...(c.responses || [])].sort((a, b) => String(a.at || "").localeCompare(String(b.at || "")));
-const latest = (c) => sorted(c).slice(-1)[0] || null;
+export const latest = (c) => sorted(c).slice(-1)[0] || null;
 const editor = () => can("selfreliance", "edit");
+// the self-reliance specialist (2026-12-27): forms, budgets and the plan; never the bishop's summary, history or decision notes
+const specialist = () => !can("selfreliance") && can("srspecialist");
 // "Shelley & Andy Walters" when the couple share a last name; "Shelley Walters & Andy Smith" when they don't (2026-10-11)
-const displayName = (c) => {
+export const displayName = (c) => {
   const n = (c.name || "").trim(), sp = (c.spouse || "").trim();
   if (!sp) return n || "—";
   const nw = n.split(/\s+/), sw = sp.split(/\s+/);
@@ -79,7 +83,7 @@ export function initCases(el) {
   mount.innerHTML = `
     <div class="card src-bar">
       <input id="src-q" placeholder="Search a name…" autocomplete="off">
-      <span class="view-toggle" id="src-view"><button type="button" class="chip${gridView === "table" ? " active" : ""}" data-srv="table">Table</button><button type="button" class="chip${gridView === "cards" ? " active" : ""}" data-srv="cards">Cards</button></span>
+      <span class="view-toggle${specialist() ? " hidden" : ""}" id="src-view"><button type="button" class="chip${gridView === "table" ? " active" : ""}" data-srv="table">Table</button><button type="button" class="chip${gridView === "cards" ? " active" : ""}" data-srv="cards">Cards</button></span>
       <span class="row-sub" id="src-count"></span>
       <span class="src-bar-actions">
         ${editor() ? `<button class="btn btn-primary" id="src-import" type="button" title="Upload the CSV export of the self-reliance specialist's form responses">⬆ Import responses (CSV)</button>
@@ -99,12 +103,19 @@ export function initCases(el) {
   });
   mount.querySelector("#src-new")?.addEventListener("click", newCase);
 
-  onSnapshot(collection(db, "srCases"), (qs) => {
-    cases = qs.docs.map((d) => ({ id: d.id, ...d.data() }));
+  // each card is the shared record plus the locked one (sr-private.js). Nothing shows, or can be saved, until both are here:
+  // saving a half-loaded card would write over the bishop's notes. The specialist only ever gets the shared record.
+  let raw = null;
+  const failed = (err) => { mount.querySelector("#src-grid").innerHTML = `<div class="empty-note">Couldn't load: ${esc(err.code || err.message)}</div>`; };
+  const arrived = () => {
+    if (!raw || (!specialist() && !privateReady())) return;
+    cases = raw.map((d) => mergeCase(d, privateOf(d.id)));
     if (markLoaded) { markLoaded(); markLoaded = null; }
     renderGrid();
-    refreshOpen();
-  }, (err) => { mount.querySelector("#src-grid").innerHTML = `<div class="empty-note">Couldn't load: ${esc(err.code || err.message)}</div>`; });
+    refreshOpen(); refreshReview();
+  };
+  if (!specialist()) watchPrivate(arrived, failed);
+  onSnapshot(collection(db, "srCases"), (qs) => { raw = qs.docs.map((d) => ({ id: d.id, ...d.data() })); arrived(); }, failed);
 }
 
 // dated notes, newest first; a card from before the log existed may still carry one undated `notes` text
@@ -133,16 +144,16 @@ function timelineOf(c) {
   logOf(c).forEach((n) => out.push({ kind: "note", at: n.at, cat: "other", label: "Note", n }));
   return out.sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")));
 }
-const actionTypeLabel = (t) => (ACTION_TYPES.find(([k]) => k === t) || [])[1] || "";
+export const actionTypeLabel = (t) => (ACTION_TYPES.find(([k]) => k === t) || [])[1] || "";
 const isMemberAction = (a) => a && a.type === "member";
 const openMemberActions = (c) => actionsOf(c).filter((a) => isMemberAction(a) && !a.done);
-const requestsOf = (c) => {
+export const requestsOf = (c) => {
   const raw = (c.requests || []).length ? [...c.requests] : ((c.requested || "").trim() ? [{ id: "legacy", at: c.created || "", text: c.requested, by: "" }] : []);
   raw.sort((a, b) => String(b.at).localeCompare(String(a.at)));
   // entries saved before requests carried their own status: the newest takes the card's status, older ones count as closed
   return raw.map((q, i) => (q.status ? q : { ...q, status: i === 0 && c.status !== "closed" ? "open" : "closed" }));
 };
-const openRequests = (c) => requestsOf(c).filter((q) => q.status === "open");
+export const openRequests = (c) => requestsOf(c).filter((q) => q.status === "open");
 // Click the Open / Closed pill (2026-10-11): closing closes every open request too; re-opening re-opens the newest
 // request (or, on a card with no requests yet, just flips the stored status).
 async function toggleCardStatus(c) {
@@ -160,10 +171,10 @@ async function toggleCardStatus(c) {
     msg = reqs.length ? `${displayName(c)} — re-opened (latest request open again)` : `${displayName(c)} — re-opened`;
   }
   if (!reqs.length) delete patch.requests;
-  try { await updateDoc(doc(db, "srCases", c.id), { ...patch, updatedAt: serverTimestamp() }); toast(msg); }
+  try { await saveCase(c.id, patch); toast(msg); }
   catch (err) { toast("Couldn't save: " + (err.code || err.message)); }
 }
-const planOf = (c) => [...(c.plan || [])].sort((a, b) => String(b.at).localeCompare(String(a.at))); // newest first
+export const planOf = (c) => [...(c.plan || [])].sort((a, b) => String(b.at).localeCompare(String(a.at))); // newest first
 // "JC" for Jordan Christensen — who logged an entry, as a little tag on the card (2026-10-11)
 const initials = (by) => { const w = String(by || "").trim().split(/\s+/).filter(Boolean); return w.length ? (w.length === 1 ? w[0].slice(0, 2) : w[0][0] + w[w.length - 1][0]).toUpperCase() : ""; };
 const iniTag = (by) => (by ? `<span class="src-ini" title="${esc(by)}">${esc(initials(by))}</span>` : "");
@@ -190,6 +201,7 @@ function tiles(t, small) {
 }
 function renderGrid() {
   const grid = mount?.querySelector("#src-grid"); if (!grid) return;
+  if (specialist()) return renderSpecialist(grid);
   const q = filter.q.trim().toLowerCase();
   const match = (c) => !q || `${c.name || ""} ${c.spouse || ""}`.toLowerCase().includes(q);
   const byDate = (a, b) => String(latest(b)?.at || b.created || "").localeCompare(String(latest(a)?.at || a.created || ""));
@@ -289,15 +301,23 @@ function renderGrid() {
 // "Form sent" can be ticked. Plans sent in through this app's own form link count too: matched to a card by name, and
 // ones with no card yet are listed at the end (click = the plan itself).
 let appPlans = [], openAppPlan = null;
-export function setAppPlans(list, open) { appPlans = list || []; openAppPlan = open || null; if (started) renderGrid(); }
-const planDate = (p) => { const d = p.submittedAt?.toDate?.() || (p.submittedAt ? new Date(p.submittedAt) : null); return d && !isNaN(d) ? d.toISOString() : ""; };
-const plansOf = (c) => { const k = personKey(c.name, c.email), kn = personKey(c.name, ""); return appPlans.filter((p) => p.complete !== false && [k, kn].includes(personKey(p.name, p.email)) || (p.complete !== false && personKey(p.name, "") === kn)); };
-const filledDates = (c) => [...new Set([...(c.responses || []).map((r) => r.at), ...plansOf(c).map(planDate)].filter(Boolean).map((d) => new Date(d)).filter((d) => !isNaN(d)).map((d) => d.toISOString()))].sort().reverse(); // newest first
+export const showForm = (p, back) => openAppPlan?.(p, back);
+export const findCase = (id) => cases.find((c) => c.id === id);
+export const showCase = (id) => openCase(id);
+// the review of someone who has sent a form in but has no card yet: the first save starts their card
+export async function startCase(c) {
+  const ref = await addDoc(collection(db, "srCases"), { key: personKey(c.name, c.email), name: c.name, spouse: c.spouse || "", email: c.email || "", status: "open", requested: "", responses: [], created: new Date().toISOString(), createdBy: ctx.name || "", createdAt: serverTimestamp() });
+  return ref.id;
+}
+export function setAppPlans(list, open) { appPlans = list || []; openAppPlan = open || null; if (started) { renderGrid(); refreshReview(); } }
+export const planDate = (p) => { const d = p.submittedAt?.toDate?.() || (p.submittedAt ? new Date(p.submittedAt) : null); return d && !isNaN(d) ? d.toISOString() : ""; };
+export const plansOf = (c) => { const k = personKey(c.name, c.email), kn = personKey(c.name, ""); return appPlans.filter((p) => p.complete !== false && [k, kn].includes(personKey(p.name, p.email)) || (p.complete !== false && personKey(p.name, "") === kn)); };
+export const filledDates = (c) => [...new Set([...(c.responses || []).map((r) => r.at), ...plansOf(c).map(planDate)].filter(Boolean).map((d) => new Date(d)).filter((d) => !isNaN(d)).map((d) => d.toISOString()))].sort().reverse(); // newest first
 const formFilled = (c) => filledDates(c).length > 0;
 const ASSIGN = ["Relief Society", "Elders Quorum"]; // who a person is assigned to (srCases.assignedTo)
 // What they wrote the last time they filled it out — the words a request is suggested from (2026-12-21)
-const iso2 = (d) => { const x = d ? new Date(d) : null; return x && !isNaN(x) ? x.toISOString() : ""; };
-const lastWords = (c) => [...(c.responses || []).map((r) => ({ at: iso2(r.at), text: r.raw?.needs || "" })), ...plansOf(c).map((p) => ({ at: planDate(p), text: p.needsNow || "" }))]
+export const iso2 = (d) => { const x = d ? new Date(d) : null; return x && !isNaN(x) ? x.toISOString() : ""; };
+export const lastWords = (c) => [...(c.responses || []).map((r) => ({ at: iso2(r.at), text: r.raw?.needs || "" })), ...plansOf(c).map((p) => ({ at: planDate(p), text: p.needsNow || "" }))]
   .filter((x) => x.at).sort((a, b) => b.at.localeCompare(a.at))[0] || null;
 // ---- Their own numbers, as a starting budget (Jordan, 2026-12-21: "Start the budget from their form") ----
 // The newest form they filled out — this app's own form, or a response imported from the specialist's Google Form — read
@@ -305,7 +325,7 @@ const lastWords = (c) => [...(c.responses || []).map((r) => ({ at: iso2(r.at), t
 const APP_INC = [["household", "Household members"], ["other", "Other sources (family, others)"], ["government", "Government assistance"]];
 const APP_EXP = [["tithes", "Tithes, offerings"], ["food", "Food"], ["housing", "Housing"], ["water", "Water"], ["medical", "Medical"], ["transportation", "Transportation"], ["carPayment", "Car payment"], ["gas", "Gas for the car"], ["bus", "Bus pass, other rides"], ["education", "Education"], ["debt", "Debt payments"], ["clothing", "Clothing"], ["power", "Electricity, fuel"], ["utilities", "Utilities"], ["insurance", "Insurance"], ["cell", "Cell phone"], ["internet", "Internet"]];
 const num = (v) => { const n = Number(v); return isFinite(n) && n > 0 ? Math.round(n * 100) / 100 : null; };
-function formBudget(c) {
+export function formBudget(c) {
   const mk = (label, amount) => ({ label, amount, note: "", orig: amount });
   const fromPlan = (p) => ({ at: planDate(p),
     // one line per income when the form lists them; older forms have one amount for each kind
@@ -338,6 +358,21 @@ const sugLabel = (sg) => sg.types.map((t) => `${SUG_SHORT[t.type] || reqTypeLabe
 const sugHtml = (sg, id, ed) => (sg.vague
   ? `<span class="src-vague" title="${esc(sg.text)}">Not specific</span><span class="src-sug-words">“${esc(plainLine(sg.text))}”</span>${ed && id ? `<button type="button" class="src-sugbtn" data-sugno="${id}" title="Dismiss">✕</button>` : ""}`
   : `<span class="src-sug" title="${esc(sg.text)}">Suggested</span><span class="src-sug-lbl" title="${esc(sugLabel(sg))} — from: ${esc(sg.text)}">${esc(sugLabel(sg))}</span>${ed && id ? `<button type="button" class="src-sugbtn src-sugok" data-sugok="${id}" title="Make this their request">✓ Confirm</button><button type="button" class="src-sugbtn" data-sugno="${id}" title="Dismiss the suggestion">✕</button>` : ""}`);
+// What the specialist opens to: one line a person, and where each one stands. Click = the review (sr-review.js).
+const looseCase = (p) => ({ id: "", name: p.name || "", spouse: p.spouse || "", email: String(p.email || "").toLowerCase() });
+function renderSpecialist(grid) {
+  const q = filter.q.trim().toLowerCase(), keys = new Set(cases.flatMap((c) => [personKey(c.name, c.email), personKey(c.name, "")]));
+  const loose = appPlans.filter((p) => p.complete !== false && !keys.has(personKey(p.name, p.email)) && !keys.has(personKey(p.name, ""))).map(looseCase);
+  const seen = new Set(), all = [...cases, ...loose.filter((c) => { const k = personKey(c.name, c.email); if (seen.has(k)) return false; seen.add(k); return true; })]
+    .filter((c) => !q || `${c.name} ${c.spouse || ""}`.toLowerCase().includes(q)).map((c) => ({ c, s: reviewStep(c), at: filledDates(c)[0] || "" }))
+    .sort((a, b) => (b.s.n === 2) - (a.s.n === 2) || b.at.localeCompare(a.at));
+  const mine = all.filter((x) => x.s.n === 2).length;
+  mount.querySelector("#src-count").textContent = all.length ? `${mine} to review` : "";
+  grid.innerHTML = `<div class="card src-table">${all.length ? `<div class="src-tr srv-tr src-th"><span>Name</span><span>Filled out</span><span>Asking for</span><span>Where it is</span></div>${all.map(({ c, s, at }, i) => { const ask = openRequests(c).map((x) => plainLine(x.text || "")).join(" · ") || lastWords(c)?.text || "";
+    return `<div class="src-tr srv-tr src-rail-${s.n === 2 ? "open" : s.n ? "closed" : "wait"}" data-i="${i}" tabindex="0"><span class="src-tb-name">${esc(displayName(c))}</span><span class="src-tb-date" data-l="Filled out">${at ? esc(fmtShort(at)) : "<i>not yet</i>"}</span><span class="src-tb-req" data-l="Asking for" title="${esc(ask)}">${esc(ask)}</span><span class="srv-where srv-w${s.n}" data-l="Where it is">${esc(s.label)}</span></div>`; }).join("")}` : `<p class="row-sub" style="margin:.5rem">${q ? "Nobody matches." : "No forms yet."}</p>`}</div>`;
+  grid.querySelectorAll("[data-i]").forEach((el) => { const go = () => openReview(all[Number(el.dataset.i)].c);
+    el.addEventListener("click", go); el.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); }); });
+}
 function renderTable(grid, openRows, closedRows) {
   const ed = editor(), q = filter.q.trim().toLowerCase();
   // Style C (Jordan's pick, 2026-12-21): one slim line a person; a thin bar on the left is the status — green open,
@@ -366,7 +401,7 @@ function renderTable(grid, openRows, closedRows) {
         : `<span class="src-tb-req${opens.length ? "" : " src-tb-old"}" data-l="Request" title="${esc(reqs)}">${reqs ? reqHtml(opens.length ? opens : [last]) : `<i>No request</i>`}</span>`}
       <span class="src-tb-asg" data-l="Assigned">${ed ? `<select class="src-assign${assign ? " src-asg-" + (assign === "Relief Society" ? "rs" : "eq") : ""}" data-assign="${c.id}" title="Who is helping this person">${["", ...ASSIGN].map((o) => `<option value="${esc(o)}"${o === assign ? " selected" : ""}>${o || "—"}</option>`).join("")}</select>` : assign ? `<span class="src-asg-${assign === "Relief Society" ? "rs" : "eq"}">${esc(assign)}</span>` : ""}</span>
       <span class="src-tb-wu" data-l="Write-up">${wu ? `<button type="button" class="src-lnk src-wulnk" data-wu="${c.id}" title="Read the write-up${wu.by ? " by " + esc(wu.by) : ""}${wu.at ? " · " + esc(fmtDay(wu.at)) : ""}">📝 ${esc(wuLine || "Read")}</button>` : ""}</span>
-      <span class="src-tb-dec" data-l="Status" title="${esc(decTxt)}"><b class="src-stw-${st}">${st === "closed" ? "Closed" : "Open"}</b>${decTxt ? ` · <span class="src-dec-${dec.outcome === "declined" ? "no" : "yes"}">${esc(decTxt.split(" — ")[0])}</span>${decTxt.includes(" — ") ? esc(" — " + decTxt.split(" — ").slice(1).join(" — ")) : ""}` : ""}</span>
+      <span class="src-tb-dec" data-l="Status" title="${esc(decTxt)}">${reviewStep(c).n === 3 ? `<b class="srv-ready">Ready for you</b>` : `<b class="src-stw-${st}">${st === "closed" ? "Closed" : "Open"}</b>`}${decTxt ? ` · <span class="src-dec-${dec.outcome === "declined" ? "no" : "yes"}">${esc(decTxt.split(" — ")[0])}</span>${decTxt.includes(" — ") ? esc(" — " + decTxt.split(" — ").slice(1).join(" — ")) : ""}` : ""}</span>
       <span class="src-tb-link">${files.length ? `<button type="button" class="src-lnk" data-docs="${c.id}" title="Documents: ${esc(files.map((f) => f.name).join(", "))}">📎${files.length > 1 ? " " + files.length : ""}</button>` : ""}</span>
     </div>`; };
   const head = `<div class="src-tr src-th"><span>Name</span><span>Filled out</span><span>Request</span><span>Assigned</span><span>Write-up</span><span>Status · what we helped with</span><span title="Documents attached">📎</span></div>`;
@@ -396,11 +431,11 @@ function renderTable(grid, openRows, closedRows) {
   // "Form sent": click when the link has gone out (stamps today); click again to clear it
   grid.querySelectorAll("[data-sent]").forEach((b) => b.addEventListener("click", async (e) => { e.stopPropagation();
     const c = cases.find((x) => x.id === b.dataset.sent); if (!c) return;
-    try { await updateDoc(doc(db, "srCases", c.id), { formSentAt: c.formSentAt ? "" : new Date().toISOString(), updatedAt: serverTimestamp() }); toast(c.formSentAt ? "Marked not sent" : "Marked sent today"); }
+    try { await saveCase(c.id, { formSentAt: c.formSentAt ? "" : new Date().toISOString() }); toast(c.formSentAt ? "Marked not sent" : "Marked sent today"); }
     catch (err) { toast("Couldn't save: " + (err.code || err.message)); } }));
   // who is helping: Relief Society or Elders Quorum
   grid.querySelectorAll("[data-assign]").forEach((sel) => { sel.addEventListener("click", (e) => e.stopPropagation());
-    sel.addEventListener("change", async () => { try { await updateDoc(doc(db, "srCases", sel.dataset.assign), { assignedTo: sel.value, updatedAt: serverTimestamp() }); toast(sel.value ? `Assigned to the ${sel.value}` : "Not assigned"); }
+    sel.addEventListener("change", async () => { try { await saveCase(sel.dataset.assign, { assignedTo: sel.value }); toast(sel.value ? `Assigned to the ${sel.value}` : "Not assigned"); }
       catch (err) { toast("Couldn't save: " + (err.code || err.message)); } }); });
   // a suggested request: ✓ makes it the person's open request (one for each kind suggested); ✕ puts the suggestion away
   grid.querySelectorAll("[data-sugok]").forEach((b) => b.addEventListener("click", async (e) => { e.stopPropagation();
@@ -408,11 +443,11 @@ function renderTable(grid, openRows, closedRows) {
     const words = plainLine(sg.text), text = words.length > 160 ? words.slice(0, 158) + "…" : words;
     const list = [...requestsOf(c).map((q) => (q.id === "legacy" ? { ...q, id: "q" + Date.now().toString(36) + "old" } : q)),
       ...sg.types.map((t, i) => ({ id: "q" + Date.now().toString(36) + i + Math.random().toString(36).slice(2, 5), at: sg.at, text, by: "From their form", type: t.type, amount: t.type === "financial" && t.amount ? t.amount : null, status: "open" }))];
-    try { await updateDoc(doc(db, "srCases", c.id), { requests: list, requested: text, status: "open", closedAt: "", updatedAt: serverTimestamp() }); toast(sg.types.length > 1 ? `${sg.types.length} requests added` : "Request added"); }
+    try { await saveCase(c.id, { requests: list, requested: text, status: "open", closedAt: "" }); toast(sg.types.length > 1 ? `${sg.types.length} requests added` : "Request added"); }
     catch (err) { toast("Couldn't save: " + (err.code || err.message)); } }));
   grid.querySelectorAll("[data-sugno]").forEach((b) => b.addEventListener("click", async (e) => { e.stopPropagation();
     const c = cases.find((x) => x.id === b.dataset.sugno), w = c && lastWords(c); if (!w) return;
-    try { await updateDoc(doc(db, "srCases", c.id), { suggestSkip: w.at, updatedAt: serverTimestamp() }); } catch (err) { toast("Couldn't save: " + (err.code || err.message)); } }));
+    try { await saveCase(c.id, { suggestSkip: w.at }); } catch (err) { toast("Couldn't save: " + (err.code || err.message)); } }));
   // Documents: the card, at its Documents section. Write-up: the specialist's newest summary, on its own.
   grid.querySelectorAll("[data-docs]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); openCase(b.dataset.docs, undefined, { focus: "docs" }); }));
   grid.querySelectorAll("[data-wu]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); const c = cases.find((x) => x.id === b.dataset.wu); if (c) showWriteup(c); }));
@@ -445,7 +480,7 @@ function compareForm(c) {
       theirs.forEach((f, k) => { if (!seen.has(k) && take.has(kind + "|" + k)) out.push({ label: f.label, amount: f.amount, note: "", orig: f.amount }); });
       return out; };
     const next = (c.budgets || []).map((b, i) => (i === 0 ? { ...b, income: apply("income"), expenses: apply("expenses"), fromForm: fb.at } : b));
-    try { await updateDoc(doc(db, "srCases", c.id), { budgets: next, updatedAt: serverTimestamp() }); toast(take.size ? `${take.size} line${take.size === 1 ? "" : "s"} updated` : "Marked as seen"); }
+    try { await saveCase(c.id, { budgets: next }); toast(take.size ? `${take.size} line${take.size === 1 ? "" : "s"} updated` : "Marked as seen"); }
     catch (err) { toast("Couldn't save: " + (err.code || err.message)); }
     back();
   });
@@ -472,7 +507,7 @@ const rawNote = (r, k) => {
   if (!rawv || (r.exact?.[k] && !r.edited?.[k])) return "";
   return `<div class="src-raw">“${esc(rawv)}”${r.raw?._flags?.[k] === "balance" && r.amounts?.[k] == null ? ` <em>— looks like a total owed, not a monthly payment, so it isn't counted</em>` : ""}</div>`;
 };
-function planHtml(c, r) {
+export function planHtml(c, r) {
   const t = respTotals(r);
   const max = Math.max(1, ...EXP.map(([k]) => Number(r.amounts?.[k]) || 0));
   const line = ([k, l]) => `<div class="src-line"><div class="src-line-top"><span>${esc(l)}</span>${amtCell(r, k)}</div>${rawNote(r, k)}</div>`;
@@ -554,11 +589,11 @@ function budgetEditHtml(b) {
 }
 
 // headings from the text's own section titles; inside them bold / highlights / bullets like any notes
-function writeupHtml(text) {
+export function writeupHtml(text) {
   return writeupSections(text).map((s) => `${s.title ? `<h5>${inlineFmt(s.title)}</h5>` : ""}${notesHtml(s.paras.join("\n"), "wu", false)}`).join("");
 }
 // every write-up on the card, newest first (an older single write-up counts as one)
-const writeupsOf = (c) => [...(c.writeups || []), ...((c.writeup || "").trim() ? [{ id: "legacy", at: c.writeupAt || "", by: c.writeupBy || "", text: c.writeup }] : [])]
+export const writeupsOf = (c) => [...(c.writeups || []), ...((c.writeup || "").trim() ? [{ id: "legacy", at: c.writeupAt || "", by: c.writeupBy || "", text: c.writeup }] : [])]
   .sort((a, b) => String(b.at || "").localeCompare(String(a.at || "")));
 const wuSummary = (w) => { const secs = writeupSections(w.text); const first = secs[0] || { title: "", paras: [] }; const line = first.title || plainLine(first.paras[0] || ""); return line.length > 110 ? line.slice(0, 108) + "…" : line; };
 function detailHtml(c, ri) {
@@ -582,17 +617,18 @@ function detailHtml(c, ri) {
       <span class="src-cm-due">${m.due ? "by " + esc(fmtShort(m.due + "T12:00:00")) : ""}${ed ? `<button type="button" class="btn btn-sm btn-ghost" data-cmfu="${esc(m.id)}" title="Add a follow-up note — are they doing it?">+ note</button>` : ""}</span>
     </div>`; };
   const plan = planOf(c);
-  const planRow = (x) => `<div class="src-act src-plan-row${ed ? " src-act-ed" : ""}" data-plan="${esc(x.id)}" ${ed ? `title="Click to edit"` : ""}><span class="src-plan-txt">${esc(plainLine(x.text || ""))}</span><span class="src-plan-by">${x.due ? "by " + esc(fmtShort(x.due + "T12:00:00")) : x.goal ? "goal" : esc(fmtShort(x.at))}</span></div>`;
+  const planRow = (x) => `<div class="src-act src-plan-row${ed ? " src-act-ed" : ""}" data-plan="${esc(x.id)}" ${ed ? `title="Click to edit"` : ""}><span class="src-plan-txt">${x.who ? `<b>${esc(x.who)}:</b> ` : ""}${esc(plainLine(x.text || ""))}</span><span class="src-plan-by">${x.due ? "by " + esc(fmtShort(x.due + "T12:00:00")) : x.goal ? "goal" : esc(fmtShort(x.at))}</span></div>`;
   // ---- history: one dated stream ----
   const tl = timelineOf(c).filter((e) => histFilter === "all" || e.cat === histFilter);
   const catPill = (e) => `<span class="src-tl-pill src-tlp-${esc(e.cat)}">${esc(e.label)}</span>`;
+  const shareBtn = (k, x) => `<button type="button" class="srv-share${x.share ? " on" : ""}" data-share="${k}:${esc(x.id)}" title="${x.share ? "The specialist can read this. Click to make it private again" : "Only you see this. Click to let the specialist read it"}">${x.share ? "✓ Shared with specialist" : "Share with specialist"}</button>`;
   const tlRow = (e) => {
     if (e.kind === "wu") { const open = wuOpen.has(e.w.id); return `<div class="src-tl-ev" data-wuid="${esc(e.w.id)}"><div class="src-tl-d"><span class="src-tl-date">${esc(fmtShort(e.at))}</span> ${catPill(e)}${e.w.by ? `<span class="src-tl-by">${esc(e.w.by)}</span>` : ""}<button type="button" class="src-tl-exp" data-${open ? "wufold" : "wuopen"}="${esc(e.w.id)}">${open ? "▾ hide" : "▸ show"}</button>${ed && open ? `<button type="button" class="btn btn-sm btn-ghost" data-wuedit="${esc(e.w.id)}">✎</button>` : ""}</div>${open ? `<div class="src-tl-note src-wu-card"><div class="src-writeup">${writeupHtml(e.w.text)}</div></div>` : `<div class="src-tl-t row-sub">${esc(wuSummary(e.w))}</div>`}</div>`; }
-    if (e.kind === "note") return `<div class="src-tl-ev" data-note="${esc(e.n.id)}"><div class="src-tl-d"><span class="src-tl-date">${esc(fmtShort(e.at) || "earlier")}</span> ${catPill(e)}${e.n.by ? `<span class="src-tl-by">${esc(e.n.by)}</span>` : ""}${ed ? `<button type="button" class="btn btn-sm btn-ghost" data-richedit="note:${esc(e.n.id)}" title="Edit">✎</button><button type="button" class="btn btn-sm btn-ghost" data-ndel="${esc(e.n.id)}" title="Delete">✕</button>` : ""}</div><div class="src-rich src-tl-rich" data-rich="note:${esc(e.n.id)}">${notesHtml(e.n.text, "note:" + e.n.id, ed, (i) => `data-rtodo="note:${esc(e.n.id)}|${i}"`)}</div></div>`;
+    if (e.kind === "note") return `<div class="src-tl-ev" data-note="${esc(e.n.id)}"><div class="src-tl-d"><span class="src-tl-date">${esc(fmtShort(e.at) || "earlier")}</span> ${catPill(e)}${e.n.by ? `<span class="src-tl-by">${esc(e.n.by)}</span>` : ""}${ed ? `<button type="button" class="btn btn-sm btn-ghost" data-richedit="note:${esc(e.n.id)}" title="Edit">✎</button><button type="button" class="btn btn-sm btn-ghost" data-ndel="${esc(e.n.id)}" title="Delete">✕</button>${shareBtn("log", e.n)}` : ""}</div><div class="src-rich src-tl-rich" data-rich="note:${esc(e.n.id)}">${notesHtml(e.n.text, "note:" + e.n.id, ed, (i) => `data-rtodo="note:${esc(e.n.id)}|${i}"`)}</div></div>`;
     if (e.kind === "req") return `<div class="src-tl-ev${ed ? " src-act-ed" : ""}" data-req="${esc(e.q.id)}"><div class="src-tl-d"><span class="src-tl-date">${esc(fmtShort(e.at))}</span> ${catPill(e)} <span class="src-reqst src-reqst-${e.q.status === "open" ? "open" : e.q.outcome === "declined" ? "declined" : "closed"}">${e.q.status === "open" ? "open" : e.q.outcome === "declined" ? "declined" : "accepted"}</span></div><div class="src-tl-t">${esc(reqLabel(e.q))} — ${esc(plainLine(e.q.text || ""))}</div></div>`;
     if (e.kind === "dec") return `<div class="src-tl-ev"><div class="src-tl-d"><span class="src-tl-date">${esc(fmtShort(e.at))}</span> ${catPill(e)}${e.q.closedBy ? `<span class="src-tl-by">${esc(e.q.closedBy)}</span>` : ""}</div><div class="src-tl-t"><b>${esc(reqTypeLabel(e.q.type) || "Request")} ${e.q.outcome === "declined" ? "declined" : "accepted"}</b>${e.q.decisionNote ? ` — ${esc(e.q.decisionNote)}` : ""}</div></div>`;
     const a = e.a; // an action-log entry
-    return `<div class="src-tl-ev${ed ? " src-act-ed" : ""}" data-act="${esc(a.id)}" ${ed ? `title="Click to edit"` : ""}><div class="src-tl-d"><span class="src-tl-date">${esc(fmtShort(a.at))}</span> ${catPill(e)}${a.by ? `<span class="src-tl-by">${esc(a.by)}</span>` : ""}</div><div class="src-tl-t">${esc(plainLine(a.text || ""))}</div></div>`;
+    return `<div class="src-tl-ev${ed ? " src-act-ed" : ""}" data-act="${esc(a.id)}" ${ed ? `title="Click to edit"` : ""}><div class="src-tl-d"><span class="src-tl-date">${esc(fmtShort(a.at))}</span> ${catPill(e)}${a.by ? `<span class="src-tl-by">${esc(a.by)}</span>` : ""}${ed ? shareBtn("actions", a) : ""}</div><div class="src-tl-t">${esc(plainLine(a.text || ""))}</div></div>`;
   };
   const chips = [["all", "All"], ["bishop", "Bishop meeting"], ["eq", "EQ visit"], ["rs", "RS visit"], ["req", "Requests"], ["sp", "Specialist notes"], ["other", "Other"]];
   // ---- finances ----
@@ -612,6 +648,7 @@ function detailHtml(c, ri) {
         <button class="btn btn-sm" id="srd-print" type="button">🖨 Print</button>
       </div>
     </div>
+    ${(() => { const s = reviewStep(c); return s.n ? `<div class="srv-strip"><span>Self-reliance specialist: <b class="srv-w${s.n}">${esc(s.label)}</b></span><button type="button" class="btn btn-sm" id="srd-review">Open the review</button></div>` : ""; })()}
     <div class="src-summary">
       <h4>Summary ${ed && (c.summary || "").trim() ? `<button class="btn btn-sm btn-ghost" data-richedit="summary" type="button">✎ Edit</button>` : ""}</h4>
       ${(c.summary || "").trim()
@@ -675,6 +712,7 @@ function fileRow(c, f, ed) {
 
 function openCase(id, ri, opts) {
   const c = cases.find((x) => x.id === id); if (!c) return;
+  if (specialist()) return openReview(c);
   openId = id;
   openRi = ri ?? Math.max(0, sorted(c).length - 1);
   openBi = 0; budgetEditing = false; wuOpen = new Set(); wuEditing = null; histFilter = "all"; finOpen = false; formOpen = false;
@@ -703,7 +741,7 @@ function drawOpen() {
   box.innerHTML = detailHtml(c, openRi);
   const ref = doc(db, "srCases", c.id);
   const save = async (patch, msg) => {
-    try { await updateDoc(ref, { ...patch, updatedAt: serverTimestamp() }); if (msg) toast(msg); }
+    try { await saveCase(c.id, patch); if (msg) toast(msg); }
     catch (e) { toast("Couldn't save: " + (e.code || e.message)); }
   };
   box.querySelector("#srd-close").addEventListener("click", () => { openId = null; closeModal(); });
@@ -721,6 +759,7 @@ function drawOpen() {
     const meta = (c.files || []).find((f) => f.id === img.dataset.thumb); if (!meta || thumbs.get(meta.id)) return;
     try { const url = URL.createObjectURL(await fetchAttachment("srCases", meta)); thumbs.set(meta.id, url); if (img.isConnected) img.src = url; } catch {}
   });
+  box.querySelector("#srd-review")?.addEventListener("click", () => { openId = null; openReview(c); });
   if (!editor()) return;
 
   const picker = box.querySelector("#srd-file"), upStatus = box.querySelector("#srd-upload");
@@ -873,6 +912,14 @@ function drawOpen() {
     const n = noteById(b.dataset.ndel); if (!n) return;
     if (!confirm(`Delete this note${n.at ? " from " + fmtDay(n.at) : ""}?`)) return;
     await saveLog(logOf(c).filter((x) => x.id !== n.id), "Note deleted");
+  }));
+  // one history entry at a time can be shown to the specialist; everything else stays on the locked record
+  box.querySelectorAll("[data-share]").forEach((b) => b.addEventListener("click", async (e) => {
+    e.stopPropagation();
+    const [k, id] = b.dataset.share.split(/:(.*)/), flip = (x) => (x.id === id ? { ...x, share: !x.share } : x), on = !b.classList.contains("on");
+    const msg = on ? "The specialist can read this now" : "Private again";
+    if (k === "log") await saveLog(logOf(c).map(flip), msg); else await save({ actions: actionsOf(c).map(flip) }, msg);
+    drawOpen();
   }));
   // --- action log + request log: one-line dated entries, added and edited in place (2026-10-11) ---
   // the action log carries a type (Food / Check / Meeting…); a new request on a closed card re-opens it
@@ -1112,7 +1159,7 @@ function drawOpen() {
   box.querySelectorAll("[data-wuedit]").forEach((b) => b.addEventListener("click", (e) => { e.stopPropagation(); const w = writeupsOf(c).find((x) => x.id === b.dataset.wuedit); if (w) { wuEditing = w.id; editWu(b.closest(".src-wu-card"), w); } }));
   box.querySelector("#srd-delete").addEventListener("click", async () => {
     if (!confirm(`Delete ${c.name}'s card, including the plan answers, write-up and notes? This can't be undone.`)) return;
-    try { for (const f of c.files || []) await deleteAttachment("srCases", f); await deleteDoc(ref); openId = null; closeModal(); toast("Card deleted"); } catch (e) { toast("Couldn't delete: " + (e.code || e.message)); }
+    try { for (const f of c.files || []) await deleteAttachment("srCases", f); await deleteDoc(ref); await deleteDoc(doc(db, "srPrivate", c.id)); openId = null; closeModal(); toast("Card deleted"); } catch (e) { toast("Couldn't delete: " + (e.code || e.message)); }
   });
   // correct an amount: click it, type the number (blank = unknown)
   const r = rs[openRi];
@@ -1150,7 +1197,7 @@ function newCase() {
     const name = el.querySelector("#srn-name").value.trim(), email = el.querySelector("#srn-email").value.trim().toLowerCase();
     if (!name) return el.querySelector("#srn-name").focus();
     try {
-      const ref = await addDoc(collection(db, "srCases"), { key: personKey(name, email), name, spouse: el.querySelector("#srn-spouse").value.trim(), email, status: "open", requested: "", writeup: "", decision: "", notes: "", responses: [], created: new Date().toISOString(), createdBy: ctx.name || "", createdAt: serverTimestamp() });
+      const ref = await addDoc(collection(db, "srCases"), { key: personKey(name, email), name, spouse: el.querySelector("#srn-spouse").value.trim(), email, status: "open", requested: "", writeup: "", responses: [], created: new Date().toISOString(), createdBy: ctx.name || "", createdAt: serverTimestamp() });
       closeModal(); setTimeout(() => openCase(ref.id), 250);
     } catch (e) { toast("Couldn't create: " + (e.code || e.message)); }
   });
@@ -1189,7 +1236,7 @@ function importCsv(text) {
       const batch = writeBatch(db);
       todo.forEach((p) => {
         if (p.cur) batch.update(doc(db, "srCases", p.cur.id), { responses: [...(p.cur.responses || []), ...p.fresh], spouse: p.cur.spouse || p.spouse || "", email: p.cur.email || p.email || "", key: p.key, updatedAt: serverTimestamp() });
-        else batch.set(doc(collection(db, "srCases")), { key: p.key, name: p.name, spouse: p.spouse || "", email: p.email || "", status: "open", requested: "", writeup: "", decision: "", notes: "", responses: p.resps, created: new Date().toISOString(), createdBy: ctx.name || "", createdAt: serverTimestamp() });
+        else batch.set(doc(collection(db, "srCases")), { key: p.key, name: p.name, spouse: p.spouse || "", email: p.email || "", status: "open", requested: "", writeup: "", responses: p.resps, created: new Date().toISOString(), createdBy: ctx.name || "", createdAt: serverTimestamp() });
       });
       await batch.commit();
       closeModal(); toast(`Imported ${todo.length} ${todo.length === 1 ? "person" : "people"}`);
