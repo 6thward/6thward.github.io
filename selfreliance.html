@@ -43,7 +43,7 @@
   .sr-row, .sr-inc-head { display: grid; gap: .5rem; align-items: center; }
   .sr-row { padding: .25rem 0; } .sr-row .sr-dollar { flex: none; }
   .sr-row-inc, .sr-inc-head { grid-template-columns: 1fr 1.2fr 8.2rem 1.9rem; }
-  .sr-row-oth, .sr-row-debt, .sr-row-red { grid-template-columns: 1fr 8.2rem 1.9rem; } .sr-h4 i { font-weight: 400; font-style: normal; color: var(--soft); }
+  .sr-row-oth, .sr-row-debt { grid-template-columns: 1fr 8.2rem 1.9rem; } .sr-h4 i { font-weight: 400; font-style: normal; color: var(--soft); }
   .sr-inc-head { font-size: .8rem; font-weight: 700; color: var(--soft); }
   .sr-row .sr-file-x { min-height: 2.4rem; padding: .2rem; }
   .sr-add-row { margin: .35rem 0 .6rem; padding: .45rem .9rem; font-size: .92rem; } .sr-add-row[hidden] { display: none; }
@@ -55,9 +55,9 @@
   .sr-total { display: flex; justify-content: space-between; align-items: center; background: var(--brand-soft); border-radius: 9px; padding: .5rem .75rem; margin-top: .5rem; font-weight: 600; }
   .sr-total b { font-variant-numeric: tabular-nums; font-size: 1.05rem; }
   .sr-net { background: #eef6f0; } .sr-net b { color: var(--ok); } .sr-net b.neg { color: var(--danger); }
-  .sr-plan-head, .sr-plan-row { display: grid; grid-template-columns: 1.3fr 1.3fr 9.5rem; gap: .5rem; }
-  .sr-plan-head { font-size: .8rem; font-weight: 700; color: var(--soft); margin-bottom: .3rem; }
-  .sr-plan-row { margin-bottom: .45rem; }
+  .sr-plan-head, .sr-red-head { display: grid; gap: .5rem; } .sr-plan-head, .sr-row-plan { grid-template-columns: 1fr 1fr 9.5rem 1.9rem; } .sr-red-head, .sr-row-red { grid-template-columns: 1fr 8.2rem 9.5rem 1.9rem; }
+  .sr-plan-head, .sr-red-head { font-size: .8rem; font-weight: 700; color: var(--soft); }
+  .sr-row-red:has(.sr-bad)::after { content: "Please fill in the expense, the amount and the date."; grid-column: 1 / -1; color: var(--danger); font-size: .82rem; font-weight: 600; }
   .sr-files { border: 1.5px dashed var(--line); border-radius: 12px; padding: .8rem .9rem; margin-top: .7rem; }
   .sr-files h3 { margin-top: 0; }
   .sr-file { display: flex; align-items: center; gap: .6rem; padding: .45rem .6rem; background: #f6f8fa; border-radius: 8px; margin-bottom: .35rem; font-size: .92rem; }
@@ -83,20 +83,23 @@
   .sr-loading { text-align: center; color: var(--soft); padding: 3rem 1rem; }
   @media (max-width: 560px) {
     .sr-grid, .sr-two { grid-template-columns: 1fr; }
-    .sr-plan-head { display: none; }
-    .sr-plan-row { grid-template-columns: 1fr; gap: .3rem; padding-bottom: .5rem; border-bottom: 1px solid #eef1f4; }
+    .sr-plan-head, .sr-red-head { display: none; }
+    .sr-row-plan, .sr-row-red { align-items: end; padding: .5rem 0; border-bottom: 1px solid #eef1f4; }
+    .sr-row-plan { grid-template-columns: 1fr 1.9rem; } .sr-row-red { grid-template-columns: 7rem 1fr 1.9rem; }
+    .sr-row-plan > input, .sr-row-red > input { grid-column: 1 / -1; }
+    .sr-by::before { content: attr(data-l); display: block; font-size: .8rem; font-weight: 600; color: var(--soft); }
     .sr-dollar { flex-basis: 7rem; }
     .sr-inc-head { display: none; }
     .sr-row-inc { grid-template-columns: 1fr 7rem 1.9rem; padding: .5rem 0; border-bottom: 1px solid #eef1f4; }
     .sr-row-inc > [data-f="inc-who"] { grid-column: 1 / -1; }
-    .sr-row-oth, .sr-row-debt, .sr-row-red { grid-template-columns: 1fr 7rem 1.9rem; }
+    .sr-row-oth, .sr-row-debt { grid-template-columns: 1fr 7rem 1.9rem; }
   }
 </style>
 </head>
 <body>
 <div id="sr"><div class="sr-loading">Opening the form…</div></div>
 <script type="module">
-  import { initForm } from "./js/sr-form.js?v=1798433242";
+  import { initForm } from "./js/sr-form.js?v=1798433404";
   initForm(document.getElementById("sr"), new URLSearchParams(location.search).get("k") || "");
 </script>
 </body>

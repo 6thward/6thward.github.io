@@ -1,16 +1,16 @@
 // Self-Reliance page (2026-09-27) — who has sent in a Self-Reliance Plan, and
 // what they answered. Only the bishop and people given this page can open
 // it; the rules enforce that, not just the menu.
-import { db } from "./firebase-init.js?v=1798433242";
-import { ctx, can } from "./app.js?v=1798433242";
+import { db } from "./firebase-init.js?v=1798433404";
+import { ctx, can } from "./app.js?v=1798433404";
 import {
   collection, onSnapshot, doc, getDocs, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { initCases, setAppPlans } from "./sr-cases.js?v=1798433242";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1798433242";
+import { initCases, setAppPlans } from "./sr-cases.js?v=1798433404";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1798433404";
 import {
   INCOME, EXPENSES, FILE_KINDS, fmtMoney, fmtBytes, money, totals, newId, formLink, fetchFile,
-} from "./sr-shared.js?v=1798433242";
+} from "./sr-shared.js?v=1798433404";
 
 let plans = [];
 let links = [];
@@ -146,7 +146,7 @@ function planHtml(p) {
             <tfoot><tr><td>Total expenses</td><td class="num">${fmtMoney(t.expenses)}</td></tr></tfoot></table>
         </div>
         <div class="sr-net-line ${t.net < 0 ? "neg" : ""}"><span>Income minus expenses</span><b>${fmtMoney(t.net)}</b></div>
-        ${(p.reduce || []).length ? `<table class="sr-mt" style="margin-top:.6rem"><thead><tr><th>Could reduce or drop</th><th class="num"></th></tr></thead><tbody>${listRows(p.reduce)}</tbody><tfoot><tr><td>Total</td><td class="num">${fmtMoney(t.reduce)}</td></tr></tfoot></table>` : ""}
+        ${(p.reduce || []).length ? `<table class="sr-mt" style="margin-top:.6rem"><thead><tr><th>Could reduce or drop</th><th class="num"></th></tr></thead><tbody>${listRows(p.reduce.map((r) => ({ ...r, label: `${r.label || "Other"}${r.by ? ` · by ${fmtDay(r.by)}` : ""}` })))}</tbody><tfoot><tr><td>Total</td><td class="num">${fmtMoney(t.reduce)}</td></tr></tfoot></table>` : ""}
       </div>
       <div class="sr-sec"><h4><span class="sr-step-tag">Step 3</span> Other resources</h4>
         <div class="sr-q">Own resources and skills</div><div class="sr-a">${para(p.resSelf)}</div>

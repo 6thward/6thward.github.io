@@ -1,17 +1,17 @@
 // Public Self-Reliance Plan form (2026-09-27): selfreliance.html?k=TOKEN
 // No sign-in. The link's token must be an active srLinks doc; the answers
 // are written once and can't be read back by the public.
-import { db } from "./firebase-init.js?v=1798433242";
+import { db } from "./firebase-init.js?v=1798433404";
 import {
   doc, getDoc, setDoc, updateDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {
-  INCOME, EXPENSES, PLAN_ROWS, FILE_KINDS,
+  INCOME, EXPENSES, FILE_KINDS,
   MAX_FILES_PER_KIND, MAX_FILE_BYTES, ACCEPT, money, fmtMoney, fmtBytes, totals, newId, uploadFile, chunkCount,
-} from "./sr-shared.js?v=1798433242";
+} from "./sr-shared.js?v=1798433404";
 
-import { suggestRequest } from "./sr-suggest.js?v=1798433242";
-import { showMessages, alreadyRead, readBy } from "./sr-welcome.js?v=1798433242";
+import { suggestRequest } from "./sr-suggest.js?v=1798433404";
+import { showMessages, alreadyRead, readBy } from "./sr-welcome.js?v=1798433404";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const DRAFT_KEY = "sr-draft";
@@ -88,7 +88,8 @@ export async function initForm(mount, token) {
         <div class="sr-total sr-net"><span>Income minus expenses</span><b id="sr-t-net"></b></div>
 
         <h3>Regular monthly expenses I could reduce or drop</h3>
-        <p class="sr-help">Things you pay for every month. Type how much you could save each month.</p>
+        <p class="sr-help">Things you pay for regularly. Type how much you could save each month.</p>
+        <div class="sr-red-head"><span>Expense</span><span>Monthly savings</span><span>I will do it by</span></div>
         <div id="sr-red"></div>
         <button type="button" class="sr-btn sr-btn-ghost sr-add-row" data-add="red">+ Add another expense I could drop</button>
         <div class="sr-total"><span>Total I could save each month</span><b id="sr-t-reduce"></b></div>
@@ -106,9 +107,9 @@ export async function initForm(mount, token) {
         <p class="sr-help">One line per goal. Joining a self-reliance group can be part of your plan.</p>
         <div class="sr-plan">
           <div class="sr-plan-head"><span>Resource or skill I need</span><span>Steps I'll take</span><span>By when</span></div>
-          ${Array.from({ length: PLAN_ROWS }, (_, i) => `
-          <div class="sr-plan-row"><input data-plan-need="${i}" placeholder="Need" autocomplete="off"><input data-plan-steps="${i}" placeholder="Steps" autocomplete="off"><input data-plan-when="${i}" type="date"></div>`).join("")}
+          <div id="sr-plan"></div>
         </div>
+        <button type="button" class="sr-btn sr-btn-ghost sr-add-row" data-add="plan">+ Add another goal</button>
       </div>
 
       <div class="sr-card">
@@ -145,7 +146,7 @@ export async function initForm(mount, token) {
     </form>`;
 
   const form = mount.querySelector("#sr-form");
-  ["inc", "debt", "oth", "red"].forEach((k) => addRow(form, k)); // one line of each to start; the + buttons add more (Jordan, 2026-12-27)
+  ["inc", "debt", "oth", "red", "plan", "plan"].forEach((k) => addRow(form, k)); // one line of each to start, two for goals; the + buttons add more (Jordan, 2026-12-27)
   restoreDraft(form);
   const person = link.data().person || readBy(token); // the names they typed before the messages (or an older link made for one person) are filled in, and can be changed
   if (person) { if (!form.elements.name.value) form.elements.name.value = person.name || ""; if (!form.elements.spouse.value) form.elements.spouse.value = person.spouse || ""; }
@@ -215,7 +216,8 @@ const ROWS = {
   inc: `<input data-f="inc-who" placeholder="Name" aria-label="Individual" maxlength="80" autocomplete="off"><input data-f="inc-job" placeholder="Job or employer" aria-label="Job" maxlength="120" autocomplete="off"><span class="sr-dollar"><input inputmode="decimal" data-f="inc-amount" aria-label="Monthly income" autocomplete="off"></span>`,
   debt: `<input data-f="debt-label" placeholder="What is it?" aria-label="Debt" maxlength="120" autocomplete="off"><span class="sr-dollar"><input inputmode="decimal" data-f="debt-amount" aria-label="Monthly payment" autocomplete="off"></span>`,
   oth: `<input data-f="oth-label" placeholder="What is it?" aria-label="Other expense" maxlength="120" autocomplete="off"><span class="sr-dollar"><input inputmode="decimal" data-f="oth-amount" aria-label="Monthly amount" autocomplete="off"></span>`,
-  red: `<input data-f="red-label" placeholder="Which expense?" aria-label="Expense I could reduce or drop" maxlength="120" autocomplete="off"><span class="sr-dollar"><input inputmode="decimal" data-f="red-amount" aria-label="Amount I could save each month" autocomplete="off"></span>`,
+  red: `<input data-f="red-label" placeholder="Which expense?" aria-label="Expense I could reduce or drop" maxlength="120" autocomplete="off"><span class="sr-dollar"><input inputmode="decimal" data-f="red-amount" aria-label="Amount I could save each month" autocomplete="off"></span><span class="sr-by" data-l="I will do it by"><input data-f="red-by" type="date" aria-label="I will do it by"></span>`,
+  plan: `<input data-f="plan-need" placeholder="Need" aria-label="Resource or skill I need" maxlength="300" autocomplete="off"><input data-f="plan-steps" placeholder="Steps" aria-label="Steps I'll take" maxlength="500" autocomplete="off"><span class="sr-by" data-l="By when"><input data-f="plan-when" type="date" aria-label="By when"></span>`,
 };
 function addRow(form, kind) {
   const row = document.createElement("div");
@@ -234,6 +236,8 @@ function tidyRows(form, kind) { // the only line left has no ✕
 // Is this answer still needed? An amount needs a number, even 0. A job, debt or education line needs every box, unless the amount is 0;
 // added lines left empty are ignored.
 function isMissing(el) {
+  const red = el.closest('[data-row="red"]'); // an expense they could drop is optional, but once started it needs all three
+  if (red) return !el.value.trim() && [...red.querySelectorAll("input")].some((x) => x.value.trim());
   const row = el.closest('[data-row="inc"],[data-row="debt"],[data-row="edu"]');
   if (row) {
     const all = [...row.querySelectorAll("input")], last = all.at(-1), amt = last.value;
@@ -271,8 +275,8 @@ function read(form) {
   rows("debt").forEach((g) => { const label = g("label"), amount = money(g("amount")); if (label || amount) p.debts.push({ label, amount }); });
   p.expenses.debt = money(p.debts.reduce((a, r) => a + r.amount, 0)); // every debt added up, same as the jobs
   rows("oth").forEach((g) => { const label = g("label"), amount = money(g("amount")); if (label || amount) p.otherExpenses.push({ label, amount }); });
-  rows("red").forEach((g) => { const label = g("label"), amount = money(g("amount")); if (label || amount) p.reduce.push({ label, amount }); });
-  for (let i = 0; i < PLAN_ROWS; i++) { const need = q(`[data-plan-need="${i}"]`), steps = q(`[data-plan-steps="${i}"]`), when = q(`[data-plan-when="${i}"]`); if (need || steps || when) p.plan.push({ need, steps, when }); }
+  rows("red").forEach((g) => { const label = g("label"), amount = money(g("amount")), by = g("by"); if (label || amount || by) p.reduce.push({ label, amount, by }); });
+  rows("plan").forEach((g) => { const need = g("need"), steps = g("steps"), when = g("when"); if (need || steps || when) p.plan.push({ need, steps, when }); });
   return p;
 }
 
