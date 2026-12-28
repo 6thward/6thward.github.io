@@ -21,6 +21,10 @@ export const MESSAGES = [
     "The lived experience of the Book of Mormon peoples over centuries demonstrates the truth of these words. “Prosper” meant enjoying the guidance and blessings of heaven in their lives. “Prosper” meant achieving levels of economic well-being that enabled them to marry, raise families, and minister to the needs of others. “Prospering” included the capacity to rise above hardship and trial. Through the grace of Christ, “all things work[ed] together for [their] good,” refined them, and deepened their relationship with Him.",
     "Alma explained that to look to God is to keep His commandments, cry unto Him continually for His support, counsel with Him in all your doings, and let your heart be full of thanks unto Him day and night.",
   ] },
+  { title: "Who will help you", body: [ // {specialist} = the name set on the Self-Reliance page ▸ Form link; {him} follows Brother / Sister
+    "{specialist} serves as our ward’s self-reliance specialist, and I have asked {him} to work with you to fill this form out, and to provide and summarize the needed information, so that we can best assess your situation and prayerfully know how to best help and use our sacred and limited resources.",
+    "May God bless.",
+  ] },
   { title: "About this form", last: true, body: [
     "This form is the self-reliance form from The Church of Jesus Christ of Latter-day Saints.",
   ] },
@@ -40,7 +44,9 @@ const CSS = `
   .srw-nav { display: flex; gap: .6rem; margin-top: 1.1rem; } .srw-nav .sr-btn-primary { flex: 1; } .srw-err { color: var(--danger); font-weight: 600; font-size: .92rem; margin: .3rem 0 0; }`;
 
 // Shows the screens in turn; resolves when the last one is done and the form may open.
-export function showMessages(mount, token, ward) {
+export function showMessages(mount, token, ward, specialist = "") {
+  const sp = String(specialist || "").trim(), him = /^bro(ther|\.)?\s/i.test(sp) ? "him" : /^sis(ter|\.)?\s/i.test(sp) ? "her" : "them";
+  const fill = (p) => (sp ? p.replace("{specialist}", sp) : p.replace("{specialist} serves as our ward’s self-reliance specialist, and I have asked {him}", "I have asked our ward’s self-reliance specialist")).replace("{him}", him);
   return new Promise((resolve) => {
     let step = 0, who = "", last = "", read = false; // step 0 = the greeting question, then the messages
     const total = MESSAGES.length + 1;
@@ -61,7 +67,7 @@ export function showMessages(mount, token, ward) {
       } else {
         const m = MESSAGES[step - 1];
         mount.innerHTML = `<style>${CSS}</style><div class="sr-card srw">${top()}<h1 tabindex="-1">${esc(m.title)}</h1>
-          ${m.hello ? `<p class="srw-hello">Hi, ${esc(who)} ${esc(last)},</p>` : ""}${m.body.map((p) => `<p>${esc(p)}</p>`).join("")}
+          ${m.hello ? `<p class="srw-hello">Hi, ${esc(who)} ${esc(last)},</p>` : ""}${m.body.map((p) => `<p>${esc(fill(p))}</p>`).join("")}
           ${m.quote ? `<blockquote class="srw-q">${m.quote.map((p) => `<p>${esc(p)}</p>`).join("")}</blockquote>` : ""}
           ${m.last ? `<label class="sr-check"><input type="checkbox" id="srw-ok"${read ? " checked" : ""}><span>I have read the messages from my bishop.</span></label>` : ""}
           <p class="srw-err" role="alert"></p><div class="srw-nav"><button class="sr-btn sr-btn-ghost" type="button" data-back>Back</button><button class="sr-btn sr-btn-primary" type="button" data-next>${m.last ? "Open the form" : "Continue"}</button></div></div>`;

@@ -1,16 +1,16 @@
 // Self-Reliance page (2026-09-27) — who has sent in a Self-Reliance Plan, and
 // what they answered. Only the bishop and people given this page can open
 // it; the rules enforce that, not just the menu.
-import { db } from "./firebase-init.js?v=1798428758";
-import { ctx, can } from "./app.js?v=1798428758";
+import { db } from "./firebase-init.js?v=1798429003";
+import { ctx, can } from "./app.js?v=1798429003";
 import {
   collection, onSnapshot, doc, getDocs, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { initCases, setAppPlans } from "./sr-cases.js?v=1798428758";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1798428758";
+import { initCases, setAppPlans } from "./sr-cases.js?v=1798429003";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1798429003";
 import {
   INCOME, EXPENSES, FILE_KINDS, fmtMoney, fmtBytes, money, totals, newId, formLink, fetchFile,
-} from "./sr-shared.js?v=1798428758";
+} from "./sr-shared.js?v=1798429003";
 
 let plans = [];
 let links = [];
@@ -281,6 +281,8 @@ function openLinks() {
     ${active ? `
     <label class="field"><span>Link</span>
       <div style="display:flex;gap:.4rem"><input id="srl-url" value="${esc(url)}" readonly style="flex:1"><button class="btn" id="srl-copy">Copy</button></div></label>
+    ${editor ? `<label class="field" style="margin-top:.7rem"><span>Self-reliance specialist · named in the messages people read before the form</span>
+      <div style="display:flex;gap:.4rem"><input id="srl-spec" maxlength="80" autocomplete="off" placeholder="Brother or Sister, first and last name" value="${esc(active.specialist || "")}" style="flex:1"><button class="btn" id="srl-spec-save" type="button">Save</button></div></label>` : ""}
     <div class="modal-actions" style="flex-wrap:wrap;gap:.4rem">
       <div style="display:flex;gap:.4rem;flex-wrap:wrap">
         <a class="btn btn-primary" href="sms:?&body=${encodeURIComponent(msg)}">💬 Text it</a>
@@ -294,14 +296,21 @@ function openLinks() {
     <div class="modal-actions"><span></span><div class="right"><button class="btn" id="srl-close">Close</button>${editor ? `<button class="btn btn-primary" id="srl-new">Create the link</button>` : ""}</div></div>`}`);
   el.querySelector("#srl-close").addEventListener("click", closeModal);
   el.querySelector("#srl-copy")?.addEventListener("click", async () => { try { await navigator.clipboard.writeText(url); toast("Link copied"); } catch { el.querySelector("#srl-url").select(); toast("Select and copy the link"); } });
+  // kept on the link itself, not in the site's code, which is public (2026-12-27)
+  el.querySelector("#srl-spec-save")?.addEventListener("click", async () => {
+    const specialist = el.querySelector("#srl-spec").value.replace(/\s+/g, " ").trim();
+    try { for (const l of links.filter((x) => x.active)) await updateDoc(doc(db, "srLinks", l.token), { specialist });
+      links = links.map((x) => (x.active ? { ...x, specialist } : x)); toast(specialist ? "Saved — the form now names " + specialist : "Name removed"); }
+    catch (err) { toast("Couldn't save the name: " + (err.code || err.message)); } });
   el.querySelector("#srl-share")?.addEventListener("click", async () => { try { await navigator.share({ title: "Self-Reliance Plan", text: "Self-Reliance Plan form", url }); } catch { /* cancelled */ } });
   el.querySelector("#srl-new")?.addEventListener("click", async () => {
     if (active && !confirm("Replace the link? The current one stops working for anyone who hasn't sent their form yet.")) return;
+    const keepName = links.find((x) => x.active && x.specialist)?.specialist || ""; // the new link names the same specialist, even one saved a moment ago
     try {
       for (const l of links.filter((x) => x.active)) await updateDoc(doc(db, "srLinks", l.token), { active: false, retiredAt: serverTimestamp() });
       const token = newId(22);
-      await setDoc(doc(db, "srLinks", token), { active: true, ward: "St. George East Stake · 6th Ward", createdAt: serverTimestamp(), createdBy: ctx.name || "" });
-      links = [...links.map((x) => ({ ...x, active: false })), { token, active: true, createdAt: new Date() }];
+      await setDoc(doc(db, "srLinks", token), { active: true, ward: "St. George East Stake · 6th Ward", specialist: keepName, createdAt: serverTimestamp(), createdBy: ctx.name || "" });
+      links = [...links.map((x) => ({ ...x, active: false })), { token, active: true, specialist: keepName, createdAt: new Date() }];
       closeModal(); openLinks();
     } catch (err) { toast("Couldn't create the link: " + (err.code || err.message)); }
   });

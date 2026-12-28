@@ -1,17 +1,17 @@
 // Public Self-Reliance Plan form (2026-09-27): selfreliance.html?k=TOKEN
 // No sign-in. The link's token must be an active srLinks doc; the answers
 // are written once and can't be read back by the public.
-import { db } from "./firebase-init.js?v=1798428758";
+import { db } from "./firebase-init.js?v=1798429003";
 import {
   doc, getDoc, setDoc, updateDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {
   INCOME, EXPENSES, OTHER_EXPENSE_ROWS, REDUCE_ROWS, PLAN_ROWS, FILE_KINDS,
   MAX_FILES_PER_KIND, MAX_FILE_BYTES, ACCEPT, money, fmtMoney, fmtBytes, totals, newId, uploadFile, chunkCount,
-} from "./sr-shared.js?v=1798428758";
+} from "./sr-shared.js?v=1798429003";
 
-import { suggestRequest } from "./sr-suggest.js?v=1798428758";
-import { showMessages, alreadyRead } from "./sr-welcome.js?v=1798428758";
+import { suggestRequest } from "./sr-suggest.js?v=1798429003";
+import { showMessages, alreadyRead } from "./sr-welcome.js?v=1798429003";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const DRAFT_KEY = "sr-draft";
@@ -25,7 +25,7 @@ export async function initForm(mount, token) {
   catch { return fail("Couldn't open the form", "Check your connection and try again."); }
   if (!link.exists() || link.data().active !== true) return fail("This link is no longer active", "Ask your bishop or the person who sent it for a new link.");
   const ward = link.data().ward || "6th Ward";
-  if (!alreadyRead(token)) await showMessages(mount, token, ward); // the bishop's messages come first (2026-12-27)
+  if (!alreadyRead(token)) await showMessages(mount, token, ward, link.data().specialist); // the bishop's messages come first (2026-12-27)
 
   const moneyRow = (group, key, label) => `
     <label class="sr-money"><span>${esc(label)}</span>
