@@ -1,16 +1,16 @@
 // Self-Reliance page (2026-09-27) — who has sent in a Self-Reliance Plan, and
 // what they answered. Only the bishop and people given this page can open
 // it; the rules enforce that, not just the menu.
-import { db } from "./firebase-init.js?v=1798430151";
-import { ctx, can } from "./app.js?v=1798430151";
+import { db } from "./firebase-init.js?v=1798430680";
+import { ctx, can } from "./app.js?v=1798430680";
 import {
   collection, onSnapshot, doc, getDocs, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { initCases, setAppPlans } from "./sr-cases.js?v=1798430151";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1798430151";
+import { initCases, setAppPlans } from "./sr-cases.js?v=1798430680";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1798430680";
 import {
   INCOME, EXPENSES, FILE_KINDS, fmtMoney, fmtBytes, money, totals, newId, formLink, fetchFile,
-} from "./sr-shared.js?v=1798430151";
+} from "./sr-shared.js?v=1798430680";
 
 let plans = [];
 let links = [];
@@ -163,6 +163,7 @@ function planHtml(p) {
         <div class="sr-kv">
           <div><span>Signed</span><b class="sr-sig">${esc(p.signature || "—")}</b> <span>${fmtDay(p.signedOn)}</span></div>
           ${p.spouseSignature ? `<div><span>Spouse</span><b class="sr-sig">${esc(p.spouseSignature)}</b> <span>${fmtDay(p.spouseSignedOn)}</span></div>` : ""}
+          ${p.messagesRead?.initials ? `<div><span>Read the bishop’s messages</span><b>${esc([p.messagesRead.initials, p.messagesRead.spouseInitials].filter(Boolean).join(" · "))}</b> <span>${fmtWhen(p.messagesRead.at)}</span></div>` : ""}
         </div>
       </div>
     </div>`;

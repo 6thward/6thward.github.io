@@ -1,17 +1,17 @@
 // Public Self-Reliance Plan form (2026-09-27): selfreliance.html?k=TOKEN
 // No sign-in. The link's token must be an active srLinks doc; the answers
 // are written once and can't be read back by the public.
-import { db } from "./firebase-init.js?v=1798430151";
+import { db } from "./firebase-init.js?v=1798430680";
 import {
   doc, getDoc, setDoc, updateDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
 import {
   INCOME, EXPENSES, OTHER_EXPENSE_ROWS, REDUCE_ROWS, PLAN_ROWS, FILE_KINDS,
   MAX_FILES_PER_KIND, MAX_FILE_BYTES, ACCEPT, money, fmtMoney, fmtBytes, totals, newId, uploadFile, chunkCount,
-} from "./sr-shared.js?v=1798430151";
+} from "./sr-shared.js?v=1798430680";
 
-import { suggestRequest } from "./sr-suggest.js?v=1798430151";
-import { showMessages, alreadyRead } from "./sr-welcome.js?v=1798430151";
+import { suggestRequest } from "./sr-suggest.js?v=1798430680";
+import { showMessages, alreadyRead, readBy } from "./sr-welcome.js?v=1798430680";
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const DRAFT_KEY = "sr-draft";
@@ -244,12 +244,13 @@ async function submit(mount, form, token) {
   form.querySelectorAll("input, textarea, button").forEach((el) => { if (el !== btn) el.disabled = true; });
 
   const sid = newId(20);
-  const t = totals(p);
+  const t = totals(p), by = readBy(token); // their initials for the bishop's messages
   try {
     text.textContent = "Sending your answers…";
     await setDoc(doc(db, "selfReliance", sid), {
       ...p, totals: t, link: token, files: files.map((f) => f.meta),
       status: "new", complete: false, submittedAt: serverTimestamp(),
+      ...(by ? { messagesRead: { initials: by.initials, spouseInitials: by.spouseInitials, at: new Date(by.at) } } : {}),
     });
     let sent = 0;
     for (const [i, f] of files.entries()) {
