@@ -1,16 +1,16 @@
 // Self-Reliance page (2026-09-27) — who has sent in a Self-Reliance Plan, and
 // what they answered. Only the bishop and people given this page can open
 // it; the rules enforce that, not just the menu.
-import { db } from "./firebase-init.js?v=1798432570";
-import { ctx, can } from "./app.js?v=1798432570";
+import { db } from "./firebase-init.js?v=1798432728";
+import { ctx, can } from "./app.js?v=1798432728";
 import {
   collection, onSnapshot, doc, getDocs, setDoc, updateDoc, deleteDoc, serverTimestamp, writeBatch,
 } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore.js";
-import { initCases, setAppPlans } from "./sr-cases.js?v=1798432570";
-import { toast, esc, openModal, closeModal } from "./ui.js?v=1798432570";
+import { initCases, setAppPlans } from "./sr-cases.js?v=1798432728";
+import { toast, esc, openModal, closeModal } from "./ui.js?v=1798432728";
 import {
   INCOME, EXPENSES, FILE_KINDS, fmtMoney, fmtBytes, money, totals, newId, formLink, fetchFile,
-} from "./sr-shared.js?v=1798432570";
+} from "./sr-shared.js?v=1798432728";
 
 let plans = [];
 let links = [];
@@ -306,7 +306,7 @@ function openLinks() {
     <label class="field"><span>Link</span>
       <div style="display:flex;gap:.4rem"><input id="srl-url" value="${esc(url)}" readonly style="flex:1"><button class="btn" id="srl-copy">Copy</button></div></label>
     ${editor ? `<label class="field" style="margin-top:.7rem"><span>Self-reliance specialist · named in the messages people read before the form</span>
-      <div style="display:flex;gap:.4rem"><input id="srl-spec" maxlength="80" autocomplete="off" placeholder="First and last name" value="${esc(active.specialist || "")}" style="flex:1"><button class="btn" id="srl-spec-save" type="button">Save</button></div></label>` : ""}
+      <div style="display:flex;gap:.4rem"><input id="srl-spec" maxlength="80" autocomplete="off" placeholder="Brother or Sister, first and last name" value="${esc(active.specialist || "")}" style="flex:1"><button class="btn" id="srl-spec-save" type="button">Save</button></div></label>` : ""}
     ${editor ? personBox() : ""}
     <div class="modal-actions" style="flex-wrap:wrap;gap:.4rem">
       <div style="display:flex;gap:.4rem;flex-wrap:wrap">

@@ -8,7 +8,7 @@
 const WAIT_MS = 30000; // doubled from 15 seconds (Jordan, 2026-12-27)
 const waitFor = (m) => Math.max(WAIT_MS, Math.ceil([...m.p, ...m.q].join(" ").split(/\s+/).length / 238 * 60) * 1000); // 238 words a minute is an average reader
 
-// Four pages (Jordan, 2026-12-27: larger type, more text on each, the whole quote on one page). A message can run over several parts, one to a
+// Five pages (Jordan, 2026-12-27: larger type, more text on each, the whole quote on one page). A message can run over several parts, one to a
 // page: every button says "I have read this", or "We have read this" for a Brother & Sister; the last page takes their initials and opens the form (Jordan, 2026-12-27). A part is { p: [paragraphs] } or { q: [paragraphs of the quote] }.
 // hello = starts with "Hi Brother & Sister Smith,". {specialist} = the name set on the Self-Reliance page ▸ Form link.
 export const MESSAGES = [
@@ -23,7 +23,10 @@ export const MESSAGES = [
       q: ["No promise is repeated more often in Book of Mormon scripture than this: “Inasmuch as ye shall keep my commandments ye shall prosper in the land; but inasmuch as ye will not keep my commandments ye shall be cut off from my presence.”", "The lived experience of the Book of Mormon peoples over centuries demonstrates the truth of these words. “Prosper” meant enjoying the guidance and blessings of heaven in their lives. “Prosper” meant achieving levels of economic well-being that enabled them to marry, raise families, and minister to the needs of others.", "“Prospering” included the capacity to rise above hardship and trial. Through the grace of Christ, “all things work[ed] together for [their] good,” refined them, and deepened their relationship with Him.", "Alma explained that to look to God is to keep His commandments, cry unto Him continually for His support, counsel with Him in all your doings, and let your heart be full of thanks unto Him day and night."] },
   ] },
   { title: "Who will help you", parts: [
-    { p: ["I have asked {specialist}, our ward’s self-reliance specialist, to work with you to fill this form out. Please fill it out accurately and thoroughly so that we can best assess your situation and prayerfully know how to best help and use our sacred and limited resources.", "I testify of the love of Heavenly Father and Jesus Christ. I know They live and They love you, and the inspired Fast Offering program facilitated through The Church of Jesus Christ of Latter-day Saints is a testament to me of Their love for their children.", "May God bless you,", "Truly yours,", "Bishop Christensen"] },
+    { p: ["I have asked {specialist}, our ward’s self-reliance specialist, to work with you to fill this form out. Please fill it out accurately and thoroughly so that we can best assess your situation and prayerfully know how to best help and use our sacred and limited resources.", "Filling out this form is the first step in the process for your request to be considered. Please fill it out completely and correctly. If you have any questions as you fill it out, {specialist} will be able to assist you through this step of the process."] },
+  ] },
+  { title: "My testimony", parts: [
+    { p: ["I testify of the love of Heavenly Father and Jesus Christ. I know They live and They love you, and the inspired Fast Offering program facilitated through The Church of Jesus Christ of Latter-day Saints is a testament to me of Their love for their children.", "May God bless you,", "Truly yours,", "Bishop Christensen"] },
   ] },
 ];
 const SCREENS = MESSAGES.flatMap((m, mi) => m.parts.map((x, i) => ({ title: m.title, hello: m.hello && i === 0, p: x.p || [], q: x.q || [], last: mi === MESSAGES.length - 1 && i === m.parts.length - 1 })));
@@ -50,7 +53,7 @@ const CSS = `
   .srw-ini { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1rem; margin: .7rem 0 0; } .srw-ini b { font-weight: 600; } .srw-ini label { display: flex; align-items: center; gap: .5rem; }
   .srw-ini input { width: 5.2rem; height: 2.9rem; box-sizing: border-box; border: 1.5px solid #7b8794; border-radius: 9px; background: #fff; text-align: center; font: inherit; font-size: 1.25rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; } .srw-ini input:focus { outline: 3px solid var(--brand-soft); border-color: var(--brand); }
   @media (min-width: 700px) { /* every page the same size, the buttons always in the same place */
-    .srw { box-sizing: border-box; min-height: 44rem; display: flex; flex-direction: column; padding: 1.9rem 2.6rem 1.8rem; margin-top: 1.5vh; }
+    .srw { box-sizing: border-box; min-height: 42.5rem; display: flex; flex-direction: column; padding: 1.9rem 2.6rem 1.8rem; margin-top: 1.5vh; }
     #sr:has(.srw) { max-width: 70rem; }
     .srw h1 { font-size: 2.05rem; margin-bottom: .85rem; } .srw p { font-size: 1.45rem; line-height: 1.44; margin-bottom: .7rem; } .srw .srw-q p { font-size: 1.42rem; } .srw .sr-btn { font-size: 1.2rem; } .srw .srw-top { font-size: .95rem; } .srw .sr-field > span, .srw .srw-who legend { font-size: 1.1rem; } .srw .srw-who label, .srw-names input { font-size: 1.2rem; } .srw .srw-wait:not(:empty) { font-size: 1.1rem; margin: .6rem 0 0; } .srw .sr-ward { font-size: 1.02rem; }
     .srw .srw-ini { font-size: 1.15rem; } .srw .srw-err { font-size: 1.1rem; } .srw .srw-hint { font-size: 1.2rem; }
@@ -64,7 +67,7 @@ const CSS = `
 export function showMessages(mount, token, ward, specialist = "", person = null) {
   const known = !!(person?.greet && person?.name);
   const sp = String(specialist || "").trim(); // no name saved yet: "I have asked our ward's self-reliance specialist to work with you…"
-  const fill = (p) => (sp ? p.replace("{specialist}", sp) : p.replace("{specialist}, our ward’s self-reliance specialist,", "our ward’s self-reliance specialist"));
+  const fill = (p) => (sp ? p.replaceAll("{specialist}", sp) : p.replace("{specialist}, our ward’s self-reliance specialist,", "{specialist}").replaceAll("{specialist}", "our ward’s self-reliance specialist"));
   return new Promise((resolve) => {
     // a phone that sleeps must not count: the clock is only added while the page is showing
     let step = known ? 1 : 0, who = known ? person.greet : "", last = known ? String(person.name).trim().split(/\s+/).pop() : "", timer = 0; const spent = [], ini = ["", ""], firsts = ["", ""]; // firsts = the first names they type on the first screen // spent[step] = how long that screen has been read: going back never starts it over
